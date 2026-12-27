@@ -8,6 +8,7 @@ import { newId } from './ui.js';
 import { reach, relay } from './relay.js';
 import { target } from './target.js';
 import { languageOf } from './dialects.js';
+import { extension, extensionEntry } from './extensions.js';
 
 const learning = () => languageOf(target());
 
@@ -192,12 +193,14 @@ function opds({ url: raw, user, key, kind, search: searchAt }) {
 
 /* ---------- Lists of sources ---------- */
 
-// Any site may be in a list, as long as it offers its titles itself in one of these open formats.
+// Open catalogs and verified, explicitly selected JavaScript extension manifests.
 const FORMATS = { opds: 'opds', calibre: 'calibre', titles: 'list', list: 'list', peppercarrot: 'peppercarrot' };
-/** Reads { name, sources: [{ name, baseUrl, lang, format, url }] }. Entries that need a program to be run are not used. */
-export function readSources(data, base) {
-  const usable = data.sources.map((s) => {
-    const kind = FORMATS[s?.format];
+/** Reads catalog and versioned JavaScript source manifests. */
+export function readSources(data, base, lang = '') {
+  if (!Array.isArray(data?.sources)) throw problem('That file is not a source list.');
+  const usable = data.sources.slice(0, 500).map((s) => {
+    if (s?.jsUrl || s?.runtime) return extensionEntry(s, base, lang);
+    const kind = Object.hasOwn(FORMATS, s?.format) ? FORMATS[s.format] : null;
     let url;
     try { url = new URL(s.url || s.baseUrl, base).href.replaceAll('%7B', '{').replaceAll('%7D', '}'); } catch { return null; }
     if (!kind || !s.name || !/^https?:/.test(url)) return null;
@@ -205,12 +208,12 @@ export function readSources(data, base) {
     return { kind, url, key: '', lang: s.lang === 'multi' ? '' : String(s.lang || ''), name: String(s.name).slice(0, 60), about: String(s.about || '').slice(0, 200), license: String(s.license || '').slice(0, 80), ...(typeof s.search === 'string' && { search: s.search }), ...(inside && { titles: inside }) };
   }).filter(Boolean);
   if (!usable.length) {
-    throw problem(data.sources.some((s) => s?.jsUrl) ? `None of the ${data.sources.length} sources in this list can be opened. They only work by running scripts that copy pages from those sites. A list works when its sites offer their own catalog.` : 'That list has no sources this app can open.');
+    throw problem(data.sources.some((s) => s?.jsUrl) ? `None of the ${data.sources.length} sources in this list have a supported format. JavaScript extensions need runtime, id, name, HTTPS baseUrl and jsUrl, and a SHA-256 checksum.` : 'That list has no sources this app can open.');
   }
   return usable;
 }
 export const freeSources = async () => { const at = new URL('sources/free.json', document.baseURI); return readSources(await (await fetch(at)).json(), at.href); };
-export const added = (source) => sources.find((s) => s.kind === source.kind && s.url === source.url);
+export const added = (source) => sources.find((s) => s.kind === source.kind && s.url === source.url && (s.kind !== 'extension' || s.extensionId === source.extensionId));
 export const addSource = (source) => keep(source);
 
 function readList(data, base) {
@@ -263,7 +266,7 @@ function peppercarrot({ url }) {
   };
 }
 
-const MAKERS = { komga, kavita, calibre: opds, opds, list, peppercarrot };
+const MAKERS = { komga, kavita, calibre: opds, opds, list, peppercarrot, extension };
 let sources = [];
 const live = new Map();
 
@@ -276,11 +279,15 @@ export function open(source) {
 
 async function keep(source) {
   // Tried first: nothing, and above all no key, is stored for a place that does not answer.
-  const titles = await MAKERS[source.kind](source).titles('');
-  const same = sources.find((s) => s.kind === source.kind && s.url === source.url);
+  const adapter = MAKERS[source.kind](source);
+  // A verified extension can be enabled even if its catalog is temporarily offline.
+  // Discover reports catalog errors and lets the reader retry.
+  if (source.kind === 'extension') await adapter.verify();
+  const titles = source.kind === 'extension' ? [] : await adapter.titles('');
+  const same = added(source);
   const kept = { id: same?.id || newId(), added: same?.added || Date.now(), levels: same?.levels || {}, ...source };
   await put('sources', kept);
-  live.delete(kept.id);
+  live.set(kept.id, adapter);
   sources = [...sources.filter((s) => s.id !== kept.id), kept];
   return { source: kept, count: titles.length };
 }
@@ -326,7 +333,10 @@ export async function addLink(address, lang) {
     if (!lang) throw problem('That site has a catalog. Choose the language most of it is in, then add it again.');
     return keep({ kind: 'opds', url: new URL(catalog, url.href).href, key: '', lang, name: url.hostname });
   }
-  if (Array.isArray(data?.sources)) return { sources: readSources(data, url.href), name: String(data.name || url.hostname).slice(0, 60) };
+  if (Array.isArray(data?.sources) || (Array.isArray(data) && data.some((s) => s?.jsUrl || s?.format))) {
+    const manifest = Array.isArray(data) ? { sources: data } : data;
+    return { sources: readSources(manifest, url.href, lang), name: String(manifest.name || url.hostname).slice(0, 60) };
+  }
   readList(data, url.href);
   return keep({ kind: 'list', url: url.href, key: '', lang, name: String(data.name || url.hostname).slice(0, 60) });
 }

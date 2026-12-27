@@ -13,3 +13,12 @@ export async function reach(url, options = {}) {
   if (problem) throw new Error(`The PC could not reach it (${problem})`);
   return res;
 }
+
+// Extensions never call the unrestricted library relay. The PC starter
+// advertises its separately restricted public HTTPS endpoint when supported.
+export async function publicReach(url, options = {}) {
+  if (!page.publicRelay) return fetch(url, options);
+  const headers = new Headers(options.headers);
+  headers.set('X-Yalla', page.key || '');
+  return fetch(`${page.publicRelay}?url=${encodeURIComponent(url)}`, { ...options, headers });
+}

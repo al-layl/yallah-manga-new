@@ -6,19 +6,19 @@ Updated 2026-12-27
 - Full-screen reader, swipe direction, hold a word for its core and colored endings
 - Vocab, FSRS flashcards, card designer with preview, Anki deck file, AnkiConnect
 - Discover rows: hot, popular, new, genres, levels. These are sample titles
-- Libraries: Komga, Kavita, Calibre, OPDS, links, lists of sources. Free sources built in (`app/sources/free.json`)
+- Libraries: Komga, Kavita, Calibre, OPDS, links, lists of sources. Free sources built in (`app/sources/free.json`). User-selected compatible JavaScript source manifests, verified against their checksums and isolated from app storage.
 - Finishing a chapter raises progress on MyAnimeList, AniList, Kitsu and Bangumi
 - Soft light look, dark option, the Sneak raccoon, transitions, matching dropdowns
 - PC version for Windows, opened on a phone by QR code
 
 ## Never tried for real
 - Windows itself, an iPhone, real tracking accounts, real AnkiConnect, real Komga or Kavita
-- Real scanned manga. Korean and Chinese text reading
+- Real scanned manga. Korean and Chinese text reading. Live third-party extension catalogs have not been verified; format compatibility and the synthetic runtime tests are checked.
 - Downloads from the free sources (their addresses were checked). The Black Jack files are probably very large
 - Calibre was tested with a real server
 
 ## Limits
-- Inside Claude the app cannot contact other sites. Libraries, free sources and tracking need the PC version
+- Inside Claude the app cannot contact other sites. Libraries, free sources and tracking need the PC version. Standalone browser extension access also depends on the source allowing CORS; the updated PC starter provides its restricted relay.
 - Dialects and German need Claude, so they do not translate in the PC version
 
 ## Next

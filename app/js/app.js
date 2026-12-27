@@ -348,13 +348,24 @@ function openSources(name, list) {
   $('sources-list').replaceChildren(...list.map((source) => {
     const button = el('button', { onclick: async () => {
       const have = added(source);
+      const updating = have && source.kind === 'extension' && (have.sha256 !== source.sha256 || have.jsUrl !== source.jsUrl || have.version !== source.version);
       button.disabled = true;
-      button.textContent = have ? 'Removing…' : 'Adding…';
+      if (source.kind === 'extension' && (!have || updating) &&
+          !(await ask(`Enable ${source.name}? This is an unsigned third-party extension. Only use sources you trust and have permission to read. It cannot access your saved sign-ins.`, updating ? 'Update' : 'Enable', 'Cancel'))) { draw(); return; }
+      button.disabled = true;
+      button.textContent = updating ? 'Updating…' : have ? 'Removing…' : 'Adding…';
       $('sources-status').textContent = '';
-      try { await (have ? disconnect(have) : addSource(source)); forget(); drawDiscover(); drawSources(); } catch (error) { console.warn(error); $('sources-status').textContent = `${source.name}: ${plainly(error)}`; }
+      try { await (have && !updating ? disconnect(have) : addSource(source)); forget(); drawDiscover(); drawSources(); } catch (error) { console.warn(error); $('sources-status').textContent = `${source.name}: ${plainly(error)}`; }
       draw();
     } });
-    const draw = () => { button.textContent = added(source) ? 'Added' : 'Add'; button.className = added(source) ? '' : 'go'; button.disabled = shutIn(); button.setAttribute('aria-label', `${added(source) ? 'Remove' : 'Add'} ${source.name}`); };
+    const draw = () => {
+      const have = added(source);
+      const updating = have && source.kind === 'extension' && (have.sha256 !== source.sha256 || have.jsUrl !== source.jsUrl || have.version !== source.version);
+      button.textContent = updating ? 'Update' : have ? 'Added' : 'Add';
+      button.className = !have || updating ? 'go' : '';
+      button.disabled = shutIn();
+      button.setAttribute('aria-label', `${updating ? 'Update' : have ? 'Remove' : 'Add'} ${source.name}`);
+    };
     draw();
     return el('li', {}, el('div', {}, el('b', { textContent: source.name }), el('p', { textContent: source.about || new URL(source.url).host }), el('small', { textContent: source.license })), button);
   }));

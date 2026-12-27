@@ -1,0 +1,54 @@
+name: Source import checks
+on:
+  push:
+    paths:
+      - 'app/js/**'
+      - 'app/index.html'
+      - 'pc/parts/**'
+      - 'tests/extensions*'
+      - '.github/workflows/source-import.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node tests/extensions-unit.mjs
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/extensions.py
+  windows-relay:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PWD 'pc/parts/Starter.cs')))
+          $check = [YallaStarter].GetMethod('PublicAddress', [Reflection.BindingFlags]'NonPublic,Static')
+          foreach ($ip in @('127.0.0.1','10.0.0.1','169.254.169.254','192.168.1.1','100.64.0.1','::1','fc00::1','::ffff:127.0.0.1','2001:db8::1')) {
+            if ($check.Invoke($null,@([Net.IPAddress]::Parse($ip)))) { throw "Accepted non-public address $ip" }
+          }
+          foreach ($ip in @('1.1.1.1','2606:4700:4700::1111')) {
+            if (-not $check.Invoke($null,@([Net.IPAddress]::Parse($ip)))) { throw "Rejected public address $ip" }
+          }
+          $port = [YallaStarter]::Start((Join-Path $PWD 'app'), 8787)
+          $page = Invoke-WebRequest -UseBasicParsing "http://localhost:$port/"
+          if ($page.Content -notmatch 'data-public-relay="/public-relay"') { throw 'Missing public relay' }
+          $key = [regex]::Match($page.Content, 'data-key="([^"]+)"').Groups[1].Value
+          if (-not $key) { throw 'Missing local access key' }
+          try {
+            Invoke-WebRequest -UseBasicParsing -Headers @{'X-Yalla'=$key} "http://localhost:$port/public-relay?url=https%3A%2F%2F127.0.0.1%2F"
+            throw 'Private target was accepted'
+          } catch {
+            if (-not $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 400) { throw }
+          }

@@ -17,4 +17,4 @@ Read `docs/Now.md` (state, next steps), `docs/Decisions.md` (what is settled) an
 - Ask before: making anything public, deleting, spending, accepting terms.
 - Never commit or ask for passwords or keys. People type them only into the app or the site itself. `IDS` in `app/js/lists.js` takes public app IDs only, never a secret.
 - The artifact is limited to 256 MiB, with about 1 MB free.
-- Any site the reader adds is allowed: files, catalogs, libraries and lists of them. The app does not run lists of scraper scripts (`jsUrl`), because they copy manga from scan sites and would run a stranger's code beside saved sign-ins. The app explains this when one is pasted.
+- Link imports accept files, catalogs, manga lists and compatible JavaScript source manifests for content the reader has permission to access. Extensions are individually enabled, checksum-verified and isolated in a worker without access to saved sign-ins or the unrestricted library relay. Do not add hard-coded third-party source lists or relax the public HTTPS request restrictions.

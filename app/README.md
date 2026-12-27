@@ -44,3 +44,43 @@ Someone can share a shelf as one JSON file, and readers add it with "From a link
 
 `level` runs from 0 (beginner) to 4 (advanced). Addresses can be relative to the list. The server has to allow other sites to read it (CORS),
 unless the app runs natively.
+
+## JavaScript source repositories
+
+Paste a JSON manifest in **Add from a link**. Entries are recognized by their
+fields, regardless of the hosting domain or filename. A manifest can contain
+open catalog entries and JavaScript extensions, for example:
+
+```json
+{
+  "name": "My sources",
+  "sources": [{
+    "id": "my-comics",
+    "name": "My comics",
+    "runtime": "javascript",
+    "baseUrl": "https://comics.example.org",
+    "jsUrl": "https://comics.example.org/source.js",
+    "sha256": "<64 hexadecimal characters>",
+    "lang": "en",
+    "version": 1
+  }]
+}
+```
+
+Enable the sources you trust and have permission to read. Discover shows their
+available catalogs, searches them and offers more results when supported.
+A bundle must export a synchronous `SourceBundle` with `fetchPopular(page)`,
+`fetchSearch(query,page)`, `getChapterList(url)` and `getPageList(url)`.
+The checksum verifies bundle integrity, rather than the identity of its author.
+
+The runtime isolates bundles from the main app and saved credentials. The
+host brokers bounded, unauthenticated GET and POST requests to the source's
+declared HTTPS origin. Image requests can also use public HTTPS asset URLs.
+The updated Windows PC starter has a separate public-only relay; a normal
+web deployment depends on the servers' browser access (CORS). Private,
+credentialed, cross-origin catalog requests and arbitrary runtime APIs
+are unsupported. A source can still be temporarily unavailable or return
+an incompatible result. Re-import its manifest to review a changed bundle.
+
+Tests: `node tests/extensions-unit.mjs` and `python tests/extensions.py`
+(with Python Playwright and Chromium installed).

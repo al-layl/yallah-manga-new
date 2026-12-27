@@ -89,6 +89,7 @@ public static class YallaStarter
                 var target = first[1]; int q = target.IndexOf('?');
                 var path = Uri.UnescapeDataString(q < 0 ? target : target.Substring(0, q));
                 if (path == "/relay") Relay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
+                else if (path == "/public-relay") PublicRelay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
                 else if (first[0] == "GET" || first[0] == "HEAD") File_(stream, path, first[0] == "HEAD");
                 else Reply(stream, 405, "text/plain", new byte[0], null);
             } catch { }
@@ -124,11 +125,127 @@ public static class YallaStarter
         if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) || !Types.TryGetValue(Path.GetExtension(full), out type)) { Reply(stream, 404, "text/plain", Encoding.ASCII.GetBytes("Not found"), null); return; }
         if (full.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) {
             // No other site may put the app in a frame, since the page holds the relay's key.
-            var page = File.ReadAllText(full, Encoding.UTF8).Replace("<html lang=\"en\">", "<html lang=\"en\" data-relay=\"/relay\" data-key=\"" + key + "\" data-phone=\"" + phoneAddress + "\">");
+            var page = File.ReadAllText(full, Encoding.UTF8).Replace("<html lang=\"en\">", "<html lang=\"en\" data-relay=\"/relay\" data-public-relay=\"/public-relay\" data-key=\"" + key + "\" data-phone=\"" + phoneAddress + "\">");
             Reply(stream, 200, type, headOnly ? new byte[0] : Encoding.UTF8.GetBytes(page), "X-Frame-Options: DENY\r\n");
             return;
         }
         using (var file = File.OpenRead(full)) { Head(stream, 200, type, file.Length, null); if (!headOnly) file.CopyTo(stream, 81920); }
+    }
+
+    // Extension traffic uses a separate relay. No user credentials, cookies,
+    // proxies or private-network endpoints are available through this path.
+    static bool PublicAddress(IPAddress a)
+    {
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        var b = a.GetAddressBytes();
+        if (b.Length == 4) {
+            if (b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+                (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+                (b[0] == 169 && b[1] == 254) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+                (b[0] == 192 && (b[1] == 168 || b[1] == 0 || b[1] == 88)) ||
+                (b[0] == 198 && (b[1] == 18 || b[1] == 19 || (b[1] == 51 && b[2] == 100))) ||
+                (b[0] == 203 && b[1] == 0 && b[2] == 113)) return false;
+            return true;
+        }
+        // Global unicast only; also exclude special-purpose and tunnel ranges.
+        return b.Length == 16 && (b[0] & 0xe0) == 0x20 &&
+            !(b[0] == 0x20 && b[1] == 0x01 && (b[2] <= 1 || (b[2] == 0x0d && b[3] == 0xb8))) &&
+            !(b[0] == 0x20 && b[1] == 0x02) && !(b[0] == 0x3f && b[1] == 0xff);
+    }
+
+    static bool PublicUri(Uri uri)
+    {
+        if (uri == null || uri.Scheme != "https" || uri.Port != 443 || uri.UserInfo.Length != 0 ||
+            uri.HostNameType != UriHostNameType.Dns || !uri.DnsSafeHost.Contains(".")) return false;
+        string host = uri.DnsSafeHost.TrimEnd('.').ToLowerInvariant();
+        foreach (string suffix in new[] { ".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid" })
+            if (host.EndsWith(suffix, StringComparison.Ordinal)) return false;
+        // Reject any mixed public/private answers before attempting a socket.
+        // The bind delegate below checks the actual remote endpoint too.
+        var addresses = Dns.GetHostAddresses(host);
+        if (addresses.Length == 0) return false;
+        foreach (var address in addresses) if (!PublicAddress(address)) return false;
+        return true;
+    }
+
+    static IPEndPoint PublicBind(ServicePoint point, IPEndPoint remote, int attempt)
+    {
+        if (remote == null || remote.Port != 443 || !PublicAddress(remote.Address))
+            throw new WebException("Non-public extension destination.");
+        return null;
+    }
+
+    static void PublicRelay(Stream stream, string method, string query, Dictionary<string, string> headers, byte[] body)
+    {
+        string given;
+        if (!headers.TryGetValue("X-Yalla", out given) || given != key) {
+            Reply(stream, 403, "text/plain", new byte[0], "X-Yalla-Problem: key\r\n"); return;
+        }
+        if ((method != "GET" && method != "POST") || body.Length > 100000 || (method == "GET" && body.Length != 0)) {
+            Reply(stream, 405, "text/plain", new byte[0], null); return;
+        }
+        Uri uri = null;
+        foreach (var part in query.Split('&')) if (part.StartsWith("url="))
+            Uri.TryCreate(Uri.UnescapeDataString(part.Substring(4)), UriKind.Absolute, out uri);
+        try {
+            if (!PublicUri(uri)) { Reply(stream, 400, "text/plain", new byte[0], "X-Yalla-Problem: address\r\n"); return; }
+            var origin = uri.GetLeftPart(UriPartial.Authority);
+            for (int hop = 0; hop < 5; hop++) {
+                if (!PublicUri(uri) || !String.Equals(origin, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+                    throw new WebException("Extension redirect is outside its origin.");
+                var ask = (HttpWebRequest)WebRequest.Create(uri);
+                ask.Proxy = null;
+                ask.UseDefaultCredentials = false;
+                ask.Credentials = null;
+                ask.AllowAutoRedirect = false;
+                ask.KeepAlive = false;
+                ask.ConnectionGroupName = "extension-" + Guid.NewGuid().ToString("N");
+                ask.ServicePoint.BindIPEndPointDelegate = PublicBind;
+                ask.Method = method;
+                ask.Timeout = 30000;
+                ask.ReadWriteTimeout = 30000;
+                ask.UserAgent = "YallaManga/1.0 (personal manga reader)";
+                ask.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                string value;
+                if (headers.TryGetValue("Accept", out value) && value.Length <= 500) ask.Accept = value;
+                if (headers.TryGetValue("Content-Type", out value) && value.Length <= 500) ask.ContentType = value;
+                if (headers.TryGetValue("X-Requested-With", out value) && value == "XMLHttpRequest") ask.Headers["X-Requested-With"] = value;
+                try {
+                    if (method == "POST") {
+                        ask.ContentLength = body.Length;
+                        if (body.Length > 0) using (var send = ask.GetRequestStream()) send.Write(body, 0, body.Length);
+                    }
+                    HttpWebResponse answer;
+                    try { answer = (HttpWebResponse)ask.GetResponse(); }
+                    catch (WebException error) { answer = error.Response as HttpWebResponse; if (answer == null) throw; }
+                    using (answer) {
+                        int code = (int)answer.StatusCode;
+                        string next = answer.Headers["Location"];
+                        if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && next != null) {
+                            uri = new Uri(uri, next);
+                            if (code == 303 || ((code == 301 || code == 302) && method == "POST")) { method = "GET"; body = new byte[0]; }
+                            continue;
+                        }
+                        const int max = 20000000;
+                        if (answer.ContentLength > max) { Reply(stream, 413, "text/plain", new byte[0], null); return; }
+                        using (var from = answer.GetResponseStream()) using (var output = new MemoryStream()) {
+                            var buffer = new byte[81920];
+                            int count;
+                            while (from != null && (count = from.Read(buffer, 0, buffer.Length)) > 0) {
+                                if (output.Length + count > max) { Reply(stream, 413, "text/plain", new byte[0], null); return; }
+                                output.Write(buffer, 0, count);
+                            }
+                            var type = (answer.ContentType ?? "").Split(';')[0].Replace("\r", "").Replace("\n", "");
+                            Reply(stream, code, "application/octet-stream", output.ToArray(), "Content-Security-Policy: sandbox\r\nX-Yalla-Type: " + type + "\r\n");
+                            return;
+                        }
+                    }
+                } finally { ask.ServicePoint.CloseConnectionGroup(ask.ConnectionGroupName); }
+            }
+            throw new WebException("Too many redirects.");
+        } catch {
+            Reply(stream, 502, "text/plain", new byte[0], "X-Yalla-Problem: silent\r\n");
+        }
     }
 
     static void Relay(Stream stream, string method, string query, Dictionary<string, string> headers, byte[] body)

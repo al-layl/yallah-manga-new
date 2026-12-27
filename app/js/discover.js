@@ -223,16 +223,42 @@ async function read(source, title, chapter, say) {
   }
 }
 
+const askKey = (source, text = query) => `${source.id}|${text}|${source.lang ? '' : languageOf(target())}`;
 async function ask(source) {
-  const id = `${source.id}|${query}|${source.lang ? '' : languageOf(target())}`;
+  const id = askKey(source);
   const old = asked.get(id);
   if (old && Date.now() - old.at < 120000) return old;
   let answer;
-  try { answer = { at: Date.now(), titles: await open(source).titles(query) }; } catch (error) { console.warn(error); answer = { at: 0, titles: [], error: plainly(error) }; }
+  try { const titles = await open(source).titles(query); answer = { at: Date.now(), titles, next: source.kind === 'extension' && titles.length ? 2 : 0 }; } catch (error) { console.warn(error); answer = { at: 0, titles: [], error: plainly(error) }; }
   asked.set(id, answer);
   return answer;
 }
 export function forget() { asked.clear(); }
+
+function moreTitles(source, answer) {
+  if (!answer.next) return null;
+  const text = query;
+  const id = askKey(source, text);
+  const button = el('button', { className: 'quiet', textContent: text ? `More from ${source.name}` : 'More titles', onclick: async () => {
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    try {
+      const page = await open(source).titles(text, answer.next);
+      if (asked.get(id) !== answer || query !== text) return;
+      const seen = new Set(answer.titles.map((t) => t.id));
+      const added = page.filter((t) => { if (seen.has(t.id)) return false; seen.add(t.id); return true; });
+      answer.titles.push(...added);
+      answer.next = added.length ? answer.next + 1 : 0;
+      answer.at = Date.now();
+      drawDiscover();
+    } catch (error) {
+      button.textContent = 'Try again';
+      button.title = plainly(error);
+      button.disabled = false;
+    }
+  }});
+  return button;
+}
 
 let turn = 0;
 async function drawOwn() {
@@ -245,12 +271,22 @@ async function drawOwn() {
   const tiles = (list) => list.map((x) => ownTile(x.source, x.title));
   const at = (step) => every.filter((x) => x.step === step);
   const shelves = [];
-  if (query) shelves.push(every.length ? el('div', { className: 'grid' }, ...tiles(every)) : blank('empty', 'Nothing in your libraries matches that.'));
+  if (query) {
+    shelves.push(every.length ? el('div', { className: 'grid' }, ...tiles(every)) : blank('empty', 'Nothing in your libraries matches that.'));
+    const more = sources.map((source, i) => moreTitles(source, answers[i])).filter(Boolean);
+    if (more.length) shelves.push(el('div', { className: 'pair' }, ...more));
+    for (let i = 0; i < sources.length; i++) if (answers[i].error) shelves.push(el('p', { className: 'note', textContent: `${sources[i].name}: ${answers[i].error}` }));
+  }
   else {
     sources.forEach((source, i) => {
       const { titles, error } = answers[i];
       if (error) shelves.push(el('section', { className: 'prompt' }, el('h2', { textContent: source.name }), el('p', { textContent: error }), el('button', { textContent: 'Try again', onclick: () => { forget(); drawDiscover(); } })));
-      else shelves.push(shelf(source.name, titles.length ? 'Tap a title to read it or give it a level' : 'This library is empty', titles.map((t) => ownTile(source, t))));
+      else {
+        const row = shelf(source.name, titles.length ? 'Tap a title to read it or give it a level' : 'This library is empty', titles.map((t) => ownTile(source, t)));
+        const more = moreTitles(source, answers[i]);
+        if (more) row.append(more);
+        shelves.push(row);
+      }
     });
     shelves.push(...genreRows((name) => tiles(every.filter((x) => x.rows.includes(name)))), ...levelRows((step) => tiles(at(step))));
   }

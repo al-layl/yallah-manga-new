@@ -23,7 +23,7 @@ updated: 2026-12-27
 The person wanted lists laid out like the inkcrate community list. The app reads `{ name, sources: [{ name, baseUrl, lang, format, url }] }`.
 - Formats: `opds`, `calibre`, `titles` (our own manga list, by address or written inside), `peppercarrot`.
 - Any site is accepted. There is no allowed or blocked list. The site has to offer its titles itself in one of those formats.
-- Entries that only have `jsUrl` are not used: they are scripts that copy pages, on that list mostly from scan sites. The app says so.
+- Compatible extension manifests use `runtime: "javascript"`, `id`, `name`, `baseUrl`, `jsUrl` and `sha256`. The reader chooses which extensions to enable. Bundles are verified and run in isolation; the PC starter offers a separate public HTTPS relay. Sources without a supported format or checksum are skipped.
 - `{lang}` in an address becomes the language being learned. `search` takes `{searchTerms}`.
 - A plain web page is accepted when it names an OPDS catalog in its head.
 
@@ -38,7 +38,7 @@ Addresses were looked at in a browser. Downloads were only tested with stand-ins
 ## PC starter
 A zip for Windows: `Start YallaManga.bat` runs `parts/start.ps1`, which builds `parts/Starter.cs` with what Windows already has. Source in `tools/pc-starter/` in the source zip.
 - Serves the app to the home network on port 8787, and shows a code to scan.
-- Relays the app's requests to the library, lists and Anki. Needs a key made at each start, answers private addresses only, and refuses a request that names it by anything but a number address or localhost.
+- Relays the app's requests to the library, lists and Anki. A separate public-only relay serves enabled extensions without forwarding sign-ins. Needs a key made at each start, answers private addresses only, and refuses a request that names it by anything but a number address or localhost.
 - Tested here with PowerShell 7 on Linux and the C# 5 setting, never on real Windows.
 - A page over plain http has no `crypto.subtle` or clipboard, so `deck-file.js` has its own SHA-1.
 - What is saved on the phone belongs to that exact address. If the PC's address changes, the phone starts empty.
