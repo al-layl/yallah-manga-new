@@ -1,7 +1,13 @@
 // Moving between screens. The browser holds a picture of the old screen while the new one is drawn,
 // so a cover can grow into its page and a tab can slide away as the next slides in.
+import { recall } from './ui.js';
 const root = document.documentElement;
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const asked = matchMedia('(prefers-reduced-motion: reduce)');
+/** Whether screens should only fade. The reader's own choice comes before the device's. */
+export const isCalm = () => ({ on: false, off: true })[recall('motion')] ?? asked.matches;
+export const settle = () => { root.toggleAttribute('data-calm', isCalm()); };
+asked.addEventListener('change', settle);
+settle();
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const inSight = (node) => {
   if (!node?.isConnected) return false;
@@ -26,7 +32,7 @@ addEventListener('click', (event) => {
 /** Changes the screen with `update`. `from` and `to` find the one thing that travels between the two. */
 export async function move(kind, update, { from, to } = {}) {
   if (!document.startViewTransition || document.hidden) return update();
-  const travels = !calm.matches;
+  const travels = !isCalm();
   const start = travels && from?.();
   const named = [];
   const name = (node) => { if (inSight(node)) { node.style.viewTransitionName = 'lift'; named.push(node); } };

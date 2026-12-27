@@ -467,12 +467,13 @@ dialog[open]::backdrop{opacity:0}
 @keyframes come{from{opacity:0}}
 @keyframes gone{60%,to{opacity:0}}
 /* Less motion was asked for: screens only fade into each other. */
-@media(prefers-reduced-motion:reduce){:root[data-move]::view-transition-old(root){animation:gone .2s both}:root[data-move]::view-transition-new(root){animation:come .2s both}}
+:root[data-calm][data-move]::view-transition-old(root){animation:gone .2s both}
+:root[data-calm][data-move]::view-transition-new(root){animation:come .2s both}
 .chip,.steps button,.kinds button,.switch button,#view button{transition:background-color .2s,color .2s,scale .15s,opacity .15s}
 .progress i,.cover i{transition:width .4s var(--ease)}
 .empty .pal,.done .pal{animation:pop .5s cubic-bezier(.34,1.5,.64,1) backwards}
 @keyframes pop{from{opacity:0;scale:.86;translate:0 10px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after,*::backdrop{animation:none!important;transition:none!important}}
+:root[data-calm] *,:root[data-calm] *::before,:root[data-calm] *::after,:root[data-calm] *::backdrop{animation:none!important;transition:none!important}
 
 /* Discover */
 .shelf-head.to{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;padding:0;border-radius:10px;background:none;text-align:start}

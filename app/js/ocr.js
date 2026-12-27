@@ -3,8 +3,8 @@
 // it takes a canvas with black text on white and returns { blocks, confidence },
 // where blocks go down to symbols, each with its text and its place on the canvas.
 
-import { findLettering, letterHeight } from './text-finder.js';
-import { mendEnglish } from './read-fix.js';
+import { findLettering, separator, letterHeight } from './text-finder.js';
+import { mendEnglish, worthSaying } from './read-fix.js';
 
 export const LANGUAGES = {
   ja: { name: 'Japanese', data: 'jpn', vertical: 'jpn_vert', spaces: false, script: /[\u3040-\u30ff\u4e00-\u9fff]/ },
@@ -180,6 +180,8 @@ function crop(image, area, more = 1) {
     }
     ctx.putImageData(shot, pad, pad);
   }
+  ctx.fillStyle = '#fff';
+  for (const o of area.hide || []) ctx.fillRect(pad + (o.x * image.width - sx) * scale, pad + (o.y * image.height - sy) * scale, o.w * image.width * scale, o.h * image.height * scale);
   return { canvas, scale, pad, sx, sy };
 }
 
@@ -384,13 +386,14 @@ const MIN_LOOSE = 72;
 const says = (text) => { const letters = text.replace(/[^\p{L}]/gu, ''); return letters.length > 2 || /^(no|oh|ah|ow|oi|ha|he|hi|eh|uh|um|hm|go|ok|me|my|we|us|so|yo)$/i.test(letters); };
 
 // Reads a whole page. `onStep(done, total)` reports real progress.
-export async function readPage(image, code, rtl, onStep) {
-  const areas = findBubbles(image);
+export async function readPage(image, code, rtl, onStep, title = '') {
+  let areas = findBubbles(image);
+  if (LANGUAGES[code].spaces) areas = areas.flatMap(separator(image));
   const found = [];
-  const keep = (area, { text, boxes, confidence, letter }) => found.push({ x: area.x, y: area.y, w: area.w, h: area.h, ink: area.ink, text, boxes, confidence, letter, ...(area.loose && { loose: true }), ...(area.dark && { dark: true }), ...(area.solid > 0.86 && { square: true }) });
+  const keep = (area, { text, boxes, confidence, letter }) => found.push({ x: area.x, y: area.y, w: area.w, h: area.h, ink: area.ink, text, boxes, confidence, letter, ...(area.loose && { loose: true }), ...(area.dark && { dark: true }), ...((area.solid > 0.86 || area.part) && { square: true }) });
   onStep(0, areas.length);
   for (const [i, area] of areas.entries()) {
-    const read = await readArea(image, area, code);
+    const read = await readArea(image, area.read ? { ...area.read, letter: area.letter, hide: area.hide } : area, code);
     if (read.text && read.confidence >= MIN_CONFIDENCE) keep(area, read);
     onStep(i + 1, areas.length);
   }
@@ -399,8 +402,9 @@ export async function readPage(image, code, rtl, onStep) {
     const read = await readArea(image, { ...area.ink, letter: area.letter, dark: area.dark }, code);
     if (read.text && read.confidence >= MIN_LOOSE && says(read.text)) keep(area, read);
   }
+  const spoken = code === 'en' ? worthSaying(found, title) : found;
   // Reading order: rows from the top, then the book's own direction.
-  return found.sort((a, b) => {
+  return spoken.sort((a, b) => {
     const overlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
     if (overlap > Math.min(a.h, b.h) * 0.5) return rtl ? b.x - a.x : a.x - b.x;
     return a.y - b.y;

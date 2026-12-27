@@ -123,6 +123,53 @@ export function findLettering(image, taken = []) {
   return out;
 }
 
+/** Bubbles that touch are one white shape with two texts side by side, and reading straight across mixes them up.
+ *  Gives a function that turns such an area into one for each text, and leaves the others as they are. */
+export function separator(image) {
+  const page = lightOf(image, false);
+  const { W, H } = page;
+  const all = marksIn(page);
+  return (area) => {
+    const inside = all.filter((m) => {
+      const x = (m.x0 + m.x1) / 2 / W, y = (m.y0 + m.y1) / 2 / H;
+      if (x < area.x || y < area.y || x > area.x + area.w || y > area.y + area.h) return false;
+      const { cell, w, h } = area.mask;
+      return cell[(1 + Math.min(h - 3, Math.floor(((y - area.y) / area.h) * (h - 2)))) * w + 1 + Math.min(w - 3, Math.floor(((x - area.x) / area.w) * (w - 2)))] !== 2;
+    });
+    if (inside.length < 8) return [area];
+    const size = middleOf(inside.map((m) => m.h));
+    const blocks = blocksOf(linesOf(inside.filter((m) => m.h > size * 0.55 && m.h < size * 1.9))).map((b) => ({ ...b, count: b.lines.reduce((n, l) => n + l.marks.length, 0), parts: [b] }));
+    const gapX = (a, b) => Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
+    const gapY = (a, b) => Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
+    const add = (a, b) => { Object.assign(a, join(a, b)); a.count += b.count; a.parts.push(...b.parts); blocks.splice(blocks.indexOf(b), 1); };
+    // Paragraphs under each other belong together, and so does a stray dot or letter with whatever is nearest.
+    for (let on = true; on;) {
+      on = false;
+      for (const a of blocks) for (const b of blocks) {
+        if (a === b || on) continue;
+        if (gapX(a, b) < -Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.4 && gapY(a, b) < size * 3) { add(a, b); on = true; }
+      }
+    }
+    for (const small of blocks.filter((b) => b.count < 4)) {
+      const near = blocks.filter((b) => b !== small).sort((a, b) => Math.hypot(Math.max(0, gapX(a, small)), Math.max(0, gapY(a, small))) - Math.hypot(Math.max(0, gapX(b, small)), Math.max(0, gapY(b, small))))[0];
+      if (near) add(near, small);
+    }
+    if (blocks.length < 2 || blocks.length > 4) return [area];
+    const right = (area.x + area.w) * W, bottom = (area.y + area.h) * H;
+    const inkOf = (b) => ({ x: (b.x0 - size * 0.4) / W, y: (b.y0 - size * 0.4) / H, w: (b.x1 - b.x0 + size * 0.8) / W, h: (b.y1 - b.y0 + size * 0.8) / H });
+    return blocks.map((b) => {
+      // Each text may reach half way to its neighbours.
+      const room = { x0: Math.max(area.x * W, b.x0 - size * 2), y0: Math.max(area.y * H, b.y0 - size * 1.6), x1: Math.min(right, b.x1 + size * 2), y1: Math.min(bottom, b.y1 + size * 1.6) };
+      for (const o of blocks) if (o !== b) {
+        if (gapX(b, o) >= gapY(b, o)) { if (o.x0 > b.x0) room.x1 = Math.min(room.x1, (b.x1 + o.x0) / 2); else room.x0 = Math.max(room.x0, (b.x0 + o.x1) / 2); } else if (o.y0 > b.y0) room.y1 = Math.min(room.y1, (b.y1 + o.y0) / 2); else room.y0 = Math.max(room.y0, (b.y0 + o.y1) / 2);
+      }
+      const ink = inkOf(b);
+      return { x: room.x0 / W, y: room.y0 / H, w: (room.x1 - room.x0) / W, h: (room.y1 - room.y0) / H, ink, read: ink, letter: b.h / H, part: true,
+        hide: blocks.filter((o) => o !== b).flatMap((o) => o.parts.flatMap((p) => p.lines.map(inkOf))) };
+    });
+  };
+}
+
 /** The height of the letters inside a bubble, as a share of the page, or 0. */
 export function letterHeight(canvas, scale, pageHeight) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });

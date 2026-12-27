@@ -189,7 +189,9 @@ function readied(line, names, language, egyptian) {
   const calm = steady(line);
   const { text, back } = names?.size ? hideNames(calm, names, language, egyptian) : { text: calm, back: (x) => x };
   const own = names ? [...names.values()] : [];
-  return { text: sentenceCase(text, ['Ahmad', 'Omar', 'Khaled', 'Ali', ...own]), shown: sentenceCase(calm, own), back };
+  // Sake is a drink, not somebody's sake, and small models only know the second.
+  const plainer = text.replace(/(?<!\bfor [^.!?]{0,24})\bsake\b/gi, 'wine');
+  return { text: sentenceCase(plainer, ['Ahmad', 'Omar', 'Khaled', 'Ali', ...own]), shown: sentenceCase(calm, own), back };
 }
 const capital = (text) => text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
@@ -224,7 +226,7 @@ async function matchWords(pair, texts) {
 }
 
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 3;
+export const EDITION = 5;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {

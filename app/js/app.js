@@ -24,7 +24,7 @@ import { languageOf } from './dialects.js';
 import { FIELDS, PRESETS, design, saveDesign, drawCard, example } from './cards.js';
 import * as anki from './anki.js';
 import { dress } from './menu.js';
-import { move } from './motion.js';
+import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
 import { SITES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
 import { automatic, setAutomatic, sync, choose as chooseTitle, chapterIn } from './progress.js';
@@ -46,6 +46,8 @@ const wear = () => {
   }));
 };
 night.addEventListener('change', wear);
+$('motion').value = recall('motion') || 'auto';
+$('motion').onchange = () => { remember('motion', $('motion').value); settle(); };
 wear();
 for (const b of document.querySelectorAll('[data-way]')) b.onclick = () => $(b.dataset.way).click();
 
@@ -438,7 +440,13 @@ $('you-link').onclick = openLink;
 
 const originOf = (source, chapter) => `${source.id}|${chapter.id}`;
 /** Saves a chapter from a connected library on this device, so it also works offline. */
-async function saveFrom({ source, title, chapter, work }, say) {
+const saving = new Map(); // a second tap waits for the first instead of saving another copy
+function saveFrom(wanted, say) {
+  const origin = originOf(wanted.source, wanted.chapter);
+  if (!saving.has(origin)) saving.set(origin, saveOnce(wanted, say).finally(() => saving.delete(origin)));
+  return saving.get(origin);
+}
+async function saveOnce({ source, title, chapter, work }, say) {
   const origin = originOf(source, chapter);
   let book = books.find((b) => b.origin === origin);
   if (!book) {
@@ -662,7 +670,7 @@ function nextCard() {
 }
 
 /** The next card slides off the pile. */
-const deal = () => $('card').animate?.([{ transform: 'translateY(18px) rotate(3deg) scale(.96)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+const deal = () => $('card').animate?.([{ transform: 'translateY(18px) rotate(3deg) scale(.96)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: isCalm() ? 0 : 260, easing: 'cubic-bezier(.16,1,.3,1)' });
 
 function showAnswer(word) {
   drawCard($('card'), word, true);

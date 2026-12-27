@@ -23,9 +23,19 @@ export function shout(line, language) {
 }
 
 const FEMALE = /\b(she|her|hers|girl|woman|lady|ladies|mom|mother|sister|miss|mrs|ms|ma'am|queen|princess|wife|daughter|granny|witch|girls|women)\b/i;
+// Verbs that end in ي by themselves, whoever is spoken to.
+const OWN_YA = /(حك|مش|عط|بك|لاق|صل|خل|غن|شتر|ستن|نس|رم|قل|شو|طف|سو|ود|ورج|فرج|خب|سم|عب|جر|بن|كو|رو|هد|رض|صح|ضو|كف|ساو|داو|حم|رب|نق|قو|وع)ي$/;
+const TOLD = { خدي: 'خد', خذي: 'خذ', كولي: 'كول', روحي: 'روح', شوفي: 'شوف', اسمعي: 'اسمع', وقفي: 'وقف', اطلعي: 'اطلع', ارجعي: 'ارجع', قومي: 'قوم', اقعدي: 'اقعد', اسكتي: 'اسكت', شايفة: 'شايف', عارفة: 'عارف', فاهمة: 'فاهم', حاسة: 'حاسس', بخيرة: 'بخير' };
+function asMan(word, english) {
+  if (TOLD[word]) return TOLD[word];
+  // “You did”: قتلتي. With “my” about it could be a thing of mine instead: مدينتي.
+  if (/^[\p{L}]{3,}تي$/u.test(word) && /\b(you|your|you're|you've|excuse)\b/i.test(english) && !/\b(my|mine)\b/i.test(english)) return word.slice(0, -1);
+  if (/^(ب?ت|حت|هت)\p{L}{3,}ي$/u.test(word) && !/ني$/.test(word) && !OWN_YA.test(word)) return word.slice(0, -1);
+  return word;
+}
 /** With nobody named, Arabic speaks to a man. The model often picks a woman at random. */
 export function toOne(text, english, parse) {
-  if (!/\b(you|your|don't|do|let|come|go|look|wait|stop|get|give|take|tell)\b/i.test(english) || FEMALE.test(english)) return text;
+  if (!/\b(excuse|see|you|your|don't|do|let|come|go|look|wait|stop|get|give|take|tell)\b/i.test(english) || FEMALE.test(english)) return text;
   return text.replace(/[\p{L}\p{M}]+/gu, (word) => {
     if (/^(إنتي|انتي|أنتي)$/.test(word)) return word.slice(0, -1);
     const found = /ي/.test(word.slice(2)) && parse(word);
@@ -33,5 +43,5 @@ export function toOne(text, english, parse) {
     if (at < 0) return word.replace(/^([\p{L}]{2,}ت)ي(لي|لك|ني|نا|ه|ها|هم)$/u, '$1$2');
     // بتلاقي ends in its own ي, so only one that was added goes.
     return found.parts.filter((_, i) => i !== at).map((p) => p.text).join('');
-  }).replace(/انت /g, 'إنت ');
+  }).replace(/انت /g, 'إنت ').replace(/[\p{L}\p{M}]+/gu, (word) => asMan(word, english));
 }

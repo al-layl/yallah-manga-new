@@ -11,12 +11,12 @@ import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, 
 import { glossFor } from './gloss.js';
 import { lookInOwn } from './own-dictionary.js';
 import { target } from './target.js';
-import { move, lately } from './motion.js';
+import { move, lately, isCalm } from './motion.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 4; // pages read by an older version are read again
+const PAGE_VERSION = 6; // pages read by an older version are read again
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -101,7 +101,7 @@ async function translatorAllowed() {
 
 /** The new page glides in from the side it was turned from. */
 function slideIn(step) {
-  if (!step || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!step || isCalm()) return;
   const by = Math.sign(step) * 44;
   const from = way() === 'down' ? `0 ${by}px` : `${by * forward('right')}px 0`;
   $(current.book.text ? 'text-page' : 'page').animate([{ translate: from, opacity: 0.2 }, { translate: '0 0', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
@@ -300,7 +300,7 @@ async function readText(page, book) {
   try {
     const picture = await decode(page.blob);
     try {
-      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {});
+      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {}, book.series || '');
     } finally {
       picture.done();
     }
