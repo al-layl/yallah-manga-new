@@ -17,7 +17,7 @@ import { DOODLES, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
 import { openFar } from './far.js';
 import { animeOf } from './adaptation.js';
-import { canTranslate, isReady, prepare, route, translate } from './translate.js';
+import { canTranslate, isReady, prepare, route, translateBubbles } from './translate.js';
 
 const SCALES = {
   ja: ['N5', 'N4', 'N3', 'N2', 'N1'],
@@ -353,11 +353,12 @@ async function turnAbout(mine) {
   mine.wording = 'Translating…';
   drawBody();
   try {
-    const pairs = route('en', target());
+    const to = target();
+    const pairs = route('en', to);
     if (!isReady(pairs)) await prepare(pairs, (mb, total) => { mine.wording = `${mb} of ${total} MB`; if (now === mine && mine.tab === 'overview') drawBody(); });
     const lines = mine.extra.about.split(/\n+/).filter((l) => l.trim());
     const said = lines.map((l) => [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(l)].map((s) => s.segment.trim()).filter(Boolean));
-    const done = await translate(pairs, said.flat());
+    const done = (await translateBubbles(pairs, said.flat(), to, null)).map((x) => x.text);
     mine.about = said.map((s) => done.splice(0, s.length).join(' ')).join('\n');
   } catch (error) { console.warn(error); say('The synopsis could not be translated. Check your connection and try again.'); }
   mine.wording = '';

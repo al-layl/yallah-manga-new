@@ -63,6 +63,9 @@ with sync_playwright() as p:
     g.locator('[aria-label="How far have you read?"]').first.click(); g.wait_for_timeout(500); g.locator('.spine').nth(0).click(); g.wait_for_timeout(300); ok('says it goes back',g.text_content('#far-go')=='Go back to 4',g.text_content('#far-go')); g.click('#far-go'); g.wait_for_timeout(600); ok('four are read',len(titles()[0]['read'])==4)
     # synopsis is there
     ok('synopsis','old map' in g.text_content('#t-body'),g.text_content('#t-body')[:90])
+    for lang,dial in (('es',''),('ar','PS')):
+        ev(f"(()=>{{const l=document.getElementById('language');l.value='{lang}';l.dispatchEvent(new Event('change'));const d=document.getElementById('dialect');d.value='{dial}';d.dispatchEvent(new Event('change'))}})()"); g.locator('#t-tabs button').nth(1).click(); g.locator('#t-tabs button').first.click(); g.wait_for_timeout(300); g.locator('#t-body section .plain').first.click(); g.wait_for_function("document.querySelector('.about').lang!=='en'",timeout=90000); ok(f'synopsis in {lang}{dial}',True,g.text_content('.about')); g.locator('#t-body section .plain').first.click(); g.wait_for_timeout(300); ok('and back','old map' in g.text_content('.about'))
+    ev("(()=>{const l=document.getElementById('language');l.value='en';l.dispatchEvent(new Event('change'))})()")
     # reading, saving ahead, next chapter from the source, clearing
     ev("localStorage.setItem('save-ahead','on')"); g.click('#t-read'); g.wait_for_timeout(9000); names=ev("(async()=>(await (await import('/js/db.js')).all('books')).map(b=>b.part).filter(Boolean).sort())()"); ok('three are saved ahead',len(names)==4,names)
     ev("localStorage.setItem('clear-read','on')"); 
