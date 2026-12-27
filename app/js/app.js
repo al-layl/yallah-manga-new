@@ -4,11 +4,11 @@ import { LANGUAGES } from './ocr.js';
 import { TARGETS } from './dialects.js';
 import { installed, uninstall, SPOKEN } from './translate.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
-import { setUpReader, openBook } from './reader.js';
+import { setUpReader, openBook, wanted } from './reader.js';
 import { openFiles, paginate, guessLanguage, drawCover, byName, BOOK_FILE } from './files.js';
 import { setUpDiscover, drawDiscover, forget, showListed } from './discover.js';
-import { setUpTitle, titleOpen, refreshTitle, workTile } from './title.js';
-import { loadShelves, added as myTitles, workOf, markOf, markRead, setLevel } from './shelves.js';
+import { setUpTitle, titleOpen, refreshTitle, workTile, openWork } from './title.js';
+import { loadShelves, added as myTitles, workOf, markOf, markRead, setLevel, shelfFor, change as changeTitle, forgetTitle } from './shelves.js';
 import { levelFrom } from './level.js';
 import { details } from './catalog.js';
 import { nameWords } from './names.js';
@@ -28,6 +28,10 @@ import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
 import { SITES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
+import { openReport, setUpReports, reportsWaiting } from './report.js';
+import { makeBackup, openBackup, restore, leftOff } from './backup.js';
+import { setUpDownloads, drawDownloads, mayFetch } from './downloads.js';
+import { setUpSeries, chaptersOf, comingUp, lookForNew, withNews, dueForLook, lastLook, nameOfMark } from './series.js';
 import { automatic, setAutomatic, sync, choose as chooseTitle, chapterIn } from './progress.js';
 
 const BIN = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -131,14 +135,19 @@ function drawLibrary() {
   const recent = books.filter((b) => b.opened && !isFinished(b)).sort(SORTS['Last read']);
   const calm = !query && !picked;
   drawHero(recent[0], calm);
-  $('ways').hidden = !calm || books.length > 3;
+  $('ways').hidden = !calm || books.length > 3 || guiding();
   const mine = myTitles();
   $('mine').hidden = !calm || !mine.length;
-  $('mine-row').replaceChildren(...mine.map((t) => workTile(t.work, t.place ? (t.place.startsWith('#') ? `Chapter ${t.place.slice(1)}` : 'Reading') : undefined)));
+  $('mine-row').replaceChildren(...mine.map((t) => workTile(t.work, t.place ? (t.place.startsWith('#') ? `Chapter ${t.place.slice(1)}` : 'Reading') : t.fresh?.length ? 'New chapter' : undefined)));
   $('continue').hidden = recent.length < 2 || !calm;
   $('continue-row').replaceChildren(...recent.slice(1, 12).map((b) => bookTile(b, pageText(b))));
   const { waiting } = queue(words);
-  $('today').hidden = !calm;
+  // At the very start the first steps are all there is to see.
+  const start = guiding() && !books.some((b) => b.opened) && books.every((b) => b.title === SAMPLE);
+  if (start && calm) { $('hero').hidden = true; $('hero').replaceChildren(); }
+  $('today').hidden = !calm || start;
+  drawGuide(calm);
+  drawBell();
   const [title, note] = waiting ? [`${waiting} ${waiting === 1 ? 'card' : 'cards'} to study`, 'Tap to start.'] : words.length ? ['All caught up', 'Nothing to study right now.'] : ['Steal your first word', 'Hold any word while you read to keep it.'];
   $('today').replaceChildren(el('span', {}, el('strong', { textContent: title }), note), el('i', { className: 'pal', innerHTML: waiting || !words.length ? DOODLES.sneak : DOODLES.asleep }));
 
@@ -171,12 +180,15 @@ $('sort').onclick = () => {
   remember('sort', sort);
   drawLibrary();
 };
+async function dropBooks(going) {
+  for (const book of going) await removeBook(book);
+  books = books.filter((b) => !going.includes(b));
+}
 $('delete-picked').onclick = async () => {
   const going = books.filter((b) => picked.has(b.id));
   const what = going.length === 1 ? `“${going[0].title}”` : `${going.length} manga`;
   if (!(await ask(`Delete ${what} from this device? Saved words stay in Vocab.`))) return;
-  for (const book of going) await removeBook(book);
-  books = books.filter((b) => !picked.has(b.id));
+  await dropBooks(going);
   picked = null;
   drawLibrary();
 };
@@ -221,6 +233,7 @@ async function addBook({ title, lang, rtl, pages, origin, text, cover }, onStep 
       else {
         const blob = await load();
         if (i === 0) book.cover = await makeCover(blob);
+        book.size = (book.size || 0) + blob.size;
         await put('pages', { id: `${book.id}:${i}`, book: book.id, blob, bubbles: null });
       }
       onStep(i + 1, pages.length);
@@ -230,6 +243,8 @@ async function addBook({ title, lang, rtl, pages, origin, text, cover }, onStep 
     await removeBook(book).catch(() => {});
     throw error;
   }
+  if (origin) await put('books', leftOff(book));
+  else leftOff(book);
   books.unshift(book);
   return book;
 }
@@ -866,6 +881,7 @@ addEventListener('keydown', (event) => {
 /* ---------- You ---------- */
 
 async function drawYou() {
+  setTimeout(() => { const last = Number(recall('backed-up')); if (last) $('backup-state').textContent = `Last saved ${when(last)}`; $('you-reports').hidden = !reportsWaiting(); $('reports-state').textContent = `${many(reportsWaiting(), 'report')} to send`; });
   const days = new Set([...studied(), ...words.filter((w) => w.card?.last_review).map((w) => dayKey(w.card.last_review))]).size;
   $('loot').replaceChildren(el('i', { className: 'pal', innerHTML: DOODLES.face }),
     el('div', {}, el('strong', { textContent: words.length ? `${many(words.length, 'word')} stolen` : 'No words stolen yet' }), el('p', { textContent: [`${many(books.length, 'title')} on your shelf`, days && `${many(days, 'day')} studied`].filter(Boolean).join(', ') })));
@@ -898,7 +914,7 @@ function siteMark({ letters, icon, logo, color, ground }) {
     return mark;
   }
   const mark = el('span', { className: 'mark', textContent: letters, ariaHidden: 'true' });
-  if (shutIn()) return mark; // pictures from other sites are blocked inside Claude
+  if (shutIn() || !icon) return mark; // pictures from other sites are blocked inside Claude
   const img = el('img', { alt: '', referrerPolicy: 'no-referrer' });
   img.onload = () => mark.replaceChildren(img);
   img.src = icon;
@@ -942,6 +958,111 @@ function openTracking() {
 }
 const aside = (way, go) => { document.documentElement.style.setProperty('--side', way); move('tab', go); };
 $('you-tracking').onclick = () => aside(1, openTracking);
+$('you-downloads').onclick = () => aside(1, () => {
+  $('app').style.setProperty('--from', '28px');
+  $('you').hidden = true;
+  $('downloads').hidden = false;
+  drawDownloads();
+  scrollTo(0, 0);
+});
+$('downloads-back').onclick = () => aside(-1, () => showTab('you'));
+$('you-reports').onclick = () => openReport();
+$('you-guide').onclick = () => { remember('guide', 'again'); showTab('library'); };
+
+/* ---------- The first steps ---------- */
+
+const SAMPLE = 'Rain Cat Diary (sample)';
+// They show until a word is saved and something of one's own is on the shelf, or until they are sent away.
+const guiding = () => { const now = recall('guide'); return now === 'again' || (now !== 'done' && !(words.length && books.some((b) => b.title !== SAMPLE))); };
+function drawGuide(calm) {
+  $('guide').hidden = !calm || !guiding();
+  if ($('guide').hidden) return;
+  if (!$('guide-language').options.length) {
+    $('guide-language').append(...[...$('language').options].map((o) => el('option', { value: o.value, textContent: o.textContent })));
+    dress();
+  }
+  $('guide-language').value = $('language').value;
+  const sample = books.find((b) => b.title === SAMPLE);
+  $('guide-try').hidden = !sample && !books.length;
+  $('guide-try').textContent = sample ? 'Try it on the sample' : 'Open something you have';
+  $('guide-try').onclick = () => openBook(sample || books[0]);
+  for (const [id, on] of [['guide-1', !!recall('guide-language')], ['guide-2', !!recall('held')], ['guide-3', books.some((b) => b.title !== SAMPLE)]]) $(id).classList.toggle('done', on);
+}
+$('guide-language').onchange = () => {
+  $('language').value = $('guide-language').value;
+  $('language').dispatchEvent(new Event('change', { bubbles: true }));
+  remember('guide-language', '1');
+  drawGuide(true);
+};
+$('guide-add').onclick = () => $('add').click();
+$('guide-done').onclick = () => { remember('guide', 'done'); drawLibrary(); };
+
+/* ---------- New chapters ---------- */
+
+function drawBell() {
+  const titles = withNews();
+  const count = titles.reduce((n, t) => n + t.fresh.length, 0);
+  $('bell').hidden = !myTitles().some((t) => t.from);
+  $('bell-count').hidden = !count;
+  $('bell-count').textContent = count > 99 ? '99+' : count;
+  $('bell').setAttribute('aria-label', count ? `${many(count, 'new chapter')}` : 'New chapters');
+}
+function drawNews() {
+  const titles = withNews();
+  $('news-list').replaceChildren(...titles.map((t) => el('button', { className: 'row', onclick: () => { $('news-sheet').close(); openWork(t.work); } }, t.work.title, el('small', { textContent: t.fresh.length === 1 ? `${nameOfMark(t.fresh[0])} is out` : `${t.fresh.length} new chapters` }))));
+  if (!titles.length) $('news-list').append(blank('asleep', 'No new chapters. Titles you add to your library are checked while the app is open.'));
+  $('news-note').textContent = lastLook() ? `Last checked ${when(lastLook())}` : '';
+}
+let looking = null;
+function checkNews() {
+  looking ||= (async () => {
+    const news = await lookForNew((done, all) => { $('news-note').textContent = `Checking ${done} of ${all}…`; });
+    drawNews();
+    if ($('reader').hidden) drawLibrary();
+    if (!wanted('save-new') || !mayFetch()) return;
+    for (const { work, chapters, copy } of news) for (const chapter of chapters.slice(0, 5)) await saveFrom({ source: copy.source, title: { ...copy.title, title: work.title }, chapter, work: work.key }, () => {}).catch((error) => console.warn(work.title, error));
+    if (news.length && $('reader').hidden) drawLibrary();
+  })().finally(() => { looking = null; });
+  return looking;
+}
+$('bell').onclick = () => { drawNews(); $('news-sheet').showModal(); };
+$('news-check').onclick = async () => { $('news-check').disabled = true; await checkNews().catch(() => { $('news-note').textContent = 'That didn’t work. Try again.'; }); $('news-check').disabled = false; };
+const lookSoon = () => { if (!shutIn() && navigator.onLine !== false && !document.hidden && dueForLook() && myTitles().some((t) => t.from)) checkNews().catch((error) => console.warn(error)); };
+document.addEventListener('visibilitychange', lookSoon);
+
+/* ---------- Backup ---------- */
+
+$('you-backup').onclick = () => { $('backup-note').textContent = ''; $('backup-file').value = ''; $('backup-sheet').showModal(); };
+$('backup-save').onclick = async () => {
+  const say = (text) => { $('backup-note').textContent = text; };
+  $('backup-save').disabled = true;
+  try {
+    if (!(await canSave)) return say('This view can’t save files. Open YallaManga in a browser and try again.');
+    say('Making the file…');
+    const day = new Date().toLocaleDateString('sv');
+    const file = new File([await makeBackup(words, books)], `yallamanga-backup-${day}.zip`, { type: 'application/zip' });
+    // On a phone the share list has Save to Files in it. A plain download is easy to lose there.
+    if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (error) { if (error?.name === 'AbortError') return say('Not saved.'); await saveFile(file.name, file); }
+    } else await saveFile(file.name, file);
+    remember('backed-up', Date.now());
+    say(`Saved ${many(words.length, 'word')}. Keep the file somewhere other than this device.`);
+  } catch (error) { console.warn(error); say(error?.code === 'declined' ? 'Not saved.' : 'The backup could not be made. Try again.'); } finally { $('backup-save').disabled = false; }
+};
+$('backup-file').onchange = async () => {
+  const [file] = $('backup-file').files;
+  if (!file) return;
+  const say = (text) => { $('backup-note').textContent = text; };
+  try {
+    say('Reading the file…');
+    const found = await openBackup(file);
+    const made = new Date(found.data.made).toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' });
+    if (!(await ask(`Bring back ${many(found.data.words.length, 'word')} from ${made}? Your settings change to the ones in it. Words you have here stay.`, 'Bring back', 'Cancel'))) return say('');
+    const { words: back } = await restore(found, words);
+    remember('restored', back ? `${many(back, 'word')} came back.` : 'Everything in that backup is here already.');
+    location.reload();
+  } catch (error) { console.warn(error); say(plainly(error).replace('Check the address and try again.', 'Try again.')); } finally { $('backup-file').value = ''; }
+};
 $('tracking-back').onclick = () => aside(-1, () => showTab('you'));
 $('list-import').onclick = () => openList('mal', true);
 $('list-check').onclick = async () => {
@@ -949,7 +1070,7 @@ $('list-check').onclick = async () => {
   if (!linked().some((l) => l.auth || l.kind !== 'mal')) return say('This list came from a file, so it can’t be checked. Sign in to MyAnimeList, or import a new file.');
   $('list-check').disabled = true;
   say('Checking…');
-  const sent = automatic() ? await sync(books) : { moved: [], failed: [] };
+  const sent = automatic() ? await sync(books, myTitles()) : { moved: [], failed: [] };
   const { moved, failed } = await checkAll();
   drawTracking();
   say([sent.moved.length && `Sent ${many(sent.moved.length, 'update')}.`, moved ? `${many(moved, 'title')} changed.` : failed.length || sent.moved.length ? '' : 'Nothing new.', ...failed.map(({ name, error }) => `${name}: ${plainly(error)}`)].filter(Boolean).join(' '));
@@ -960,6 +1081,7 @@ const SIGN_IN = {
   anilist: { steps: ['Tap Open AniList and approve YallaManga there.', 'Copy the code it shows you.', 'Paste it here.'], field: 'Code from AniList' },
   bangumi: { steps: ['Tap Open Bangumi and create an access token there.', 'Copy it.', 'Paste it here.'], field: 'Access token' },
   kitsu: { person: true },
+  mangaupdates: { person: true },
   mal: { away: true },
 };
 function openList(kind, file = false) {
@@ -967,7 +1089,7 @@ function openList(kind, file = false) {
   const { name } = SITES[kind];
   const how = SIGN_IN[kind];
   const shut = !file && (shutIn() ? 'Inside Claude, the app isn’t allowed to contact other websites. You can sign in once YallaManga runs from your PC or its own website.'
-    : kind === 'mal' && !relay() ? 'MyAnimeList only answers programs, not web pages. You can sign in when the app runs from the PC starter.' : '');
+    : ['mal', 'mangaupdates'].includes(kind) && !relay() ? `${name} only answers programs, not web pages. You can sign in when the app runs from the PC starter.` : '');
   $('list-form').reset();
   $('list-form').dataset.file = file ? 'yes' : '';
   $('list-title').textContent = file ? 'Import from MyAnimeList' : `Sign in to ${name}`;
@@ -977,6 +1099,7 @@ function openList(kind, file = false) {
   $('list-id-row').hidden = file || !needsAppId(kind);
   $('list-id').value = appId(kind);
   $('list-id-help').textContent = kind === 'mal' ? `Only the first time. MyAnimeList gives you one under Account settings, API. Choose Other as the type and use ${homeAddress()} as the redirect address.` : 'Only the first time. AniList gives you one under Settings, Developer. Use https://anilist.co/api/v2/oauth/pin as the redirect address.';
+  $('list-person-note').textContent = `Sent only to ${name}, once, to sign in. The app doesn’t keep it.`;
   $('list-person-row').hidden = file || !how.person;
   $('list-code-row').hidden = file || !how.field;
   $('list-code-label').textContent = how.field || '';
@@ -1022,7 +1145,7 @@ $('list-form').onsubmit = async (event) => {
 // Sends what was finished before signing in, or while offline.
 async function catchUp() {
   if (!automatic() || shutIn() || !linked().some((l) => l.auth)) return;
-  const { moved } = await sync(books);
+  const { moved } = await sync(books, myTitles());
   if ($('tracking').hidden) return;
   drawTracking();
   if (moved.length) $('list-news').textContent = `Sent ${many(moved.length, 'update')}.`;
@@ -1311,7 +1434,7 @@ function showTab(name) {
   const next = [...$('tabs').children].findIndex((b) => b.dataset.tab === name);
   shownTab = next;
   $('tabs').style.setProperty('--tab', next);
-  $('tracking').hidden = true;
+  $('tracking').hidden = $('downloads').hidden = true;
   for (const button of $('tabs').children) {
     const on = button.dataset.tab === name;
     $(button.dataset.tab).hidden = !on;
@@ -1324,7 +1447,7 @@ function showTab(name) {
 // The next screen comes in from the side its tab is on.
 [...$('tabs').children].forEach((button, i) => {
   button.onclick = () => {
-    const same = i === shownTab && $('tracking').hidden;
+    const same = i === shownTab && $('tracking').hidden && $('downloads').hidden;
     if (same) { scrollTo({ top: 0, behavior: 'smooth' }); return showTab(button.dataset.tab); }
     document.documentElement.style.setProperty('--side', i > shownTab ? 1 : -1);
     move('tab', () => showTab(button.dataset.tab));
@@ -1337,7 +1460,11 @@ $('find-word').oninput = drawWords;
 
 setUpDiscover({ connect: openConnect, link: openLink, free: openFree });
 const savedOf = (source, chapter) => books.find((b) => b.origin === originOf(source, chapter));
+setUpSeries({ books: () => books, save: saveFrom });
+setUpDownloads({ books: () => books, cover: coverOf, remove: dropBooks, open: (book) => openBook(book) });
+setUpReports({ changed: () => { $('you-reports').hidden = !reportsWaiting(); $('reports-state').textContent = `${many(reportsWaiting(), 'report')} to send`; } });
 setUpTitle({
+  marked: () => moveLists(),
   add: () => $('add').click(), read: readFrom, save: saveFrom, has: (source, chapter) => !!savedOf(source, chapter), pagesOf: savedOf,
   pageOf: async (book, i) => (await get('pages', `${book.id}:${i}`)).blob,
   tracking: () => { history.back(); showTab('you'); openTracking(); },
@@ -1384,8 +1511,12 @@ async function afterReading(book) {
     const found = await levelFrom(pages.flatMap((p) => p?.bubbles || []).map((b) => b.text), book.lang).catch(() => null);
     if (found) await setLevel(book.work, found.level);
   }
-  if (!automatic() || !linked().some((l) => l.auth) || !chapterIn(book.part || book.title, book.series)) return '';
-  const { moved, failed } = await sync(books);
+  if (!chapterIn(book.part || book.title, book.series)) return '';
+  return moveLists();
+}
+async function moveLists() {
+  if (!automatic() || shutIn() || !linked().some((l) => l.auth)) return '';
+  const { moved, failed } = await sync(books, myTitles());
   if (moved.length) return `${moved[0].name}, ${moved[0].text}: updated on ${[...new Set(moved.map((m) => m.site))].join(' and ')}${failed.length ? `. ${failed[0].site} will try again later` : ''}`;
   if (failed.length) return `${failed[0].site} wasn’t updated. It will try again later.`;
   return linked().some((l) => Object.keys(l.asks || {}).length) ? 'Not sure which title this is on your list. Pick it in Tracking.' : '';
@@ -1415,6 +1546,31 @@ setUpReader({
     const news = await afterReading(book);
     return [news, bank && `${many(bank, 'word')} waiting for Anki. Send ${bank === 1 ? 'it' : 'them'} from Vocab`].filter(Boolean).join('. ');
   },
+  unread: async (book) => {
+    const t = book.work && shelfFor(book.work);
+    if (!t) return '';
+    const read = { ...t.read };
+    delete read[book.mark];
+    await changeTitle(t.work, { read });
+    return '';
+  },
+  chapters: chaptersOf,
+  titleOf: (book) => {
+    const t = book.work && shelfFor(book.work);
+    return t && { kept: !!t.added, keep: (on) => (on ? changeTitle(t.work, { added: Date.now() }) : forgetTitle(t.work)) };
+  },
+  // Saves the next chapters while this one is read.
+  reading: async (book) => {
+    const t = book.work && shelfFor(book.work);
+    if (t && book.mark && t.place !== book.mark) await changeTitle(t.work, { place: book.mark, last: Date.now() });
+    if (!wanted('save-ahead') || !mayFetch()) return;
+    for (const chapter of await comingUp(book, 3)) await chapter.open().catch((error) => console.warn(chapter.name, error));
+  },
+  // A finished chapter from a source can always be downloaded again, so it may go.
+  left: async (book) => {
+    if (wanted('clear-read') && book.done && book.origin && book.work && books.includes(book)) { await dropBooks([book]); if ($('reader').hidden) drawLibrary(); }
+  },
+  report: openReport,
   onClose: () => { drawLibrary(); updateBadge(); refreshTitle(); },
   changeLanguage: () => showTab('you'),
 });
@@ -1429,7 +1585,6 @@ words = (await all('words')).sort((a, b) => b.added - a.added).map(withCard);
 
 // Books saved by the first version kept Blobs. Re-save the readable ones as bytes;
 // a sample whose picture was lost is put back.
-const SAMPLE = 'Rain Cat Diary (sample)';
 async function repair(book) {
   try {
     for (let i = 0; i < book.pages; i++) {
@@ -1465,4 +1620,6 @@ updateBadge();
 navigator.storage?.persist?.().catch(() => {});
 await finishMal();
 catchUp().catch(() => {});
+setTimeout(lookSoon, 2500);
+if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

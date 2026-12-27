@@ -15,6 +15,16 @@ export function numberOf(chapter) {
 /** Kept by number where there is one, so changing source keeps your place. */
 export const markOf = (chapter) => { const n = numberOf(chapter); return n === null ? plainTitle(chapter.title) || String(chapter.id) : `#${n}`; };
 
+/** Chapters from the first to the last. Most places list the newest first. */
+export function inOrder(copy) {
+  if (!copy?.chapters) return [];
+  if (copy.order) return copy.order;
+  const numbered = copy.chapters.map((c) => ({ c, n: numberOf(c) }));
+  const most = numbered.filter((x) => x.n !== null).length > numbered.length * 0.7;
+  copy.order = most ? numbered.map((x, i) => ({ ...x, i })).sort((a, b) => (a.n ?? a.i / 1e6) - (b.n ?? b.i / 1e6) || b.i - a.i).map((x) => x.c) : copy.chapters;
+  return copy.order;
+}
+
 export const shelfOf = (work) => kept.get(work.key) || null;
 export async function change(work, fields) {
   const now = { id: work.key, read: {}, ...kept.get(work.key), work, ...fields };
@@ -39,3 +49,17 @@ export async function mark(work, chapters, on) {
 export async function markRead(key, name) { const t = kept.get(key); if (t) await change(t.work, { read: { ...t.read, [name]: Date.now() } }); }
 export async function setLevel(key, level) { const t = kept.get(key); if (t) await change(t.work, { level }); }
 export const workOf = (key) => kept.get(key)?.work || null;
+export const shelfFor = (key) => kept.get(key) || null;
+/** What is worth keeping of a title in a source, so its chapters can be asked for again later. */
+export const plainOf = (thing) => Object.fromEntries(Object.entries(thing).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)));
+/** How many chapters are waiting, from the last time they were listed. */
+export const unreadIn = (t) => (t.marks || []).filter((m) => !t.read[m]).length;
+/** Puts titles from a backup next to what is here. Nothing that was read becomes unread. */
+export async function bringTitles(list) {
+  for (const t of list) {
+    const now = kept.get(t.id);
+    const next = now ? { ...t, ...now, added: now.added || t.added, place: (now.last || 0) >= (t.last || 0) ? now.place : t.place, last: Math.max(now.last || 0, t.last || 0), read: { ...t.read, ...now.read } } : t;
+    kept.set(t.id, next);
+    await put('titles', next);
+  }
+}

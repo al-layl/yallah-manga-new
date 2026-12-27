@@ -1,5 +1,6 @@
 // Looks a held word up the way pop-up dictionaries do: finds the longest match,
 // traces it back to its dictionary form, and keeps every change made on the way.
+import { firstMeaning } from './first-meanings.js';
 import { loadPacked } from './packed.js';
 import { lookUp, loadDictionary } from './dict.js';
 import * as A from './affixes.js';
@@ -176,6 +177,40 @@ function recase(parts, seen) {
  *  [{ word, reading, meaning, seen, length, parts }]. `hint` is its English in this
  *  sentence, and `context` the whole sentence in English. */
 export async function analyze(lang, text, from, piece, hint = '', context = '') {
+  const found = await inDictionary(lang, text, from, piece, hint, context);
+  const common = firstMeaning(lang, piece);
+  if (common) {
+    const same = found.find((m) => m.word.toLowerCase() === common.word.toLowerCase());
+    const rest = same ? same.meaning.split('\n').filter((l) => l !== common.meaning) : [];
+    const first = { ...(same || found[0] || {}), word: common.word, reading: same?.reading || '', meaning: [common.meaning, ...rest].join('\n'), seen: piece, length: piece.length, parts: same?.parts || null };
+    return [first, ...found.filter((m) => m !== same)].slice(0, 6);
+  }
+  if (found.length) return found;
+  // Portuguese puts the pronoun after the verb and drops its r: “combatê-lo” is “combater” with “him”.
+  if (lang === 'pt' && /[áêôí]$/i.test(piece) && /^-l[oa]s?/i.test(text.slice(from + piece.length))) {
+    const whole = piece.replace(/.$/, (c) => ({ á: 'ar', ê: 'er', ô: 'or', í: 'ir' })[c.toLowerCase()]);
+    return (await inDictionary(lang, text, from, whole, hint, context)).map((m) => ({ ...m, seen: piece, length: piece.length, parts: null }));
+  }
+  return lang === 'de' ? inTwo(text, from, piece, hint, context) : [];
+}
+/** German writes two words as one. “Gummikörper” is “Gummi”, rubber, and “Körper”, body. */
+async function inTwo(text, from, piece, hint, context) {
+  if (piece.length < 7) return [];
+  const find = async (part) => (part.length < 3 ? null : (await inDictionary('de', text, from, part, hint, context))[0] || (await inDictionary('de', text, from, part[0].toUpperCase() + part.slice(1), hint, context))[0]);
+  let best = null;
+  for (let i = piece.length - 3; i >= 3; i--) {
+    const second = await find(piece.slice(i));
+    if (!second) continue;
+    const start = piece.slice(0, i);
+    const first = await find(start) || (/(s|es|n|en)$/.test(start) ? await find(start.replace(/(es|en|s|n)$/, '')) : null);
+    // The most even split is the likeliest one.
+    if (first && (!best || Math.abs(i - piece.length / 2) < best.off)) best = { off: Math.abs(i - piece.length / 2), first, second };
+  }
+  if (!best) return [];
+  const say = (m) => m.meaning.split('\n')[0].split(/[;,(]/)[0].trim();
+  return [{ word: piece, reading: '', meaning: `${say(best.first)} + ${say(best.second)}\n${best.first.word}: ${say(best.first)}\n${best.second.word}: ${say(best.second)}`, seen: piece, length: piece.length, parts: null }];
+}
+async function inDictionary(lang, text, from, piece, hint = '', context = '') {
   if (lang === 'ja') {
     return (await lookUp(text, from)).map((m) => ({ ...m, parts: A.japanese(m.seen, m.form) || (/^[\u3040-\u30ff]+$/.test(m.seen) && A.japanese(m.seen, m.reading)) || [A.core(m.seen, `form of ${m.word}`)] }));
   }
@@ -189,6 +224,8 @@ export async function analyze(lang, text, from, piece, hint = '', context = '') 
   const around = roots(context, ['the', 'to', 'of', 'an', 'is', 'was', 'be', 'are', 'were', 'do', 'did', 'does', 'have', 'has', 'had', 'it', 'you', 'he', 'she', 'we', 'they', 'my', 'me', 'in', 'on', 'at', 'and', 'or', 'for', 'that', 'this', 'all', 'what', 'where', 'who', 'will']);
   const found = lang === 'zh' ? chinese(book, text, from) : finders[lang](book, piece);
   const seenBases = new Set();
+  // “willst” is from “wollen” before it is from “hinwollen”.
+  const longer = (x) => lang === 'de' && found.some((y) => y.base.length > 3 && y.base !== x.base && x.base.toLowerCase().endsWith(y.base.toLowerCase()) && !piece.toLowerCase().startsWith(x.base.slice(0, 2).toLowerCase()));
   return found
     .map((x) => {
       const { reading, senses: every } = entry(book, x.base);
@@ -203,7 +240,7 @@ export async function analyze(lang, text, from, piece, hint = '', context = '') 
       // The word lists leave out the hamza. The vowelled spelling has it.
       const spelled = lang === 'ar' && reading ? reading.normalize('NFC').replace(/[\u064b-\u0652\u0670]/g, '') : '';
       const word = spelled && fold(spelled) === fold(x.base) ? spelled : x.base;
-      return { word: noun ? word[0].toUpperCase() + word.slice(1) : word, reading, meaning: ordered.map(([, t]) => t).join('\n'), seen: x.seen || piece, length: x.length || piece.length, parts: recase(x.parts, x.seen || piece), cost: x.cost + pointer - (match >= 0 ? 1.5 : close(around, senses) >= 0 ? 0.5 : 0) };
+      return { word: noun ? word[0].toUpperCase() + word.slice(1) : word, reading, meaning: ordered.map(([, t]) => t).join('\n'), seen: x.seen || piece, length: x.length || piece.length, parts: recase(x.parts, x.seen || piece), cost: x.cost + pointer + (longer(x) ? 2 : 0) - (match >= 0 ? 1.5 : close(around, senses) >= 0 ? 0.5 : 0) };
     })
     .sort((a, b) => a.cost - b.cost)
     .filter((x) => !seenBases.has(x.word) && seenBases.add(x.word))

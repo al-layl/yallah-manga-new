@@ -9,6 +9,7 @@ updated: 2026-12-27
 
 ## Libraries
 - **Komga** and **Kavita**: own API and key
+- **Suwayomi**: its GraphQL, only titles in its library. Basic sign-in or none; its newer login page is not supported
 - **Calibre**, Calibre-Web, Stump, Ubooquity: OPDS, optional user name and password
 - **Links**: a file, an OPDS catalog, or our own list format
 - **Cannot connect**: Apple Books, copy-protected Kindle and Kobo books, Libby, Hoopla, Palace
@@ -56,6 +57,7 @@ What the person wants: finish a chapter, and the list moves up by itself, on eve
 |---|---|---|
 | AniList | code from its page, pasted into the app | an app ID, registered once by the person; redirect `https://anilist.co/api/v2/oauth/pin` |
 | MyAnimeList | its own page, then back to the app (PKCE plain) | an app ID, and a relay: it does not answer web pages |
+| MangaUpdates | user name and password, used once, not kept | a relay. Takes one change every five seconds. Lists 0 reading, 2 complete |
 | Kitsu | email and password, used once, not kept | nothing |
 | Bangumi | access token from `next.bgm.tv/demo/access-token` | nothing |
 

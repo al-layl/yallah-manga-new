@@ -9,7 +9,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox'],ignore_default_args=['--hide-scrollbars']); c=b.new_context(viewport={'width':402,'height':874},device_scale_factor=2,has_touch=True,is_mobile=True,ignore_https_errors=True); g=c.new_page(); g.on('pageerror',lambda e:print('PAGE ERROR',e)); g.on('console',lambda m:m.type=='error' and print('CON',m.text[:200]))
     g.goto(U); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.select_option('#language','ar'); g.select_option('#dialect','PS'); print(g.inner_text('#target-note'))
     g.set_input_files('#add-dictionary',sys.argv[2] if len(sys.argv)>2 else '/tmp/own.zip'); g.wait_for_timeout(1500); print(g.inner_text('#dictionary-note'),'|',g.inner_text('#dictionaries').replace('\n',' / '))
-    g.click('[data-tab=library]'); g.locator('#hero .lead').click(); g.wait_for_selector('#ask[open]'); print(g.inner_text('#ask-text')); g.click('#ask-yes')
+    g.click('[data-tab=library]'); g.click('#guide-try'); g.wait_for_selector('#ask[open]'); print(g.inner_text('#ask-text')); g.click('#ask-yes')
     g.wait_for_selector('#covers p',timeout=120000); g.wait_for_timeout(1500); g.screenshot(path='/tmp/d1.png'); print('page:',g.locator('#covers p').all_inner_texts())
     x=g.locator('#covers p').nth(1).bounding_box(); g.mouse.move(x['x']+x['width']*.5,x['y']+x['height']*.6); g.mouse.down(); g.wait_for_timeout(600); g.mouse.up(); g.wait_for_timeout(1500); g.screenshot(path='/tmp/d2.png'); print('held:',g.inner_text('#pop-word'),'|',g.inner_text('#pop-meaning'))
     g.keyboard.press('Escape'); g.wait_for_timeout(400); g.evaluate("document.getElementById('close-reader').click()")

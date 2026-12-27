@@ -25,9 +25,13 @@ export function chapterIn(text, series = '') {
   return plainTitle(name) ? { name, chapter: numberIn(chapter), volume: numberIn(volume) } : null;
 }
 
-/** The furthest finished chapter and volume of each series on this device. */
-export function finishedHere(books) {
+/** The furthest finished chapter and volume of each series on this device. `titles` adds what was marked read by hand. */
+export function finishedHere(books, titles = []) {
   const out = new Map();
+  for (const { work, read } of titles) {
+    const chapter = Math.max(0, ...Object.keys(read || {}).map((m) => Math.floor(Number(m.match(/^#(\d+(?:\.\d+)?)$/)?.[1]) || 0)));
+    if (chapter) out.set(plainTitle(work.title), { name: work.title, chapter, volume: 0 });
+  }
   for (const book of books) {
     const found = book.done && chapterIn(book.part || book.title, book.series);
     if (!found) continue;
@@ -59,14 +63,14 @@ export async function choose(list, key, id) {
 
 let running = null;
 /** Tells every signed-in site what was finished. Resolves with { moved: [{site, name, text}], failed: [{site, error}] }. */
-export function sync(books) {
-  running = (running || Promise.resolve()).catch(() => {}).then(() => run(books));
+export function sync(books, titles) {
+  running = (running || Promise.resolve()).catch(() => {}).then(() => run(books, titles));
   return running;
 }
-async function run(books) {
+async function run(books, titles) {
   const moved = [];
   const failed = [];
-  const here = finishedHere(books);
+  const here = finishedHere(books, titles);
   for (const list of linked().filter((l) => l.auth)) {
     const site = SITES[list.kind].name;
     list.matches ||= {}; list.asks ||= {}; list.sent ||= {};

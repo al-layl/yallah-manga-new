@@ -1,20 +1,23 @@
 // The page of one title: what it is, its chapters, who is in it and what is like it.
 // It opens at once from what Discover knows, and looks for a copy in the reader's sources meanwhile.
 import { move, lately } from './motion.js';
-import { $, el } from './ui.js';
+import { $, el, ask } from './ui.js';
 import { decode, showBlob } from './picture.js';
 import { connected, open, plainly, shutIn } from './sources.js';
 import { relay } from './relay.js';
 import { details, find, byId } from './catalog.js';
 import { findCopies } from './finder.js';
-import { shelfOf, change, mark, markOf, numberOf, forgetTitle } from './shelves.js';
+import { shelfOf, change, mark, markOf, numberOf, forgetTitle, inOrder, plainOf, unreadIn } from './shelves.js';
 import { linked, sameTitle, plainTitle, SITES, STATES } from './lists.js';
 import { LANGUAGES, readPage } from './ocr.js';
-import { languageOf } from './dialects.js';
+import { languageOf, nameOf } from './dialects.js';
 import { target } from './target.js';
 import { levelFrom } from './level.js';
 import { DOODLES, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
+import { openFar } from './far.js';
+import { animeOf } from './adaptation.js';
+import { canTranslate, isReady, prepare, route, translate } from './translate.js';
 
 const SCALES = {
   ja: ['N5', 'N4', 'N3', 'N2', 'N1'],
@@ -27,7 +30,7 @@ export const levelName = (step) => (SCALES[languageOf(target())] || EUROPEAN)[st
 
 const ICONS = {
   down: '<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>', done: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', sort: '<path d="M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4"/>',
-  pick: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>', more: '<path d="M6 9l6 6 6-6"/>', swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+  far: '<path d="M5 20V6h4v14M9 20V9h4v11M14.500 9.500l3.500-1 3 11-3.500 1z"/>', pick: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>', more: '<path d="M6 9l6 6 6-6"/>', swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -44,7 +47,8 @@ export function face(work) {
   const box = el('span', { className: 'cover bare', textContent: work.title });
   const put = (img) => { box.textContent = ''; box.classList.remove('bare'); box.prepend(img); };
   const step = shelfOf(work)?.level;
-  const badge = () => { if (step !== undefined && step !== null) box.append(el('span', { className: 'level', textContent: levelName(step) })); };
+  const waiting = shelfOf(work)?.added ? unreadIn(shelfOf(work)) : 0;
+  const badge = () => { if (waiting) box.append(el('span', { className: 'unread', textContent: waiting > 999 ? '999+' : waiting, ariaLabel: `${waiting} unread` })); if (step !== undefined && step !== null) box.append(el('span', { className: 'level', textContent: levelName(step) })); };
   if (work.art) { box.classList.remove('bare'); box.innerHTML = work.art; }
   else if (work.cover && !(shutIn() && /^https?:/.test(work.cover))) {
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' });
@@ -150,6 +154,8 @@ async function enrich(mine) {
   if (now !== mine) return;
   drawHead();
   drawTabs();
+  mine.anime = await animeOf(mine.work).catch((error) => { console.warn(error); return null; });
+  if (mine.anime && now === mine && mine.tab === 'overview') drawBody();
 }
 
 async function look(mine, again = false) {
@@ -164,6 +170,7 @@ async function look(mine, again = false) {
   if (now !== mine) return;
   drawHead();
   drawBody();
+  seen(mine);
   guess(mine);
 }
 async function load(mine, copy) {
@@ -180,17 +187,15 @@ async function load(mine, copy) {
   if (now !== mine) return;
   drawHead();
   drawBody();
+  seen(mine);
   guess(mine);
 }
 
-/** Chapters from the first to the last. Most places list the newest first. */
-function inOrder(copy) {
-  if (!copy?.chapters) return [];
-  if (copy.order) return copy.order;
-  const numbered = copy.chapters.map((c) => ({ c, n: numberOf(c) }));
-  const most = numbered.filter((x) => x.n !== null).length > numbered.length * 0.7;
-  copy.order = most ? numbered.map((x, i) => ({ ...x, i })).sort((a, b) => (a.n ?? a.i / 1e6) - (b.n ?? b.i / 1e6) || b.i - a.i).map((x) => x.c) : copy.chapters;
-  return copy.order;
+const marksIn = (copy) => inOrder(copy).filter((c) => !c.open).map(markOf);
+const fromOf = (copy) => ({ source: copy.source.id, title: { ...plainOf(copy.title), rtl: copy.title.rtl ?? (now?.work.lang === 'ja' ? true : now?.work.lang ? false : undefined) } });
+/** Someone is looking at the chapters now, so none of them is news any more. */
+function seen(mine) {
+  if (shelfOf(mine.work)?.added && mine.copy?.chapters?.length) change(mine.work, { marks: marksIn(mine.copy), fresh: [], from: fromOf(mine.copy) });
 }
 const isRead = (chapter) => !!shelfOf(now.work)?.read?.[markOf(chapter)];
 function nextUp() {
@@ -251,7 +256,7 @@ function drawHead() {
   $('t-backdrop').style.backgroundImage = work.cover && !shutIn() ? `url("${work.cover.replace(/["\\\n]/g, '')}")` : '';
   $('t-backdrop').style.backgroundColor = work.color || '';
   $('t-cover').replaceChildren(face(work));
-  $('t-cover').querySelector('.level')?.remove();
+  for (const b of $('t-cover').querySelectorAll('.level,.unread')) b.remove();
   $('t-genres').textContent = work.genres.slice(0, 3).join(' · ');
   $('t-name').textContent = $('t-bar-name').textContent = work.title;
   $('t-author').textContent = extra?.author || work.author || '';
@@ -323,11 +328,14 @@ function overview() {
   const out = [];
   if (work.art) out.push(el('p', { className: 'note', textContent: 'This is a sample title, so there is nothing to read yet. Connect your library or add a link to fill this page.' }));
   if (extra?.about) {
-    const text = el('p', { className: 'about', textContent: extra.about });
+    const text = el('p', { className: 'about', textContent: now.about || extra.about, dir: 'auto', lang: now.about ? languageOf(target()) : 'en' });
     const more = el('button', { className: 'plain more', innerHTML: `<span>Read more</span>${icon('more')}`, onclick: () => { const on = text.classList.toggle('all'); more.firstChild.textContent = on ? 'Read less' : 'Read more'; more.classList.toggle('on', on); } });
     more.hidden = extra.about.length < 220;
-    out.push(el('section', {}, el('h2', { textContent: 'Synopsis' }), text, more));
+    const head = el('div', { className: 'shelf-head' }, el('h2', { textContent: 'Synopsis' }));
+    if (canTranslate(route('en', target()))) head.append(el('button', { className: 'plain', textContent: now.about ? 'Original' : now.wording || `In ${nameOf(target())}`, disabled: !!now.wording, onclick: () => turnAbout(now) }));
+    out.push(el('section', {}, head, text, more));
   } else if (!extra) out.push(el('section', { className: 'waiting' }, el('h2', { textContent: 'Synopsis' }), el('i'), el('i'), el('i')));
+  if (now.anime) out.push(fromAnime(now.anime));
   const tags = [work.kind, work.year, work.score && `${work.score}% on AniList`, ...work.genres.slice(3)].filter(Boolean);
   if (tags.length) out.push(el('div', { className: 'tags' }, ...tags.map((textContent) => el('span', { textContent }))));
   const met = new Set([plainTitle(work.title)]);
@@ -337,6 +345,55 @@ function overview() {
   if (!work.art) out.push(tracking());
   out.push(...chaptersPanel(6));
   return out;
+}
+
+/** The synopsis in the language being learned, and back again. */
+async function turnAbout(mine) {
+  if (mine.about) { mine.about = ''; return drawBody(); }
+  mine.wording = 'Translating…';
+  drawBody();
+  try {
+    const pairs = route('en', target());
+    if (!isReady(pairs)) await prepare(pairs, (mb, total) => { mine.wording = `${mb} of ${total} MB`; if (now === mine && mine.tab === 'overview') drawBody(); });
+    const lines = mine.extra.about.split(/\n+/).filter((l) => l.trim());
+    const said = lines.map((l) => [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(l)].map((s) => s.segment.trim()).filter(Boolean));
+    const done = await translate(pairs, said.flat());
+    mine.about = said.map((s) => done.splice(0, s.length).join(' ')).join('\n');
+  } catch (error) { console.warn(error); say('The synopsis could not be translated. Check your connection and try again.'); }
+  mine.wording = '';
+  if (now === mine) drawBody();
+}
+
+/** Where each season of the anime stops, and a way to go on from there. */
+function fromAnime({ stops, page }) {
+  const list = inOrder(now.copy).filter((c) => !c.open);
+  const rows = stops.map(({ name, chapter }) => {
+    const at = list.findLastIndex((c) => { const n = numberOf(c); return n !== null && n <= chapter; });
+    const next = at >= 0 && list[at + 1];
+    const text = [el('span', {}, `${name} ends at chapter ${chapter}`, el('small', { textContent: next ? `Go on with ${next.title}` : list.length ? 'Nothing after it here yet' : '' }))];
+    if (!next) return el('div', { className: 'set' }, ...text);
+    return el('button', { className: 'set', onclick: async () => {
+      if (!(await ask(`Start at ${next.title}? The ${at + 1} before it are marked read.`, 'Start there', 'Not now'))) return;
+      const { work } = now;
+      await mark(work, list.slice(0, at + 1), true);
+      hooks.marked?.(work);
+      read(next);
+    } }, ...text, el('i', { innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>' }));
+  });
+  const from = el('p', { className: 'note' }, 'From ', el('a', { href: /^https:\/\/www\.mangaupdates\.com\//.test(page || '') ? page : 'https://www.mangaupdates.com/', target: '_blank', rel: 'noopener', textContent: 'MangaUpdates' }));
+  return el('section', {}, el('h2', { textContent: 'After the anime' }), el('div', { className: 'rows' }, ...rows), from);
+}
+async function setFar() {
+  const { work, copy } = now;
+  const list = inOrder(copy).filter((c) => !c.open);
+  const names = linked().filter((l) => l.auth).map((l) => SITES[l.kind].name);
+  openFar({ list, read: shelfOf(work)?.read || {}, latest: names.length ? `${names.join(' and ')} move${names.length === 1 ? 's' : ''} up with you, and never back.` : '', save: async (count) => {
+    await mark(work, list.slice(count), false);
+    await mark(work, list.slice(0, count), true);
+    await change(work, { added: shelfOf(work)?.added || Date.now(), place: '', from: fromOf(copy), marks: marksIn(copy) });
+    if (now?.work === work) { drawHead(); drawBody(); }
+    say(await hooks.marked?.(work) || (count ? `${count} read` : 'All unread'));
+  } });
 }
 
 function tracking() {
@@ -373,6 +430,7 @@ function chaptersPanel(limit = 0) {
   const shown = now.oldest ? order : [...order].reverse();
   const tool = (name, label, onclick, on) => { const b = el('button', { className: 'round small', innerHTML: icon(name), onclick }); b.setAttribute('aria-label', label); b.title = label; if (on !== undefined) b.setAttribute('aria-pressed', on); return b; };
   const head = el('div', { className: 'c-head' }, el('p', {}, el('b', { textContent: order.length }), ` ${order.length === 1 ? 'chapter' : 'chapters'}`),
+    tool('far', 'How far have you read?', setFar),
     tool('pick', picked ? 'Stop selecting' : 'Select chapters', () => { now.picked = picked ? null : new Set(); if (now.tab !== 'chapters') { now.tab = 'chapters'; const keep = now.picked; drawTabs(); now.picked = keep; } drawBody(); }, !!picked),
     tool('sort', now.oldest ? 'Oldest first. Show newest first' : 'Newest first. Show oldest first', () => { now.oldest = !now.oldest; if (shelfOf(work)) change(work, { oldest: now.oldest }); drawBody(); }));
   const list = el('ul', { className: 'chapters' }, ...(limit ? shown.slice(0, limit) : shown).map(chapterRow));
@@ -428,7 +486,7 @@ async function read(chapter) {
   drawButton();
   try {
     await hooks.read({ source: copy.source, title: { ...copy.title, title: work.title, rtl: copy.title.rtl ?? (work.lang === 'ja' ? true : work.lang ? false : undefined) }, chapter, work: work.key }, (text) => { mine.busy = text; if (now === mine) drawButton(); });
-    await change(work, { place: markOf(chapter), last: Date.now(), source: copy.source.id, added: shelfOf(work)?.added || Date.now() });
+    await change(work, { place: markOf(chapter), last: Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy), added: shelfOf(work)?.added || Date.now() });
   } catch (error) {
     console.warn(error);
     if (now === mine) say(why(error), true);
@@ -454,7 +512,7 @@ async function saveAll(chapters) {
       done++;
       if (now === mine) drawBody();
     }
-    await change(work, { added: shelfOf(work)?.added || Date.now(), source: copy.source.id });
+    await change(work, { added: shelfOf(work)?.added || Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy) });
     if (now === mine) say(done === 1 ? `${chapters[0].title} is on this device` : `${done} chapters are on this device`);
   } catch (error) {
     console.warn(error);
@@ -475,14 +533,14 @@ function drawPickBar() {
   const act = (textContent, onclick, on = true, className = '') => el('button', { textContent, onclick, disabled: !on, className });
   $('t-pick').replaceChildren(
     act(chosen.length === list.length ? 'None' : 'All', () => { now.picked = new Set(chosen.length === list.length ? [] : list); drawBody(); }),
-    act(allRead ? 'Mark unread' : 'Mark read', async () => { await mark(work, chosen, !allRead); now.picked = null; drawHead(); drawBody(); }, chosen.length > 0),
+    act(allRead ? 'Mark unread' : 'Mark read', async () => { await mark(work, chosen, !allRead); if (!allRead) hooks.marked?.(work); now.picked = null; drawHead(); drawBody(); }, chosen.length > 0),
     act(chosen.length ? `Download ${chosen.length}` : 'Download', () => saveAll(chosen.filter((c) => !hooks.has(copy.source, c))), chosen.some((c) => !hooks.has(copy.source, c)), 'go'),
   );
 }
 
 $('t-add').onclick = async () => {
   const { work } = now;
-  if (shelfOf(work)?.added) { await forgetTitle(work); say('Taken off your titles. Downloads stay in your library.'); } else { await change(work, { added: Date.now(), ...(now.copy && { source: now.copy.source.id }) }); say('Added to your titles on Home'); }
+  if (shelfOf(work)?.added) { await forgetTitle(work); say('Taken off your titles. Downloads stay in your library.'); } else { await change(work, { added: Date.now(), ...(now.copy && { source: now.copy.source.id, from: fromOf(now.copy), marks: marksIn(now.copy) }) }); say('Added to your titles on Home'); }
   drawHead();
 };
 
@@ -494,7 +552,7 @@ $('t-source').onclick = async () => {
       const b = el('button', { className: 'row', onclick: async () => {
         $('copies-sheet').close();
         mine.copy = copy;
-        if (shelfOf(mine.work)) await change(mine.work, { source: copy.source.id });
+        if (shelfOf(mine.work)) await change(mine.work, { source: copy.source.id, from: fromOf(copy), marks: marksIn(copy) });
         drawHead();
         drawBody();
       } }, copy.source.name, el('small', { textContent: `${copy.chapters?.length || 0} chapters${LANGUAGES[langOf(copy)] ? ` · ${LANGUAGES[langOf(copy)].name}` : ''}` }));

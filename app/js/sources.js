@@ -15,6 +15,7 @@ const learning = () => languageOf(target());
 export const KINDS = {
   komga: { name: 'Komga', key: 'API key', help: 'In Komga, open your account settings and create an API key.' },
   kavita: { name: 'Kavita', key: 'Auth key', help: 'In Kavita, open User Settings, then Manage Auth Keys.' },
+  suwayomi: { name: 'Suwayomi', key: 'Password', user: true, help: 'The address you open Suwayomi with, usually localhost:4567. Leave the user name and password empty if yours has none.' },
   calibre: { name: 'Calibre', key: 'Password', user: true, help: 'In Calibre on your computer, choose Connect/share, then Start Content server. It is usually at localhost:8080. Leave the user name and password empty if yours has none.' },
   opds: { name: 'Other', key: 'Password', user: true, help: 'For any server with an OPDS catalog, such as Stump or Ubooquity. Paste its OPDS address.' },
 };
@@ -78,6 +79,36 @@ function komga({ url, key }) {
     async pages(chapter) {
       if (chapter.whole) return { file: () => blob(`/books/${chapter.id}/file`) };
       return (await json(`/books/${chapter.id}/pages`)).map((p) => () => blob(`/books/${chapter.id}/pages/${p.number}?convert=${/avif|jxl|heic/.test(p.mediaType) ? 'jpeg' : ''}`.replace(/\?convert=$/, '')));
+    },
+  };
+}
+
+/* ---------- Suwayomi ---------- */
+
+function suwayomi({ url, user, key }) {
+  const headers = user || key ? { Authorization: `Basic ${btoa(unescape(encodeURIComponent(`${user}:${key}`)))}` } : {};
+  const ask = async (query, variables = {}) => {
+    const answer = await (await request(`${url}/api/graphql`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) })).json().catch(() => null);
+    if (!answer) throw problem('That address is not a Suwayomi server.');
+    if (!answer.data || answer.errors?.length) throw problem(/auth|login/i.test(answer.errors?.[0]?.message || '') ? 'It did not accept that sign-in. In Suwayomi, choose basic sign-in, then check the name and password.' : `Suwayomi answered: ${answer.errors?.[0]?.message || 'nothing'}`);
+    return answer.data;
+  };
+  const picture = async (path) => (await request(new URL(path, url).href, { headers, wait: 60000 })).blob();
+  return {
+    async titles(query) {
+      const { mangas } = await ask('query($first:Int){mangas(condition:{inLibrary:true},first:$first,order:[{by:TITLE,byType:ASC}]){nodes{id title author genre thumbnailUrl source{lang} chapters{totalCount}}}}', { first: 2000 }).catch(() => ask('query{mangas(condition:{inLibrary:true}){nodes{id title author genre thumbnailUrl source{lang} chapters{totalCount}}}}'));
+      return mangas.nodes.filter((m) => !query || m.title.toLowerCase().includes(query.toLowerCase())).map((m) => ({
+        id: m.id, title: m.title, author: m.author || '', genres: m.genre || [], count: m.chapters?.totalCount, lang: code(m.source?.lang),
+        ...(m.thumbnailUrl && { cover: () => picture(m.thumbnailUrl) }),
+      }));
+    },
+    async chapters(title) {
+      const { manga } = await ask('query($id:Int!){manga(id:$id){chapters{nodes{id name chapterNumber sourceOrder}}}}', { id: Number(title.id) });
+      return manga.chapters.nodes.sort((a, b) => b.sourceOrder - a.sourceOrder).map((c) => ({ id: c.id, title: c.name, number: c.chapterNumber }));
+    },
+    async pages(chapter) {
+      const { fetchChapterPages } = await ask('mutation($id:Int!){fetchChapterPages(input:{chapterId:$id}){pages}}', { id: Number(chapter.id) });
+      return (fetchChapterPages?.pages || []).map((path) => () => picture(path));
     },
   };
 }
@@ -266,7 +297,7 @@ function peppercarrot({ url }) {
   };
 }
 
-const MAKERS = { komga, kavita, calibre: opds, opds, list, peppercarrot, extension };
+const MAKERS = { komga, kavita, suwayomi, calibre: opds, opds, list, peppercarrot, extension };
 let sources = [];
 const live = new Map();
 
@@ -296,7 +327,7 @@ export async function connect({ kind, address, key, user = '', lang }) {
   const url = tidyUrl(address);
   if (!KINDS[kind].user && !key.trim()) throw problem(`Enter the ${KINDS[kind].key.toLowerCase()}.`);
   if (kind === 'calibre' && !/opds/.test(url.pathname)) url.pathname = `${url.pathname.replace(/\/+$/, '')}/opds`;
-  const clean = KINDS[kind].user ? url.href : (url.origin + url.pathname).replace(/\/+$/, '').replace(/\/(api|login|libraries|home).*$/, '');
+  const clean = kind === 'suwayomi' ? url.origin : KINDS[kind].user ? url.href : (url.origin + url.pathname).replace(/\/+$/, '').replace(/\/(api|login|libraries|home).*$/, '');
   return keep({ kind, url: clean, key: KINDS[kind].user ? key : key.trim(), user: user.trim(), lang, name: `${kind === 'opds' ? 'Catalog' : KINDS[kind].name}, ${url.hostname}` });
 }
 

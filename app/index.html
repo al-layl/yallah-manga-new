@@ -5,7 +5,6 @@
 <title>YallaManga</title>
 <meta name="claude:search" content="A manga reader for language learners. Import manga (CBZ, images) or books (EPUB, PDF, text) and read them full screen, already translated in the speech bubbles. Hold a word for its reading and meaning, add it to a deck, and study it as flashcards or export them to Anki. Cream paper with soft red cards and a raccoon, or a dark look; the current cover fades into Home. Discover has rows for what is hot, genres and learning levels. Also a comic OCR reader or flashcard mining tool.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif&display=swap">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,8 +17,17 @@
 <div id="app">
   <section id="library" class="screen">
     <div id="hero"></div>
-    <header><h1 id="hello">Home</h1><button id="add" class="icon" aria-label="Import manga"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
+    <header><h1 id="hello">Home</h1><div class="tools"><button id="bell" class="icon" aria-label="New chapters" hidden><svg viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500c1 1 3 1 4 0"/></svg><b id="bell-count" hidden></b></button><button id="add" class="icon" aria-label="Import manga"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></header>
     <button id="today" hidden></button>
+    <section id="guide" hidden aria-label="First steps">
+      <h2>Three steps to start</h2>
+      <ol>
+        <li id="guide-1"><label for="guide-language">What are you learning?</label><select id="guide-language"></select></li>
+        <li id="guide-2"><p>Hold a word on a page<small>You see what it means, and can keep it as a flashcard.</small></p><button id="guide-try" class="go"></button></li>
+        <li id="guide-3"><p>Bring something to read<small>A file, a link or your own library.</small></p><button id="guide-add">Add something</button></li>
+      </ol>
+      <button id="guide-done" class="plain">Skip this</button>
+    </section>
     <div id="ways" class="tiles"><button data-way="add-files"><i data-doodle="file"></i>From this device</button><button data-way="add-link"><i data-doodle="link"></i>From a link</button><button data-way="add-library"><i data-doodle="shelf"></i>My library</button></div>
     <div id="mine" class="shelf" hidden><div class="shelf-head"><h2>Your titles</h2></div><div id="mine-row" class="row-scroll"></div></div>
     <div id="continue" class="shelf" hidden><div class="shelf-head"><h2>Also reading</h2></div><div id="continue-row" class="row-scroll"></div></div>
@@ -83,11 +91,20 @@
     <section class="group"><h2>Dictionaries</h2><div class="rows"><ul id="dictionaries"></ul>
       <label class="set" for="add-dictionary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add your own dictionary<small id="dictionary-note">A Yomitan dictionary, as a ZIP file</small></span></label><input type="file" id="add-dictionary" accept=".zip,application/zip" hidden>
     </div></section>
+    <section class="group"><h2>On this device</h2><div class="rows">
+      <button class="set" id="you-downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg><span>Downloads<small>What’s saved, and saving ahead</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-backup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/></svg><span>Backup<small id="backup-state">Your words, titles and progress in one file</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div></section>
     <section class="group"><h2>Progress</h2><div class="rows">
       <button class="set" id="you-tracking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tracking<small id="tracking-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div></section>
     <section class="group"><h2>Downloaded translators</h2><div class="rows"><ul id="models"></ul></div></section>
-    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words and spelling: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: PP-OCRv6 by PaddlePaddle, trimmed for this app, and Tesseract, both Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
+    <section class="group"><h2>Help</h2><div class="rows">
+      <button class="set" id="you-guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.500h.01"/></svg><span>How it works<small>The first steps again</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-reports" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2 4 2 4H6"/></svg><span>Translation reports<small id="reports-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <a class="set" id="you-privacy" href="privacy.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><span>Privacy<small>Nothing you read or save is sent to us</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+    </div></section>
+    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words and spelling: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: PP-OCRv6 by PaddlePaddle, trimmed for this app, and Tesseract, both Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT, with Inter and Instrument Serif, SIL Open Font License. CBR files: UnRAR by Alexander Roshal, through node-unrar-js, MIT. Where the anime ends: MangaUpdates. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
   </section>
 
   <section id="tracking" class="screen" hidden>
@@ -98,6 +115,18 @@
     <div class="rows inset"><ul id="trackers"></ul><button class="set" id="list-import"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3"/></svg></span><span>Import a list file</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <section class="group"><h2>Changes</h2><div class="rows inset"><button class="set" id="list-check"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/></svg></span><span>Check for changes</span></button></div><p id="list-news" class="note" role="status">Finds chapters you read somewhere else.</p></section>
     <section class="group" id="list-sync" hidden><h2>Sync</h2><div class="rows inset"><ul id="mismatches"></ul></div></section>
+  </section>
+
+  <section id="downloads" class="screen" hidden>
+    <button id="downloads-back" class="round" aria-label="Back to You"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <header><h1>Downloads</h1></header>
+    <section class="group"><h2>Automatic</h2><div class="rows">
+      <label class="set"><span>Download new chapters<small>For titles in your library</small></span><input type="checkbox" role="switch" data-wanted="save-new"></label>
+      <label class="set"><span>Download ahead<small>The next three chapters while you read</small></span><input type="checkbox" role="switch" data-wanted="save-ahead"></label>
+      <label class="set" id="wifi-row"><span>Only on Wi-Fi</span><input type="checkbox" role="switch" data-wanted="wifi-only"></label>
+      <label class="set"><span>Delete after reading<small>Chapters from a source, once you finish them</small></span><input type="checkbox" role="switch" data-wanted="clear-read"></label>
+    </div></section>
+    <section class="group"><h2>Saved</h2><p id="saved-total" class="note" role="status"></p><button id="clear-done" class="wide" hidden></button><div class="rows"><ul id="saved-list"></ul></div></section>
   </section>
 
   <nav id="tabs" aria-label="Main">
@@ -128,8 +157,8 @@
 </section>
 
 <section id="reader" hidden aria-label="Reader">
-  <div id="stage"><div id="page"><img id="page-image" alt="" draggable="false"><div id="covers"></div><div id="marks"></div><div id="bubbles"></div><div id="marquee" hidden></div></div><article id="text-page"></article></div>
-  <header class="bar-top"><button id="close-reader" class="round" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="reader-title"></h2></header>
+  <div id="stage"><div id="page" class="leaf"><img id="page-image" alt="" draggable="false"><div id="covers" class="covers"></div><div id="marks" class="marks"></div><div id="bubbles" class="bubbles"></div><div id="marquee" hidden></div></div><div id="roll-end" hidden></div><article id="text-page"></article></div>
+  <header class="bar-top"><button id="close-reader" class="round" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2><button id="reader-title"></button></h2></header>
   <footer class="bar-bottom">
     <button id="previous" class="round" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div id="scrub"><div id="ticks" aria-hidden="true"></div><span id="count"></span><input id="seek" type="range" min="1" value="1" aria-label="Page"></div>
@@ -148,7 +177,7 @@
     <button class="wide go" id="save-word">Add to deck</button>
     <div id="line"></div>
     <p id="line-translation" class="note" hidden></p>
-    <div id="extras"><button type="button" id="other-side" class="plain"></button></div>
+    <div id="extras"><button type="button" id="other-side" class="plain"></button><button type="button" id="word-report" class="plain">Wrong translation?</button></div>
     <details id="more"><summary>More</summary>
       <div id="matches" role="group" aria-label="Dictionary matches"></div>
       <div class="stretch"><label for="word">Word</label><span><button type="button" id="shorter">Shorter</button><button type="button" id="longer">Longer</button></span></div>
@@ -161,14 +190,76 @@
 </dialog>
 
 <dialog id="options-sheet" class="sheet" aria-label="Reading options">
-  <div class="top"><h2>Reading options</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="top"><h2 id="panel-title"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="view" role="group" aria-label="Page language"><button id="show-original">Original</button><button id="show-translated">Translated</button></div>
   <button id="change-language" class="row"></button>
+  <div class="tune" id="layout-row"><p id="layouts-name">Pages</p><div id="layouts" class="switch" role="group" aria-labelledby="layouts-name"></div></div>
+  <div id="book-look" hidden>
+    <div id="text-size"><span>Text size<small id="size-name"></small></span><button id="smaller" aria-label="Smaller text">A</button><button id="larger" aria-label="Larger text">A</button></div>
+    <div class="tune"><p id="line-space-name">Line spacing</p><div id="line-space" class="switch" role="group" aria-labelledby="line-space-name"></div></div>
+    <div class="tune"><p id="paper-name">Page color</p><div id="paper" class="switch" role="group" aria-labelledby="paper-name"></div></div>
+  </div>
+  <div class="tune"><p id="paces-name">Hands-free</p><div id="paces" class="switch" role="group" aria-labelledby="paces-name"></div></div>
+  <div class="tune" id="turn-row" hidden><p id="orientation-name">Hold the screen</p><div id="orientation" class="switch" role="group" aria-labelledby="orientation-name"></div></div>
+  <div class="rows">
+    <label class="set"><span>Go on to the next chapter<small>Without asking, at the end of this one</small></span><input type="checkbox" role="switch" data-wanted="auto-next"></label>
+    <label class="set"><span>Keep the screen on</span><input type="checkbox" role="switch" data-wanted="awake"></label>
+    <label class="set" id="kept-row" hidden><span>In my titles</span><input type="checkbox" role="switch" id="kept"></label>
+    <label class="set"><span>This chapter is read</span><input type="checkbox" role="switch" id="chapter-read"></label>
+  </div>
   <label for="swipe-here">Swipe direction for pages</label><select id="swipe-here" class="swipe"></select>
-  <div id="text-size" hidden><span>Text size</span><button id="smaller" aria-label="Smaller text">A</button><button id="larger" aria-label="Larger text">A</button></div>
   <button id="zoom" class="row">Zoom in</button>
   <button id="select" class="row">Draw a box around missed text</button>
   <button id="reread" class="row">Read this page again</button>
+  <button id="report" class="row">Report a bad translation</button>
+  <button id="panel-chapters" class="row" hidden>All chapters</button>
+  <div class="pair"><button id="chapter-before">Previous chapter</button><button id="chapter-after">Next chapter</button></div>
+</dialog>
+
+<dialog id="chapters-sheet" class="sheet" aria-label="Chapters">
+  <div class="top"><h2>Chapters</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="chapters-list"></div>
+</dialog>
+
+<dialog id="far-sheet" class="sheet" aria-label="How far have you read?">
+  <div class="top"><h2>How far have you read?</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="far-number"></p><p id="far-where" role="status"></p>
+  <div id="far-shelf" tabindex="-1"></div>
+  <div id="far-row"><button id="far-less" class="round small" aria-label="One chapter less"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><input id="far-slide" type="range" min="0" aria-label="Chapters read"><button id="far-extra" class="round small" aria-label="One chapter more"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+  <div class="pair tight"><button id="far-none">None yet</button><button id="far-all"></button></div>
+  <p id="far-note" class="note"></p>
+  <button id="far-go" class="wide go"></button>
+</dialog>
+
+<dialog id="news-sheet" class="sheet" aria-label="New chapters">
+  <div class="top"><h2>New chapters</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="news-list"></div>
+  <p id="news-note" class="note" role="status"></p>
+  <button id="news-check" class="wide">Check now</button>
+</dialog>
+
+<dialog id="report-sheet" class="sheet" aria-label="Report a bad translation">
+  <div class="top"><h2 id="report-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <form id="report-form">
+    <p id="report-which" class="note"></p>
+    <div id="report-lines"></div>
+    <label for="report-better">What should it say? (if you know)</label><textarea id="report-better" rows="2" dir="auto"></textarea>
+    <label for="report-why">What’s wrong? (if you like)</label><input id="report-why" autocomplete="off">
+    <button class="wide go">Save report</button>
+  </form>
+  <div id="report-send" hidden><p id="report-count"></p>
+    <div class="pair tight"><button type="button" id="report-share">Share</button><button type="button" id="report-copy">Copy</button></div>
+    <a id="report-online" class="button" target="_blank" rel="noopener">Post on GitHub (public)</a>
+    <button type="button" id="report-clear" class="plain">Clear them</button></div>
+  <p id="report-note" class="note" role="status"></p>
+</dialog>
+
+<dialog id="backup-sheet" class="sheet" aria-label="Backup">
+  <div class="top"><h2>Backup</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p class="note">One file with your words, their pictures and study history, your titles, progress and settings. It has no passwords or keys. Manga and books aren’t in it, so keep those files too.</p>
+  <button id="backup-save" class="wide go">Save a backup</button>
+  <label class="button wide" for="backup-file" id="backup-open">Bring back a backup</label><input type="file" id="backup-file" accept=".zip,application/zip" hidden>
+  <p id="backup-note" class="note" role="status"></p>
 </dialog>
 
 <dialog id="copies-sheet" class="sheet" aria-label="Change source">
@@ -180,7 +271,7 @@
 <dialog id="add-sheet" class="sheet" aria-label="Add something to read">
   <div class="top"><h2>Add something to read</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="tiles"><button id="add-files"><i data-doodle="file"></i>From this device</button><button id="add-link"><i data-doodle="link"></i>From a link</button><button id="add-library"><i data-doodle="shelf"></i>My library</button></div>
-  <p class="note">Files can be manga (CBZ, images) or books (EPUB, PDF, TXT). Links can be a file, a list or a catalog. Libraries: Komga, Kavita, Calibre and more.</p>
+  <p class="note">Files can be manga (CBZ, CBR, images) or books (EPUB, PDF, TXT). Links can be a file, a list or a catalog. Libraries: Komga, Kavita, Suwayomi, Calibre and more.</p>
 </dialog>
 
 <dialog id="link-sheet" class="sheet" aria-label="Add from a link">
@@ -213,7 +304,7 @@
 <dialog id="import-sheet" class="sheet" aria-label="Import a file">
   <form id="import-form">
     <div class="top"><h2>From this device</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <label for="files">Manga (CBZ, ZIP, images) or a book (EPUB, PDF, TXT)</label><input id="files" type="file" multiple accept=".cbz,.zip,.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain,image/jpeg,image/png,image/webp,image/gif,image/avif">
+    <label for="files">Manga (CBZ, CBR, ZIP, images) or a book (EPUB, PDF, TXT)</label><input id="files" type="file" multiple accept=".cbz,.cbr,.rar,.zip,.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain,image/jpeg,image/png,image/webp,image/gif,image/avif">
     <label for="title">Title</label><input id="title" autocomplete="off" required>
     <label for="lang">Language it’s written in</label><select id="lang"><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese (simplified)</option><option value="en">English</option></select>
     <label for="dir" id="dir-label">Reading direction</label><select id="dir"><option value="rtl">Right to left</option><option value="ltr">Left to right</option></select>
@@ -227,7 +318,7 @@
     <div class="top"><h2 id="list-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <p id="list-why" class="note">Finish a chapter here and your list there moves up by itself. It never moves back.</p>
     <div id="list-id-row"><label for="list-id">App ID</label><input id="list-id" autocomplete="off" autocapitalize="off" spellcheck="false"><p id="list-id-help" class="note"></p></div>
-    <div id="list-person-row"><label for="list-person">Email or user name</label><input id="list-person" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="list-password">Password</label><input id="list-password" type="password" autocomplete="current-password"><p class="note">Sent only to Kitsu, once, to sign in. The app doesn’t keep it.</p></div>
+    <div id="list-person-row"><label for="list-person">Email or user name</label><input id="list-person" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="list-password">Password</label><input id="list-password" type="password" autocomplete="current-password"><p id="list-person-note" class="note"></p></div>
     <div id="list-code-row"><ol id="list-steps" class="how"></ol><button type="button" id="list-open" class="wide"></button><label id="list-code-label" for="list-code"></label><input id="list-code" type="password" autocomplete="off"></div>
     <div id="list-file-row"><ol class="how"><li>Open <a id="mal-export" target="_blank" rel="noopener">MyAnimeList’s export page</a> and sign in there.</li><li>Choose Manga List, then Export My List.</li><li>Pick the file it gives you here.</li></ol><label for="list-file">Export file</label><input id="list-file" type="file" accept=".xml,.gz,application/gzip,application/x-gzip,text/xml,application/xml"></div>
     <p id="list-status" class="problem" role="status"></p>

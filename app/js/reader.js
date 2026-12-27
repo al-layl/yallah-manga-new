@@ -29,10 +29,74 @@ let selecting = false;
 
 export function setUpReader(hooks) { app = hooks; }
 
+/* ---------- Sheets: what one page is drawn on ---------- */
+
+// One page is on show at a time, or two side by side, or all of them in one long strip to scroll.
+// Each has its own sheet. The first is always there, and the others come and go.
+const first = { node: $('page'), img: $('page-image'), covers: $('covers'), marks: $('marks'), bubbles: $('bubbles'), page: null, index: -1, url: '' };
+function newSheet(index = -1) {
+  const layer = (className) => el('div', { className });
+  const s = { img: el('img', { alt: '', draggable: false }), covers: layer('covers'), marks: layer('marks'), bubbles: layer('bubbles'), page: null, index, url: '' };
+  s.node = el('div', { className: 'leaf' }, s.img, s.covers, s.marks, s.bubbles);
+  return s;
+}
+let sheets = [first];
+let touched = first; // the sheet under the finger
+const sheetOf = (page) => sheets.find((s) => s.page && s.page === page);
+const sheetWith = (bubble) => sheets.find((s) => s.page?.bubbles?.includes(bubble)) || first;
+function wipe(s) {
+  if (s.url) URL.revokeObjectURL(s.url);
+  s.url = '';
+  s.page = null;
+  for (const part of [s.covers, s.marks, s.bubbles]) part.replaceChildren();
+}
+function onlyFirst() {
+  for (const s of sheets) if (s !== first) { wipe(s); s.node.remove(); }
+  sheets = [first];
+  touched = first;
+  $('page').append($('marquee'));
+  $('page').classList.remove('left', 'right');
+  $('stage').classList.remove('two', 'roll');
+  $('roll-end').hidden = true;
+}
+
+// How this series is laid out: one page, two, or a strip to scroll. Kept for each series.
+const LAYOUTS = { one: 'One page', two: 'Two pages', roll: 'Scroll' };
+const seriesKey = (book) => book.work || book.series || book.title;
+const readJson = (key) => { try { return JSON.parse(recall(key)) || {}; } catch { return {}; } };
+const layoutOf = (book) => (book.text ? 'one' : readJson('layouts')[seriesKey(book)] || 'one');
+const rolling = () => !!current && layoutOf(current.book) === 'roll';
+// Two pages need a screen that is wider than it is tall. Turned upright, the same book shows one.
+const paired = () => !!current && layoutOf(current.book) === 'two' && $('stage').clientWidth > $('stage').clientHeight;
+function setLayout(name) {
+  remember('layouts', JSON.stringify({ ...readJson('layouts'), [seriesKey(current.book)]: name }));
+  const { index } = current;
+  zoomed = false;
+  current.page = null;
+  start(index);
+}
+/** Opens the book at a page in the layout it uses. */
+const start = (index) => (rolling() ? openRoll(index) : (onlyFirst(), showPage(index)));
+
+let shapes = new Map(); // page number -> how tall it is for its width
+async function shapeOf(index) {
+  if (shapes.has(index)) return shapes.get(index);
+  const page = await pageAt(index);
+  if (!page?.blob) return 1.45;
+  const picture = await decode(page.blob);
+  const shape = picture.height / picture.width;
+  picture.done();
+  shapes.set(index, shape);
+  return shape;
+}
+const wide = async (index) => (await shapeOf(index).catch(() => 1.45)) < 0.95;
+
 /* ---------- Messages ---------- */
 
 let hush = 0;
+let offer = false; // the next chapter is being offered, and news about this page must not take that away
 function say(text, stay = false) {
+  if (offer) return;
   clearTimeout(hush);
   if (text) $('status').textContent = text; // the old words stay while it fades
   $('status').hidden = !text;
@@ -64,19 +128,28 @@ function show(book) {
   $('reader').classList.toggle('book-open', !!book.text);
   $('app').inert = true;
   $('reader-title').textContent = book.title;
+  $('reader-title').title = 'Chapters';
   $('seek').max = book.pages;
   showControls(false);
 }
-export async function openBook(book) {
+export async function openBook(book, inside = false) {
   pages = new Map();
+  shapes = new Map();
+  onlyFirst();
+  wipe(first);
   current = { book };
+  stayAwake();
   zoomed = false;
   const possible = canTranslate(route(book.lang, target()));
   translated = !readable() && possible;
-  let first;
-  await move('open', () => { show(book); first = showPage(book.last); return first; }, { from: () => ($('title-page').hidden ? lately() : $('t-cover')), to: () => (book.text ? null : $('page')) });
-  await first;
+  let opened;
+  const go = () => { show(book); opened = start(Math.min(book.last, book.pages - 1)); return opened; };
+  if (inside) await go();
+  else await move('open', go, { from: () => ($('title-page').hidden ? lately() : $('t-cover')), to: () => (book.text ? null : $('page')) });
+  await opened;
   if (current?.book !== book) return;
+  if (inside) say('');
+  setTimeout(() => { if (current?.book === book) app.reading(book); }, 4000);
   // The dictionary for the words that can be held now. The other one waits until it is needed.
   loadFonts().then(() => { if (current?.book === book) drawPage(); });
   loadWords(translated ? languageOf(target()) : book.lang).catch(() => {});
@@ -107,26 +180,43 @@ function slideIn(step) {
   if (!step || isCalm()) return;
   const by = Math.sign(step) * 44;
   const from = way() === 'down' ? `0 ${by}px` : `${by * forward('right')}px 0`;
-  $(current.book.text ? 'text-page' : 'page').animate([{ translate: from, opacity: 0.2 }, { translate: '0 0', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+  for (const node of current.book.text ? [$('text-page')] : sheets.map((s) => s.node)) node.animate([{ translate: from, opacity: 0.2 }, { translate: '0 0', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
 }
-async function showPage(index) {
+async function showPage(index, asked = true) {
   const { book } = current;
+  if (index < book.pages && offer) { offer = false; say(''); }
   if (index < 0) return say('This is the first page');
-  if (index >= book.pages) return say('You finished it');
+  if (index >= book.pages) return atEnd();
+  if (rolling()) return rollTo(index);
+  // The cover stands alone, then pages go two by two.
+  if (asked && paired() && index > 0 && index % 2 === 0) index--;
   const page = await pageAt(index);
   if (current?.book !== book) return;
   if (!page) return say('This page is missing. Import it again.');
+  const pair = paired() && index > 0 && index + 1 < book.pages && !(await wide(index)) && !(await wide(index + 1)) ? await pageAt(index + 1) : null;
+  if (current?.book !== book) return;
   const step = current.page ? index - current.index : 0;
-  if (current.url) URL.revokeObjectURL(current.url);
-  current = { book, index, page, url: '' };
-  for (const i of pages.keys()) if (Math.abs(i - index) > 4) pages.delete(i);
-  for (const id of ['covers', 'marks', 'bubbles']) $(id).replaceChildren();
-  $('page-image').alt = `Page ${index + 1}`;
+  onlyFirst();
+  wipe(first);
+  current = { ...current, book, index, page, shown: pair ? 2 : 1 };
+  for (const i of pages.keys()) if (Math.abs(i - index) > 5) pages.delete(i);
+  Object.assign(first, { page, index });
+  if (pair) {
+    const second = Object.assign(newSheet(index + 1), { page: pair });
+    sheets.push(second);
+    $('page').after(second.node);
+    $('page').classList.add(leftward() ? 'right' : 'left');
+    second.node.classList.add(leftward() ? 'left' : 'right');
+    $('stage').classList.add('two');
+  }
   drawScrubber();
   if (!book.text) try {
-    const src = await showBlob($('page-image'), page.blob);
-    if (current?.page !== page) return URL.revokeObjectURL(src);
-    current.url = src;
+    for (const s of sheets) {
+      s.img.alt = `Page ${s.index + 1}`;
+      const src = await showBlob(s.img, s.page.blob);
+      if (current?.page !== page || !sheets.includes(s)) return URL.revokeObjectURL(src);
+      s.url = src;
+    }
   } catch {
     if (current?.page === page) say('This picture could not be opened. Delete the manga and import it again.', true);
     return;
@@ -135,16 +225,165 @@ async function showPage(index) {
   $('stage').scrollTo(0, 0);
   drawPage();
   slideIn(step);
-  book.last = index;
-  book.opened = Date.now();
-  const ended = index === book.pages - 1 && !book.done;
-  if (ended) book.done = true;
-  put('books', book);
-  if (ended) app.finished(book).then((news) => { if (news && current?.book === book) tell(news); });
+  keepPlace(index + current.shown - 1);
   keepReady();
 }
 
-const turn = (by) => current?.page && showPage(current.index + by);
+/** Remembers how far the reader is, and says so when it is the end. */
+function keepPlace(last) {
+  const { book } = current;
+  book.last = last;
+  book.opened = Date.now();
+  const ended = last === book.pages - 1 && !book.done;
+  if (ended) book.done = true;
+  put('books', book);
+  if (ended) app.finished(book).then((news) => { if (news && current?.book === book) tell(news); });
+}
+
+/* ---------- One long strip ---------- */
+
+const stripWidth = () => Math.round(Math.min($('stage').clientWidth, 760) * (zoomed ? 1.7 : 1));
+function sizeSheet(s) {
+  const width = stripWidth();
+  const before = s.node.offsetHeight;
+  const above = s.node.offsetTop + before <= $('stage').scrollTop + 1;
+  s.node.style.width = s.img.style.width = `${width}px`;
+  s.node.style.height = `${Math.round(width * (shapes.get(s.index) || s.guess || 1.45))}px`;
+  // A page that turns out taller than expected must not push the one being read away.
+  if (above) $('stage').scrollTop += s.node.offsetHeight - before;
+}
+async function openRoll(index) {
+  const { book } = current;
+  onlyFirst();
+  wipe(first);
+  const guess = await shapeOf(index).catch(() => 1.45);
+  if (current?.book !== book || !rolling()) return;
+  sheets = Array.from({ length: book.pages }, (_, i) => Object.assign(newSheet(i), { guess }));
+  touched = sheets[index];
+  $('stage').classList.add('roll', 'free');
+  $('page').before(...sheets.map((s) => s.node));
+  $('roll-end').hidden = false;
+  drawEnd();
+  sheets.forEach(sizeSheet);
+  const page = await pageAt(index);
+  if (current?.book !== book || !page) return page ? undefined : say('This page is missing. Import it again.');
+  current = { ...current, index, page, shown: 1 };
+  $('stage').scrollTop = sheets[index].node.offsetTop;
+  drawScrubber();
+  await rolled(true);
+  keepReady();
+}
+function rollTo(index) {
+  const smooth = !isCalm() && Math.abs(index - current.index) < 3;
+  $('stage').scrollTo({ top: sheets[index].node.offsetTop, behavior: smooth ? 'smooth' : 'auto' });
+}
+async function fillSheet(s) {
+  if (s.page || s.filling) return;
+  s.filling = true;
+  try {
+    const page = await pageAt(s.index);
+    if (!page || !sheets.includes(s)) return;
+    s.page = page;
+    s.img.alt = `Page ${s.index + 1}`;
+    const src = await showBlob(s.img, page.blob);
+    if (!sheets.includes(s) || s.page !== page) return URL.revokeObjectURL(src);
+    s.url = src;
+    shapes.set(s.index, s.img.naturalHeight / s.img.naturalWidth);
+    sizeSheet(s);
+    drawSheet(s);
+  } catch { s.page = null; } finally { s.filling = false; }
+}
+let saving = 0;
+let rolls = 0;
+/** Fills the pages near the screen, empties the far ones and works out which one is being read. */
+async function rolled(now = false) {
+  if (!rolling() || !current.page) return;
+  const { scrollTop: top, clientHeight: h } = $('stage');
+  const near = [];
+  for (const s of sheets) {
+    const from = s.node.offsetTop;
+    const to = from + s.node.offsetHeight;
+    if (to > top - h && from < top + h * 2) near.push(fillSheet(s));
+    else if (s.page && (to < top - h * 5 || from > top + h * 6)) { const { index } = s; wipe(s); s.img.removeAttribute('src'); pages.delete(index); }
+  }
+  if (now) await Promise.all(near);
+  const line = top + h * 0.45;
+  const here = $('stage').scrollTop + h >= $('stage').scrollHeight - 4 ? sheets.at(-1) : sheets.find((s) => s.node.offsetTop + s.node.offsetHeight > line) || sheets.at(-1);
+  if (!here.page && here.filling) await Promise.all(near);
+  if (!here.page || !current) return;
+  if (here.page !== current.page || now) {
+    if (offer) { offer = false; say(''); }
+    current = { ...current, index: here.index, page: here.page };
+    drawScrubber();
+    clearTimeout(saving);
+    const { book } = current;
+    saving = setTimeout(() => { if (current?.book === book && current.page) keepPlace(current.index); }, 300);
+    keepReady();
+  }
+}
+$('stage').addEventListener('scroll', () => {
+  if (!rolling()) return;
+  cancelAnimationFrame(rolls);
+  rolls = requestAnimationFrame(() => rolled());
+}, { passive: true });
+
+/* ---------- The chapters around this one ---------- */
+
+let around = null; // { book, list: Promise<[{ name, read, here, saved, open(say) }]> }
+function neighbours() {
+  if (around?.book !== current.book) around = { book: current.book, list: app.chapters(current.book).catch((error) => { console.warn(error); return []; }) };
+  return around.list;
+}
+async function beside(by) {
+  const list = await neighbours();
+  const at = list.findIndex((c) => c.here);
+  return at < 0 ? null : list[at + by] || null;
+}
+export const wanted = (name, fallback = !['save-ahead', 'save-new', 'clear-read'].includes(name)) => (recall(name) ? recall(name) === 'on' : fallback);
+let going = false;
+async function goTo(chapter) {
+  if (!chapter || going) return;
+  going = true;
+  offer = false;
+  const old = current.book;
+  try {
+    say(`Opening ${chapter.name}…`, true);
+    const book = await chapter.open((text) => { if (current?.book === old) say(text, true); });
+    if (current?.book !== old) return; // closed meanwhile; the chapter is saved
+    // One that was finished before starts over.
+    await openBook(book.last >= book.pages - 1 ? Object.assign(book, { last: 0 }) : book, true);
+    app.left(old);
+  } catch (error) {
+    console.warn(error);
+    say(error?.plain ? error.message : `${chapter.name} could not be opened. Try again.`);
+  } finally { going = false; }
+}
+async function atEnd() {
+  const { book } = current;
+  const next = await beside(1);
+  if (current?.book !== book) return;
+  if (!next) return say('You finished it');
+  if (wanted('auto-next')) return goTo(next);
+  offer = false;
+  say(`${next.name} is next`, true);
+  offer = true;
+  $('status').append(' ', el('button', { textContent: 'Read it', onclick: () => goTo(next) }));
+}
+async function drawEnd() {
+  const { book } = current;
+  $('roll-end').replaceChildren(el('p', { textContent: 'The end' }));
+  const next = await beside(1);
+  if (current?.book === book && next) $('roll-end').append(el('button', { className: 'go', textContent: `Read ${next.name}`, onclick: () => goTo(next) }));
+}
+
+async function turn(by) {
+  if (!current?.page) return;
+  if (rolling() || !paired()) return showPage(current.index + by, false);
+  if (by > 0) return showPage(current.index + current.shown, false);
+  const last = current.index - 1;
+  if (last <= 1) return showPage(last < 0 ? -1 : last === 1 && !(await wide(1)) ? 1 : last, false);
+  return showPage((await wide(last)) || (await wide(last - 1)) ? last : last - 1, false);
+}
 // Books turn the way the language on the page is read. Manga keeps its own direction.
 const WAYS = { auto: 'Match the book', rtl: 'Right to left', ltr: 'Left to right', down: 'Top to bottom' };
 const way = () => (recall('swipe') in WAYS ? recall('swipe') : 'auto');
@@ -158,13 +397,20 @@ const forward = (side) => (leftward() === (side === 'left') ? 1 : -1);
 
 function fit() {
   if (current?.book.text) return $('stage').classList.remove('free');
-  const img = $('page-image');
-  if (!img.naturalWidth) return;
-  const { clientWidth: w, clientHeight: h } = $('stage');
-  const strip = img.naturalHeight / img.naturalWidth > 2.2;
-  const scale = strip ? Math.min(w, 760) / img.naturalWidth : Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  img.style.width = `${Math.floor(img.naturalWidth * scale * (zoomed ? 2 : 1))}px`;
-  $('stage').classList.toggle('free', zoomed || strip);
+  if (rolling()) return sheets.forEach(sizeSheet);
+  const { clientWidth, clientHeight: h } = $('stage');
+  const w = sheets.length > 1 ? clientWidth / 2 : clientWidth;
+  // Two pages stand at one height, like in an open book.
+  const tall = sheets.length > 1 ? Math.min(...sheets.map((s) => Math.min(h, (w * s.img.naturalHeight) / s.img.naturalWidth || h))) : h;
+  let free = zoomed;
+  for (const { img } of sheets) {
+    if (!img.naturalWidth) continue;
+    const strip = sheets.length === 1 && img.naturalHeight / img.naturalWidth > 2.2;
+    const scale = strip ? Math.min(w, 760) / img.naturalWidth : Math.min(w / img.naturalWidth, tall / img.naturalHeight);
+    img.style.width = `${Math.floor(img.naturalWidth * scale * (zoomed ? 2 : 1))}px`;
+    free ||= strip;
+  }
+  $('stage').classList.toggle('free', free);
 }
 
 /** The page shrinks back to the cover it came from. */
@@ -180,17 +426,25 @@ function closeReader() {
   move('close', shut, { from: () => (zoomed || current.book.text ? null : $('page')), to: cover });
 }
 function shut() {
-  if (current?.url) URL.revokeObjectURL(current.url);
+  const left = current?.book;
+  offer = false;
+  onlyFirst();
+  wipe(first);
   current = null;
+  around = null;
+  shapes = new Map();
+  setPace('off');
+  letSleep();
   setSelecting(false);
   say('');
   // Nothing of this manga should flash up when the next one opens.
   $('page-image').removeAttribute('src');
   $('page-image').style.width = '0';
-  for (const id of ['covers', 'marks', 'bubbles', 'text-page']) $(id).replaceChildren();
+  $('text-page').replaceChildren();
   $('reader').hidden = true;
   $('app').inert = false;
   app.onClose();
+  if (left) app.left(left);
 }
 
 /* ---------- Controls ---------- */
@@ -204,9 +458,10 @@ const controlsShown = () => $('reader').classList.contains('controls');
 function drawScrubber() {
   const { book, index } = current;
   const count = Math.min(book.pages, 24);
-  const at = book.pages > 1 ? Math.round((index / (book.pages - 1)) * (count - 1)) : 0;
+  const last = index + (current.shown || 1) - 1;
+  const at = book.pages > 1 ? Math.round((last / (book.pages - 1)) * (count - 1)) : 0;
   $('ticks').replaceChildren(...Array.from({ length: count }, (_, i) => el('i', { className: i === at ? 'now' : i < at ? 'done' : '' })));
-  $('count').textContent = `${index + 1} / ${book.pages}`;
+  $('count').textContent = `${last > index ? `${index + 1}-${last + 1}` : index + 1} / ${book.pages}`;
   $('seek').value = index + 1;
 }
 
@@ -220,8 +475,9 @@ $('options').onclick = () => {
   const same = readable();
   const { text, lang: own } = current.book;
   $('view').hidden = same || !canTranslate(route(own, target()));
-  $('zoom').hidden = $('select').hidden = $('reread').hidden = !!text;
-  $('text-size').hidden = !text;
+  $('zoom').hidden = $('select').hidden = $('reread').hidden = $('layout-row').hidden = !!text;
+  $('book-look').hidden = !text;
+  drawPanel();
   $('show-original').setAttribute('aria-pressed', !translated);
   $('show-translated').setAttribute('aria-pressed', translated);
   $('change-language').textContent = same ? `Already in ${nameOf(target())}. Change language` : `Translate into: ${nameOf(target())}`;
@@ -239,11 +495,151 @@ $('show-translated').onclick = pickOption(async () => {
 });
 $('change-language').onclick = pickOption(() => { closeReader(); app.changeLanguage(); });
 const textSize = () => Number(recall('text-size')) || 20;
+const SIZES = [[16, 'Small'], [20, 'Regular'], [24, 'Large'], [28, 'Very large'], [Infinity, 'Huge']];
 function sizeText(by) {
   remember('text-size', Math.min(34, Math.max(14, textSize() + by)));
   $('reader').style.setProperty('--text-size', `${textSize()}px`);
+  $('size-name').textContent = SIZES.find(([most]) => textSize() <= most)[1];
 }
 sizeText(0);
+
+/* ---------- The panel ---------- */
+
+/** Buttons in a row of which one is pressed. */
+function choices(box, options, now, pick) {
+  $(box).replaceChildren(...Object.entries(options).map(([value, name]) => {
+    const b = el('button', { type: 'button', textContent: name, onclick: () => { pick(value); for (const other of $(box).children) other.setAttribute('aria-pressed', other === b); } });
+    b.setAttribute('aria-pressed', value === now);
+    return b;
+  }));
+}
+const SPACES = { 1.45: 'Tight', 1.7: 'Regular', 2.1: 'Airy' };
+const PAPERS = { auto: 'Match app', white: 'White', sepia: 'Sepia', black: 'Black' };
+function dressBook() {
+  const space = recall('line-space') in SPACES ? recall('line-space') : '1.7';
+  const paper = recall('paper') in PAPERS ? recall('paper') : 'auto';
+  $('reader').style.setProperty('--text-line', space);
+  $('reader').dataset.paper = paper;
+  return { space, paper };
+}
+const dressed = dressBook();
+choices('line-space', SPACES, dressed.space, (v) => { remember('line-space', v); dressBook(); });
+choices('paper', PAPERS, dressed.paper, (v) => { remember('paper', v); dressBook(); });
+for (const box of document.querySelectorAll('[data-wanted]')) {
+  box.checked = wanted(box.dataset.wanted);
+  box.onchange = () => { remember(box.dataset.wanted, box.checked ? 'on' : 'off'); if (box.dataset.wanted === 'awake') box.checked ? stayAwake() : letSleep(); };
+}
+const turns = !!screen.orientation?.lock && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches; // iPhones do not let a web app do this
+$('turn-row').hidden = !turns;
+if (turns) choices('orientation', { any: 'Auto', portrait: 'Upright', landscape: 'Sideways' }, 'any', (v) => screen.orientation.lock(v).catch(() => say('This device doesn’t allow that.')));
+
+async function drawPanel() {
+  const { book } = current;
+  choices('layouts', LAYOUTS, layoutOf(book), (v) => { $('options-sheet').close(); setLayout(v); });
+  choices('paces', PACES, pace || 'off', (v) => { $('options-sheet').close(); setPace(v); if (v !== 'off') { showControls(false); say('Hands-free is on. Tap the middle to pause it'); } });
+  $('panel-title').textContent = book.part || book.title;
+  const mine = app.titleOf(book);
+  $('kept-row').hidden = !mine;
+  if (mine) { $('kept').checked = mine.kept; $('kept').onchange = () => mine.keep($('kept').checked); }
+  $('chapter-read').checked = !!book.done;
+  for (const id of ['chapter-before', 'chapter-after']) $(id).disabled = true;
+  $('panel-chapters').hidden = true;
+  const [before, after, list] = await Promise.all([beside(-1), beside(1), neighbours()]);
+  if (current?.book !== book) return;
+  $('panel-chapters').hidden = list.length < 2;
+  for (const [id, chapter] of [['chapter-before', before], ['chapter-after', after]]) {
+    $(id).disabled = !chapter;
+    $(id).onclick = () => { $('options-sheet').close(); goTo(chapter); };
+  }
+}
+$('chapter-read').onchange = async () => {
+  const { book } = current;
+  book.done = $('chapter-read').checked;
+  await put('books', book);
+  const news = await (book.done ? app.finished(book) : app.unread(book));
+  around = null;
+  if (news && current?.book === book) tell(news);
+};
+async function openChapters() {
+  const list = await neighbours();
+  if (!current || !list.length) return say('This one has no other chapters');
+  const at = list.findIndex((c) => c.here);
+  const rows = list.map((c, i) => {
+    const b = el('button', { className: 'row', onclick: () => { $('chapters-sheet').close(); if (i !== at) goTo(c); } }, c.name, el('small', { textContent: [i === at && 'You are here', c.read && 'Read', c.saved && 'On this device'].filter(Boolean).join(' · ') }));
+    if (i === at) b.setAttribute('aria-current', 'true');
+    return b;
+  });
+  $('chapters-list').replaceChildren(...rows);
+  $('chapters-sheet').showModal();
+  rows[at]?.scrollIntoView({ block: 'center' });
+}
+$('panel-chapters').onclick = () => { $('options-sheet').close(); openChapters(); };
+$('reader-title').onclick = openChapters;
+$('report').onclick = () => { $('options-sheet').close(); app.report({ book: current.book, index: current.index, bubbles: current.page.bubbles || [], to: target(), translated }); };
+
+/* ---------- Hands-free ---------- */
+
+const PACES = { off: 'Off', slow: 'Slow', medium: 'Medium', fast: 'Fast' };
+const SPEED = { slow: 0.6, medium: 1, fast: 1.7 };
+let pace = null;
+let paused = 0; // when the reader last touched something
+let beat = 0;
+function setPace(name) {
+  pace = SPEED[name] ? name : null;
+  cancelAnimationFrame(beat);
+  if (!pace) return;
+  let last = performance.now();
+  let left = null; // seconds for this page
+  let on = null;
+  let owed = 0;
+  const step = (time) => {
+    const gone = Math.min(0.1, (time - last) / 1000);
+    last = time;
+    if (!pace || !current) return;
+    beat = requestAnimationFrame(step);
+    const page = current.page;
+    if (!page || going || press || selecting || controlsShown() || document.querySelector('dialog[open]') || Date.now() - paused < 1500) return;
+    // Nothing moves on before the words are there to read.
+    if (!page.bubbles || (translated && page.bubbles.some((b) => !b.translations?.[target()]))) return;
+    if (scrolls()) {
+      owed += gone * SPEED[pace] * (current.book.text ? textSize() * 1.6 : 70);
+      const whole = Math.floor(owed);
+      if (!whole) return;
+      owed -= whole;
+      const box = $('stage');
+      if (box.scrollTop + box.clientHeight < box.scrollHeight - 2) { box.scrollTop += whole; return; }
+      if (left === null || on !== page) { on = page; left = 3; }
+    } else if (on !== page) {
+      on = page;
+      const words = sheets.flatMap((s) => s.page?.bubbles || []).reduce((n, b) => n + splitWords((translated && b.translations?.[target()]) || b.text, translated ? languageOf(target()) : current.book.lang).filter(isWord).length, 0);
+      left = (4 + words * 0.45) / SPEED[pace];
+    }
+    left -= gone;
+    if (left > 0) return;
+    left = null;
+    on = null;
+    const at = current.index + (current.shown || 1);
+    if (at < current.book.pages && !rolling()) return turn(1);
+    if (!wanted('auto-next')) setPace('off');
+    paused = Date.now() + 3000;
+    atEnd().then(() => { if (current?.page === page) setPace('off'); });
+  };
+  beat = requestAnimationFrame(step);
+}
+
+/* ---------- The screen stays on while reading ---------- */
+
+let lock = null;
+async function stayAwake() {
+  if (!wanted('awake') || lock || document.hidden) return;
+  try {
+    lock = await navigator.wakeLock?.request('screen') || null;
+    lock?.addEventListener('release', () => { lock = null; });
+    if (!current) letSleep();
+  } catch { lock = null; }
+}
+function letSleep() { lock?.release().catch(() => {}); lock = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && current) stayAwake(); });
 $('smaller').onclick = () => sizeText(-2);
 $('larger').onclick = () => sizeText(2);
 $('zoom').onclick = pickOption(() => { zoomed = !zoomed; showControls(false); fit(); drawPage(); });
@@ -263,7 +659,7 @@ async function nextJob() {
   const { book, index } = current;
   const to = target();
   const ahead = 3;
-  for (let i = index; i <= Math.min(index + ahead, book.pages - 1); i++) {
+  for (let i = index; i <= Math.min(index + ahead + (current.shown || 1) - 1, book.pages - 1); i++) {
     const page = await pageAt(i);
     if (!page) continue;
     if (page.v !== PAGE_VERSION && !page.text) return () => readText(page, book);
@@ -312,8 +708,8 @@ async function readText(page, book) {
   }
   page.v = PAGE_VERSION;
   await put('pages', page);
+  if (sheetOf(page)) drawSheet(sheetOf(page));
   if (!isCurrent(page)) return;
-  drawPage();
   if (!translated || !page.bubbles.length) say(page.bubbles.length ? '' : 'No speech bubbles found on this page');
 }
 
@@ -329,8 +725,8 @@ async function translatePage(page, book, to) {
   todo.forEach((b, i) => { b.matches = { ...b.matches, [to]: { english: results[i].english, words: results[i].words, short: results[i].short, edition: EDITION } }; });
   todo.forEach((b, i) => { b.translations = { ...b.translations, [to]: lines[i] }; });
   await put('pages', page);
+  if (sheetOf(page)) drawSheet(sheetOf(page));
   if (!isCurrent(page)) return;
-  drawPage();
   say(recall('held') ? '' : 'Hold a word to look it up');
 }
 
@@ -340,21 +736,28 @@ let labels = new Map(); // bubble -> its translated lettering, one span for each
 
 function drawPage() {
   if (!current?.page) return;
-  const { page, book } = current;
+  labels = new Map();
+  if (current.page.text) return drawText(current.page, current.book);
+  for (const s of sheets) if (s.page) drawSheet(s);
+}
+function drawSheet(sheet) {
+  if (!current) return;
+  const { page } = sheet;
+  const { book } = current;
   if (page.text) return drawText(page, book);
   // Invisible, for keyboards and screen readers. Fingers use hold instead.
   $('text-page').replaceChildren();
-  $('bubbles').replaceChildren(...(page.bubbles || []).map((b) => {
+  sheet.bubbles.replaceChildren(...(page.bubbles || []).map((b) => {
     const button = el('button', { onclick: () => openWord(b, null) });
     button.setAttribute('aria-label', (translated && b.translations?.[target()]) || b.text);
     button.lang = translated && b.translations?.[target()] ? languageOf(target()) : book.lang;
     Object.assign(button.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
     return button;
   }));
-  $('covers').replaceChildren();
-  labels = new Map();
+  sheet.covers.replaceChildren();
+  for (const b of page.bubbles || []) labels.delete(b);
   if (!translated) return;
-  const { clientWidth: W, clientHeight: H } = $('page');
+  const { clientWidth: W, clientHeight: H } = sheet.node;
   const to = target();
   const language = languageOf(to);
   const inner = [];
@@ -387,10 +790,10 @@ function drawPage() {
     label.style.font = fontOf(language, plan.size);
     label.style.lineHeight = lineOf(language);
     Object.assign(label.style, { left: `${(b.x + b.w / 2) * W + room.dx - room.w / 2}px`, top: `${(b.y + b.h / 2) * H + room.dy - room.h / 2}px`, width: `${room.w}px`, height: `${room.h}px` });
-    $('covers').append(patch);
+    sheet.covers.append(patch);
     inner.push(label);
   }
-  $('covers').append(...inner); // lettering goes over every patch, never under one
+  sheet.covers.append(...inner); // lettering goes over every patch, never under one
   drawMarks();
 }
 
@@ -416,7 +819,7 @@ function drawText(page, book) {
 
 // Marks the held word where it stands on the page, in whichever language is showing.
 function drawMarks() {
-  $('marks').replaceChildren();
+  for (const s of sheets) s.marks.replaceChildren();
   for (const word of $('stage').querySelectorAll('.on')) word.classList.remove('on');
   if (!held || !range || parts.join('') !== sentence) return;
   const from = parts.slice(0, range[0]).join('').length;
@@ -436,14 +839,19 @@ function drawMarks() {
     if (!box) continue;
     const mark = el('i');
     Object.assign(mark.style, { left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` });
-    $('marks').append(mark);
+    sheetWith(held).marks.append(mark);
   }
 }
 
 /* ---------- Fingers ---------- */
 
 const at = (event) => {
-  const box = $('page').getBoundingClientRect();
+  // While a box is being drawn it stays on the sheet it began on.
+  if (!press?.start && sheets.length > 1) {
+    const gap = (s) => { const b = s.node.getBoundingClientRect(); return away(event.clientX, b.left, b.width) + away(event.clientY, b.top, b.height); };
+    touched = sheets.filter((s) => s.page).map((s) => ({ s, gap: gap(s) })).sort((a, b) => a.gap - b.gap)[0]?.s || first;
+  } else if (sheets.length === 1) touched = first;
+  const box = touched.node.getBoundingClientRect();
   return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
 };
 const boxOf = (a, b) => {
@@ -459,11 +867,13 @@ $('stage').onpointerdown = (event) => {
     event.preventDefault();
     $('stage').setPointerCapture(event.pointerId);
     press = { start: at(event) };
+    touched.node.append($('marquee'));
     return;
   }
   const point = at(event);
   const { clientX: x, clientY: y } = event;
-  press = { x: event.clientX, y: event.clientY, timer: setTimeout(() => { press = null; hold(point, x, y); }, HOLD) };
+  press = { x: event.clientX, y: event.clientY, timer: setTimeout(() => { press = null; hold(point, x, y); }, HOLD), was: Date.now() };
+  if (pace) paused = Date.now();
 };
 $('stage').onpointermove = (event) => {
   if (!press) return;
@@ -487,7 +897,7 @@ $('stage').onpointerup = (event) => {
     if (!scrolls()) turn(dy < 0 ? 1 : -1);
     return;
   }
-  if (way() !== 'down' && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  if (way() !== 'down' && !rolling() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
     // Dragging the page to the right brings in what was on its left.
     if (!zoomed) turn(forward(dx > 0 ? 'left' : 'right'));
     return;
@@ -506,7 +916,7 @@ const scrolls = () => !!current?.book.text || $('stage').classList.contains('fre
 let pull = null;
 $('stage').addEventListener('touchstart', ({ touches }) => {
   const { scrollTop, scrollHeight, clientHeight } = $('stage');
-  pull = way() === 'down' && scrolls() && !zoomed && touches.length === 1
+  pull = (way() === 'down' || rolling()) && scrolls() && !zoomed && touches.length === 1
     ? { x: touches[0].clientX, y: touches[0].clientY, top: scrollTop <= 1, end: scrollTop + clientHeight >= scrollHeight - 2 } : null;
 }, { passive: true });
 $('stage').addEventListener('touchend', ({ changedTouches }) => {
@@ -517,13 +927,25 @@ $('stage').addEventListener('touchend', ({ changedTouches }) => {
   const dy = changedTouches[0].clientY - was.y;
   if (Math.abs(dy) < 60 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
   if (dy < 0 && was.end) turn(1);
-  if (dy > 0 && was.top) turn(-1);
+  if (dy > 0 && was.top && !rolling()) turn(-1);
 }, { passive: true });
 $('stage').oncontextmenu = (event) => event.preventDefault();
 
-addEventListener('resize', () => { if (current?.page) { fit(); drawPage(); } });
+addEventListener('resize', () => {
+  if (!current?.page) return;
+  // Turning the phone on its side opens the book flat, and upright closes it to one page.
+  if (!rolling() && !current.book.text && layoutOf(current.book) === 'two' && paired() !== sheets.length > 1) return showPage(current.index);
+  const { index } = current;
+  fit();
+  drawPage();
+  if (rolling()) $('stage').scrollTop = sheets[index].node.offsetTop;
+});
 addEventListener('keydown', (event) => {
   if (!current?.page || document.querySelector('dialog[open]')) return;
+  if (rolling() && event.target.id !== 'seek') {
+    const by = { ArrowDown: 0.4, ArrowUp: -0.4, PageDown: 0.9, PageUp: -0.9 }[event.key];
+    if (by) { event.preventDefault(); $('stage').scrollBy({ top: by * $('stage').clientHeight, behavior: isCalm() ? 'auto' : 'smooth' }); }
+  }
   if (way() === 'down' && !scrolls() && /^Arrow(Up|Down)$/.test(event.key) && event.target.id !== 'seek') turn(event.key === 'ArrowDown' ? 1 : -1);
   if (event.key === 'ArrowLeft' && event.target.id !== 'seek') turn(forward('left'));
   if (event.key === 'ArrowRight' && event.target.id !== 'seek') turn(forward('right'));
@@ -543,7 +965,8 @@ function setSelecting(on) {
 async function readBox(box) {
   setSelecting(false);
   if (box.w < 0.02 || box.h < 0.01) return say('');
-  const { page, book } = current;
+  const { page } = touched;
+  const { book } = current;
   say('Reading…', true);
   try {
     const picture = await decode(page.blob);
@@ -551,7 +974,7 @@ async function readBox(box) {
     if (!found.text) return say('No text was found there. Try a slightly bigger box.');
     page.bubbles = [...(page.bubbles || []), { ...box, ink: box, ...found }];
     await put('pages', page);
-    if (!isCurrent(page)) return;
+    if (!sheetOf(page)) return;
     say('');
     translated = !readable() && canTranslate(route(current.book.lang, target()));
     keepReady();
@@ -578,7 +1001,7 @@ const away = (v, from, size) => Math.max(0, from - v, v - from - size);
 const toBox = (x, y, left, top, width, height) => Math.hypot(away(x, left, width), away(y, top, height)) + 0.01 * Math.hypot((x - left - width / 2) / 4, y - top - height / 2);
 function hold(point, x, y) {
   if (!current?.page) return;
-  const { bubbles, text } = current.page;
+  const { bubbles, text } = touched.page || current.page;
   if (!bubbles) return say('Still reading this page…');
   if (text) return holdText(x, y);
   // Bubbles can lie over each other, so between two that are close the nearest word decides.
@@ -647,7 +1070,7 @@ async function openWord(bubble, letter, which) {
   $('line-translation').hidden = !other;
   $('line-translation').textContent = other || '';
   $('line-translation').dir = 'auto';
-  $('other-side').hidden = !shown;
+  $('other-side').hidden = $('word-report').hidden = !shown;
   $('other-side').textContent = side === 'shown' ? `See the ${LANGUAGES[book.lang].name} words` : `Back to ${nameOf(target())}`;
   $('word-form').reset();
   $('more').open = false;
@@ -667,6 +1090,12 @@ async function openWord(bubble, letter, which) {
   if (held === bubble && start >= 0) tapWord(start);
 }
 
+$('word-report').onclick = () => {
+  const bubble = held;
+  const { index, page } = current.book.text ? current : sheetWith(bubble);
+  $('word-window').close();
+  app.report({ book: current.book, index, bubbles: page.bubbles || [], to: target(), bubble });
+};
 $('other-side').onclick = () => openWord(held, null, side === 'shown' ? 'original' : 'shown');
 
 // The piece a letter belongs to. In Japanese, た in 忘れた belongs to the verb before it.
@@ -696,7 +1125,7 @@ function place() {
   if (!box.open || !held) return;
   const label = current.page.text && labels.get(held);
   const mark = label && (label.querySelector('.on') || label);
-  const page = $('page').getBoundingClientRect();
+  const page = sheetWith(held).node.getBoundingClientRect();
   const spot = mark ? mark.getBoundingClientRect() : { top: page.top + held.y * page.height, bottom: page.top + (held.y + held.h) * page.height, left: page.left + held.x * page.width, width: held.w * page.width };
   const { top, bottom } = spot;
   const { offsetWidth: w, offsetHeight: h } = box;
@@ -750,9 +1179,11 @@ async function tapWord(i) {
   if (!HAS_DICTIONARY.has(lang)) return pick(i, i);
   const bubble = held;
   let matches = [];
+  let said = '';
   try {
     // What it was translated from picks the right entry among several.
     const hint = side === 'shown' && lang !== 'en' && bubble.matches?.[target()] ? await glossFor({ word: parts[i], bubble, from: current.book.lang, to: target() }) : null;
+    said = hint?.meaning || '';
     const english = side === 'shown' ? bubble.matches?.[target()]?.english || (current.book.lang === 'en' ? bubble.text : '') : '';
     matches = await analyze(lang, parts.join(''), from(i), parts[i], hint?.meaning || '', english);
   } catch (error) {
@@ -764,6 +1195,12 @@ async function tapWord(i) {
   const letter = side === 'shown' && spokenLetter(target());
   let everyday = letter && spoken(letter, parts[i]);
   // Somebody's name is not a word to look up.
+  if (side === 'shown' && lang !== 'ar' && lang !== 'en' && /^\p{Lu}/u.test(parts[i])) {
+    const people = await app.names(current.book).catch(() => null);
+    const word = parts[i].toLowerCase();
+    const name = people?.get(word) || people?.get(word.replace(/['’]?s$/, ''));
+    if (name) everyday = { word: name, reading: '', meaning: `${name} (a name)`, seen: parts[i], length: parts[i].length, parts: null };
+  }
   if (side === 'shown' && lang === 'ar' && saidIn(bubble)) {
     const people = await app.names(current.book).catch(() => null);
     const word = parts[i].replace(/^(?:و|يا)?(?=\p{L}{3})/u, '');
@@ -777,6 +1214,11 @@ async function tapWord(i) {
     const bones = (w) => w.replace(/^(?:و|يا|ال)(?=\p{L}{3})/u, '').replace(/[اأإآويىجغةه]/g, '');
     const source = (saidIn(bubble).match(/[A-Za-z][A-Za-z'’-]{2,}/g) || []).find((w) => bones(parts[i]).length > 1 && bones(inArabic(w.replace(/['’]s$/, ''))) === bones(parts[i]));
     if (source) matches = [{ word: parts[i], reading: '', meaning: `“${source[0].toUpperCase()}${source.slice(1).toLowerCase()}”, written as it sounds`, seen: parts[i], length: parts[i].length, parts: null }];
+  }
+  // Not in the dictionary, but the translator knows what it made this word from.
+  if (!matches.length && said) {
+    const same = said.replace(/[^a-z]/g, '') === parts[i].toLowerCase().replace(/[^a-z]/g, '');
+    if (!same || /(.)\1\1|^(ha|he|ho|ga|zz|gr|bz|hm)/i.test(parts[i])) matches = [{ word: parts[i], reading: '', meaning: same ? 'A sound, written the same way' : `“${said}” in the English line`, seen: parts[i], length: parts[i].length, parts: null }];
   }
   matches.length ? choose(i, matches, matches[0]) : pick(i, i);
 }
@@ -919,7 +1361,8 @@ $('word-form').onsubmit = async (event) => {
   event.preventDefault();
   const word = $('word').value.trim();
   if (!word || !held) return;
-  const { book, index, page } = current;
+  const { book } = current;
+  const { index, page } = book.text ? current : sheetWith(held);
   const known = app.words().find((w) => w.word === word && w.lang === lang);
   const entry = {
     id: newId(), added: Date.now(), title: book.title, page: index + 1, ...known,

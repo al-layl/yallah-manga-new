@@ -38,3 +38,8 @@ updated: 2026-12-27
 | Each dialect says if it is ready, in beta, or to wait for the release | Asked for. Ready: Palestinian, Egyptian, Mexican, Spain, France, Brazilian, Germany, American, British. All stay selectable |
 | Anki goes through version 6 of AnkiConnect, not its new v1 API | Every installed copy answers it, old or new |
 | Our own deck always exists; Anki gets a copy through a word bank, in one pass | The owner’s idea. Reading is never interrupted, and it works without Anki. AnkiWeb does not allow other apps |
+| A backup never holds keys, passwords or sign-ins; settings are saved from a fixed list | So nothing secret can slip in when a setting is added |
+| Reports are sent by the reader: share, copy or a public GitHub issue | There is no server, and the privacy page says so |
+| Saving ahead, saving new chapters and clearing are off at first; going on to the next chapter and keeping the screen on are on | They use storage or delete things |
+| Lists on other sites never move down, also when chapters are marked unread here | Asked for |
+| CBR is opened with UnRAR | Free in any software, sold ones too, as long as it only opens RAR files |

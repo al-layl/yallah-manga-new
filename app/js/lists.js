@@ -11,6 +11,7 @@ export const SITES = {
   anilist: { name: 'AniList', logo: 'anilist', color: '#02a9ff' },
   mal: { name: 'MyAnimeList', logo: 'myanimelist', color: '#ffffff', ground: '#2e51a2', page: 'https://myanimelist.net/panel.php?go=export' },
   kitsu: { name: 'Kitsu', logo: 'kitsu', color: '#fd755c' },
+  mangaupdates: { name: 'MangaUpdates', letters: 'MU' },
   bangumi: { name: 'Bangumi', letters: 'Ba', icon: 'https://bgm.tv/favicon.ico' },
 };
 export const STATES = { reading: 'Reading', planned: 'Plan to read', done: 'Finished', paused: 'Paused', dropped: 'Dropped' };
@@ -40,8 +41,8 @@ const SHUT = 'Inside Claude, the app isn’t allowed to contact other websites. 
 
 async function ask(url, { auth, ...options } = {}) {
   if (shutIn()) throw problem(SHUT);
-  const direct = !/^https:\/\/(api\.)?myanimelist\.net\//.test(url);
-  if (!direct && !relay()) throw problem('MyAnimeList doesn’t answer web pages. It works when the app runs from the PC starter.');
+  const shy = url.match(/^https:\/\/(?:api\.)?(myanimelist\.net|mangaupdates\.com)\//)?.[1];
+  if (shy && !relay()) throw problem(`${shy === 'myanimelist.net' ? 'MyAnimeList' : 'MangaUpdates'} doesn’t answer web pages. It works when the app runs from the PC starter.`);
   let res;
   try {
     res = await reach(url, { ...options, headers: { ...options.headers, ...(auth && { Authorization: `Bearer ${auth.token}` }) }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
@@ -49,7 +50,7 @@ async function ask(url, { auth, ...options } = {}) {
   if (res.status === 401 || (res.status === 400 && /oauth/.test(url))) throw Object.assign(problem(auth ? 'Your sign-in ran out. Connect it again.' : 'It did not accept that sign-in. Check it and try again.'), { status: 401 });
   if (res.status === 404) throw Object.assign(problem(NOBODY), { status: 404 });
   if (res.status === 429) throw problem('That site asks for a short break. Try again in a minute.');
-  if (!res.ok) throw problem(`That site answered with an error (${res.status}).`);
+  if (!res.ok) throw Object.assign(problem(`That site answered with an error (${res.status}).`), { status: res.status });
   return res.status === 204 ? null : res.json().catch(() => null);
 }
 const JSON_API = { Accept: 'application/vnd.api+json', 'Content-Type': 'application/vnd.api+json' };
@@ -103,6 +104,25 @@ const fromBangumi = async (user, auth) => {
   return out;
 };
 
+// MangaUpdates keeps titles in five lists of its own, and any more that someone made. Each says what kind it is.
+const MU = 'https://api.mangaupdates.com/v1';
+const MU_KIND = { read: 'reading', wish: 'planned', complete: 'done', unfinished: 'dropped', hold: 'paused' };
+const MU_LIST = { reading: 0, done: 2 };
+const mu = (path, auth, body, method = body ? 'POST' : 'GET') => ask(MU + path, { auth, method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) });
+const fromMu = async (auth) => {
+  const out = [];
+  for (const list of await mu('/lists', auth)) {
+    const state = MU_KIND[list.type];
+    if (!state) continue;
+    for (let page = 1; page <= 50; page++) {
+      const { results = [], total_hits: total = 0 } = await mu(`/lists/${list.list_id}/search`, auth, { page, perpage: 100 });
+      for (const { record: r, metadata: m } of results) out.push({ id: r.series.id, title: r.series.title, other: [], state, progress: r.status?.chapter || 0, total: 0, cover: m?.series?.image?.url?.thumb || '' });
+      if (!results.length || page * 100 >= total) break;
+    }
+  }
+  return out;
+};
+
 const MAL = 'https://api.myanimelist.net/v2';
 const MAL_STATE = { reading: 'reading', completed: 'done', on_hold: 'paused', dropped: 'dropped', plan_to_read: 'planned' };
 const fromMal = async (auth) => {
@@ -147,7 +167,11 @@ const MAL_TOKEN = 'https://myanimelist.net/v1/oauth2/token';
 export async function signIn(kind, given) {
   let auth;
   if (kind === 'kitsu') auth = tokens(await ask(KITSU_TOKEN, { method: 'POST', ...form({ grant_type: 'password', username: given.user.trim(), password: given.password }) }));
-  else if (kind === 'mal') auth = tokens(await ask(MAL_TOKEN, { method: 'POST', ...form({ client_id: appId('mal'), grant_type: 'authorization_code', code: given.code, code_verifier: recall('mal-code') || '', redirect_uri: homeAddress() }) }));
+  else if (kind === 'mangaupdates') {
+    const { context } = await mu('/account/login', null, { username: given.user.trim(), password: given.password }, 'PUT') || {};
+    if (!context?.session_token) throw problem('It did not accept that sign-in. Check it and try again.');
+    auth = { token: context.session_token, refresh: '', until: 0 };
+  } else if (kind === 'mal') auth = tokens(await ask(MAL_TOKEN, { method: 'POST', ...form({ client_id: appId('mal'), grant_type: 'authorization_code', code: given.code, code_verifier: recall('mal-code') || '', redirect_uri: homeAddress() }) }));
   else {
     const token = given.token.trim().replace(/^.*access_token=/, '').split('&')[0];
     if (token.length < 20) throw problem('Paste the whole code from that page.');
@@ -161,6 +185,7 @@ async function load(kind, auth) {
   if (kind === 'anilist') { user = (await graph('{Viewer{id name}}', {}, auth)).Viewer.name; entries = await fromAniList(user, auth); }
   if (kind === 'bangumi') { user = (await ask('https://api.bgm.tv/v0/me', { auth })).username; entries = await fromBangumi(user, auth); }
   if (kind === 'mal') { user = (await ask(`${MAL}/users/@me`, { auth })).name; entries = await fromMal(auth); }
+  if (kind === 'mangaupdates') { user = (await mu('/account/profile', auth)).username; entries = await fromMu(auth); }
   if (kind === 'kitsu') {
     const me = (await ask('https://kitsu.app/api/edge/users?filter[self]=true', { headers: JSON_API, auth })).data?.[0];
     if (!me) throw problem('It did not accept that sign-in. Check it and try again.');
@@ -180,6 +205,7 @@ async function fresh(list) {
 
 /* ---------- One title on a site: find it, read it, move it up ---------- */
 
+const plainText = (html) => new DOMParser().parseFromString(html || '', 'text/html').documentElement.textContent;
 const ANI_STATE = { CURRENT: 'reading', REPEATING: 'reading', PLANNING: 'planned', COMPLETED: 'done', PAUSED: 'paused', DROPPED: 'dropped' };
 const BGM_STATE = [, 'planned', 'done', 'reading', 'paused', 'dropped'];
 const KITSU_STATE = { current: 'reading', planned: 'planned', completed: 'done', on_hold: 'paused', dropped: 'dropped' };
@@ -220,6 +246,28 @@ const API = {
       return { entry: mine?.id, title: m.titles?.en || m.canonicalTitle, cover: m.posterImage?.small, chapter: mine?.attributes.progress || 0, volume: 0, state: KITSU_STATE[mine?.attributes.status], total: m.chapterCount || 0, totalVolumes: 0 };
     },
     write: (id, { chapter, state }, now, auth) => ask(`https://kitsu.app/api/edge/library-entries${now.entry ? `/${now.entry}` : ''}`, { auth, headers: JSON_API, method: now.entry ? 'PATCH' : 'POST', body: JSON.stringify({ data: { type: 'libraryEntries', ...(now.entry ? { id: now.entry } : { relationships: { user: { data: { type: 'users', id: auth.id } }, media: { data: { type: 'manga', id: String(id) } } } }), attributes: { status: state === 'done' ? 'completed' : 'current', progress: chapter } } }) }),
+  },
+  mangaupdates: {
+    async search(name, auth) {
+      const { results = [] } = await mu('/series/search', auth, { search: name, perpage: 8 });
+      return results.map(({ record: r, hit_title: hit }) => ({ id: r.series_id, title: plainText(r.title), other: [hit].filter(Boolean).map(plainText), year: r.year }));
+    },
+    async read(id, auth) {
+      const m = await mu(`/series/${id}`, auth);
+      const mine = await mu(`/lists/series/${id}`, auth).catch((error) => { if (error.status === 404) return null; throw error; });
+      const state = !mine ? '' : Object.keys(MU_LIST).find((s) => MU_LIST[s] === mine.list_id) || 'other';
+      // It has no field for how long a series is, only a line of text. Only a finished series has an end to reach.
+      const volumes = m.completed ? Number(m.status?.match(/(\d+)\s+Volumes?/i)?.[1]) || 0 : 0;
+      return { kept: !!mine, list: mine?.list_id, title: plainText(m.title), cover: m.image?.url?.thumb, chapter: mine?.status?.chapter || 0, volume: mine?.status?.volume || 0, state, total: m.completed ? m.latest_chapter || 0 : 0, totalVolumes: volumes };
+    },
+    async write(id, { chapter, volume, state }, now, auth) {
+      const series = { id: Number(id) };
+      const list = state === 'done' ? MU_LIST.done : MU_LIST.reading;
+      // It takes one change every five seconds.
+      const patient = (path, body) => mu(path, auth, body).catch(async (error) => { if (error.status !== 412) throw error; await new Promise((done) => { setTimeout(done, 5500); }); return mu(path, auth, body); });
+      if (!now.kept) await patient('/lists/series', [{ series, list_id: list }]);
+      return patient('/lists/series/update', [{ series, list_id: list, status: { volume, chapter } }]);
+    },
   },
   bangumi: {
     async search(name, auth) {

@@ -32,7 +32,7 @@ const work = (m) => ({
 });
 
 /** Gives what is kept at once when it is fresh; otherwise asks, and falls back to the old copy when that fails. */
-async function kept(id, days, make) {
+export async function kept(id, days, make) {
   const old = await get('catalog', id).catch(() => null);
   if (old && Date.now() - old.at < days * DAY) return old.value;
   try {

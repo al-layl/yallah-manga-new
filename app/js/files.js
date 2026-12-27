@@ -16,7 +16,8 @@ async function kindOf(file) {
   const text = String.fromCharCode(...head);
   if (text.startsWith('%PDF')) return 'pdf';
   if (text.startsWith('PK')) return text.includes('application/epub+zip') || /\.epub$/i.test(file.name) ? 'epub' : 'zip';
-  if (text.startsWith('Rar!') || head[0] === 0x37 && head[1] === 0x7a) throw problem('RAR and 7-Zip comics (CBR, CB7) can’t be opened yet. Save it as a CBZ first.');
+  if (text.startsWith('Rar!')) return 'rar';
+  if (head[0] === 0x37 && head[1] === 0x7a) throw problem('7-Zip comics (CB7) can’t be opened. Save it as a CBZ first.');
   if (text.includes('BOOKMOBI') || text.slice(1, 4) === 'TPZ' || /\.(mobi|azw3?|kfx)$/i.test(file.name)) throw problem('Kindle files can’t be opened. If the book has no copy protection, save it as an EPUB first.');
   if (file.type.startsWith('image/') || PICTURE.test(file.name)) return 'image';
   return /\.txt$/i.test(file.name) || file.type === 'text/plain' ? 'txt' : 'other';
@@ -31,6 +32,7 @@ export async function openFiles(files) {
   const pages = [];
   for (const [i, file] of list.entries()) {
     if (kinds[i] === 'image') pages.push(async () => file);
+    if (kinds[i] === 'rar') pages.push(...await openRarPages(file));
     if (kinds[i] === 'zip') {
       const zip = await JSZip.loadAsync(file);
       const inside = Object.values(zip.files).filter((f) => !f.dir && PICTURE.test(f.name) && !/(^|\/)(__MACOSX|\.)/.test(f.name)).sort((a, b) => byName(a.name, b.name));
@@ -41,6 +43,24 @@ export async function openFiles(files) {
   }
   if (!pages.length) throw problem('No pages were found in there.');
   return { pages };
+}
+
+/* ---------- CBR ---------- */
+
+const HIDDEN = /(^|[\\/])(__MACOSX|\.)/;
+/** Pages come out of a RAR one at a time, when they are asked for. */
+async function openRarPages(file) {
+  const { openRar } = await import('../vendor/unrar/index.js');
+  const data = await file.arrayBuffer();
+  let names;
+  try {
+    names = [...(await openRar(data)).getFileList().fileHeaders].filter((h) => !h.flags.directory && PICTURE.test(h.name) && !HIDDEN.test(h.name)).map((h) => { if (h.flags.encrypted) throw problem('That comic is locked with a password.'); return h.name; });
+  } catch (error) { throw error?.plain ? error : problem('That RAR file could not be opened. It may be damaged, locked or split in parts.'); }
+  return names.sort(byName).map((name) => async () => {
+    const [found] = [...(await openRar(data)).extract({ files: [name] }).files];
+    if (!found?.extraction?.length) throw problem('A page in that comic is damaged.');
+    return new Blob([found.extraction], { type: typeOf(name) });
+  });
 }
 
 /* ---------- EPUB ---------- */
