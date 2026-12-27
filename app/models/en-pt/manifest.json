@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "from": "en",
+ "to": "pt",
+ "gemmPrecision": "int8shiftAlphaAll",
+ "files": {
+  "lex": {
+   "size": 3970340,
+   "parts": [
+    {
+     "path": "lex-1.bin",
+     "size": 2071483
+    }
+   ]
+  },
+  "model": {
+   "size": 31561787,
+   "parts": [
+    {
+     "path": "model-1.bin",
+     "size": 20000000
+    },
+    {
+     "path": "model-2.bin",
+     "size": 3919379
+    }
+   ]
+  },
+  "vocab": {
+   "size": 816726,
+   "parts": [
+    {
+     "path": "vocab-1.bin",
+     "size": 412848
+    }
+   ]
+  }
+ },
+ "note": "Each file is gzip-compressed, then split into parts in this order. Weights are unchanged from Mozilla."
+}
