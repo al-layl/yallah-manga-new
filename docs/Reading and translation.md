@@ -7,11 +7,14 @@ updated: 2026-12-27
 
 # Reading and translation
 
-- Text reading: Tesseract with our own bubble finder. Japanese, Korean, Chinese and English pictures.
+- English text reading: PP-OCRv6 (`line-reader.js`, `reading-worker.js`), 7 MB, run by ONNX Runtime. On 15 real pages (171 lines) 98% of lines came out usable; the old reader managed 78% on 10 of them.
+- Japanese, Korean and Chinese text reading: still Tesseract with our own bubble finder. Tesseract also steps in when the new reader fails.
 - Finding text: closed bubbles in `ocr.js`; captions, open bubbles and white on black in `text-finder.js`. `read-fix.js` mends misread English. Lines are laid side by side before reading, because short last lines were dropped.
 - Lettering: `letterer.js` shapes lines to the bubble, at the size of the original lettering.
 - Names come from AniList (`names.js`), are swapped for plain ones before translating and put back after. Shouts and stutters: `speech.js`.
 - `EDITION` in `translate.js` and `PAGE_VERSION` in `reader.js` go up when results improve, so old pages are done again.
+- Idioms (*bunch of chickens*) are put in plain English first, and set phrases (*damn it*) have each dialect's own words: `plain-words.js`.
+- Holding a word: `spoken-words.js` and `everyday-words.js` first, then the dictionary. Names say they are names. Where bubbles overlap, the nearest word wins.
 - Translation: Mozilla's offline models. From Japanese, Korean and Chinese to English, and from English to Arabic, Spanish, French and Portuguese. Others go through English.
 - No offline route (Spanish to English, for example): the original is shown, and words can still be looked up.
 - German, Japanese, Korean and Chinese output: the same kind of model, fetched from jsDelivr the first time.

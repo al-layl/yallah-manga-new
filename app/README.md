@@ -27,6 +27,9 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `js/study.js`: flashcard scheduling (FSRS)
 - `js/db.js`: on-device storage
 - `lang/`: Tesseract language data as base64 JSON
+- `models/reading/`: PP-OCRv6 (Apache-2.0) text finder and Latin line reader, trimmed. Used for English by `js/line-reader.js` and `js/reading-worker.js`
+- `dict/spell.bin`: known English spellings, from wordfreq (CC BY-SA 4.0)
+- `js/plain-words.js`: comic idioms in plain English before translating, and set phrases per dialect. `js/everyday-words.js`: spoken Arabic words and meanings
 - `dict/`: built by `tools/make-dict.py` and `tools/make-words.py` from JMdict and Wiktionary data (CC BY-SA 4.0, abridged)
 - `models/`: Mozilla Firefox Translations models (MPL-2.0), from the `@langle/mt-*` npm packages. German, Japanese, Korean and Chinese output, and books in Spanish, French, Portuguese, German and Arabic, download theirs from jsDelivr at a fixed version
 - `models/en-ar-dialects/`: English2Dialect by Guy Mor-Lan (MIT), vocabulary trimmed and made 8-bit. Palestinian/Jordanian, Syrian, Lebanese, Egyptian

@@ -6,11 +6,18 @@ export async function loadCommon() {
   known ||= loadPacked('common').then((lists) => new Set(lists.en)).catch(() => new Set());
   return known;
 }
+let full = null;
+/** Every word worth spelling right: the common ones and some fifty thousand more. */
+export async function loadSpelling() {
+  full ||= Promise.all([loadCommon(), loadPacked('spell').catch(() => [])]).then(([few, many]) => new Set([...few, ...many]));
+  return full;
+}
 export const SOUND = /^(h+m+p*h*|h[aeou]+h*|(h[aeo])+h*|a+r*g*h+|a+h+|o+h*|o+w+|u+g*h+|e+h+|w+o+a*h*|y+a+y*|h+e+y+|h+u+h+|s+h+|z+|g+r+|t+s*k+|p+f+t*|b+a+m+|b+o+o+m+|n+o+|y+e+s+|wh?a+t*|a+w+|e+k+|g+a+h+|m+|psst|ouch|oops|phew|yikes|whew|ya+h+|gya+h*|wa+h*|kya+h*)$/i;
 
 const SWAPS = [['0', 'O'], ['1', 'I'], ['|', 'I'], ['5', 'S'], ['8', 'B'], ['€', 'E'], ['$', 'S'], ['VV', 'W'], ['l', 'I'], ['I', 'L'], ['L', 'I'], ['Q', 'O'], ['D', 'O'], ['O', 'D'], ['Y', 'V'], ['V', 'Y'], ['H', 'M'], ['M', 'H'], ['F', 'P'], ['P', 'F'], ['C', 'G'], ['G', 'C'], ['U', 'V'], ['RN', 'M'], ['E', 'F'], ['F', 'E'], ['T', 'I'], ['J', 'I']];
-const isKnown = (words, w) => { const low = w.toLowerCase().replace(/’/g, "'"); return words.has(low) || words.has(low.replace(/'s$|s$|ed$|ing$|er$|ly$/, '')) || words.has(low.replace(/ing$|ed$/, 'e')) || words.has(low.replace(/in'$/, 'ing')) || SOUND.test(low); };
+export const isKnown = (words, w) => { const low = w.toLowerCase().replace(/’/g, "'"); return words.has(low) || words.has(low.replace(/'s$|s$|ed$|ing$|er$|ly$/, '')) || words.has(low.replace(/ing$|ed$/, 'e')) || words.has(low.replace(/in'$/, 'ing')) || SOUND.test(low); };
 
+let everyday = null; // the common words only, for bolder guesses
 function mend(words, word) {
   const [, before, core, after] = word.match(/^([^\p{L}\p{N}|$€]*)(.*?)([^\p{L}\p{N}|$€]*)$/u);
   if (!core || isKnown(words, core) || /^\d+$/.test(core)) return word;
@@ -22,6 +29,19 @@ function mend(words, word) {
     }
     const every = core.replaceAll(from, to);
     if (every !== core && every.length > 1 && isKnown(words, every)) return before + every + after;
+  }
+  if (/^[A-Z][A-Z']+$/.test(core)) {
+    // U read as LI, or as L: LIS, BLY.
+    for (const [from, to] of [['LI', 'U'], ['L', 'U']]) if (core.length < 6 && core.includes(from)) { const next = core.replace(from, to); if (everyday?.has(next.toLowerCase())) return before + next + after; }
+    // Two short words run together: OFUS, IONLY.
+    const two = core.match(/^(OF|IF|IN|IS|TO|AT|ON|SO|AH|I)(US|IT|ME|I|YOU|WE|THE|HE|ONLY|JUST|DIDN'T|DON'T|CAN|CAN'T|WILL|WAS|HAVE|KNOW|WANT)$/);
+    if (two) return `${before}${two[1]} ${two[2]}${after}`;
+    // One letter left out of a long word: EVERYOE.
+    if (core.length > 5) {
+      const found = new Set();
+      for (let i = 1; i <= core.length; i++) for (const c of 'abcdefghijklmnopqrstuvwxyz') { const next = (core.slice(0, i) + c + core.slice(i)).toLowerCase(); if (everyday?.has(next)) found.add(next); }
+      if (found.size === 1) return before + [...found][0].toUpperCase() + after;
+    }
   }
   return word;
 }
@@ -36,21 +56,25 @@ export function worthSaying(bubbles, title = '') {
   const name = letters(title).toLowerCase();
   return bubbles.filter((b) => {
     const text = letters(b.text);
+    // Printed matter, not part of the story.
+    if (/\bISBN|\b(?:JUMP COMICS|WEEKLY JUMP|SHONEN JUMP|SPECIAL THANKS|SCANLAT\w+|TRANSLAT(?:ION|ED) BY|EDITED BY|TYPESET\w*)\b/i.test(b.text)) return false;
     if (!text) return /[!?]/.test(b.text) || !b.loose && /[.…]{2}/.test(b.text);
-    if (/^\W*S\s?[FE]\s?X\s*[:=]/i.test(b.text)) return false;
+    if (/^(.{0,3}\W)?S\s?[FEP]\s?X\s*[:=-]/i.test(b.text)) return false;
+    if (b.loose && /mang[a-z]{0,6}r|reader|\.?net\b|\.com\b|https?|www\./i.test(b.text) && !/\s\w+\s\w+\s/.test(b.text)) return false;
     if (name.length > 3 && text.toLowerCase().includes(name) && text.length <= name.length + 3 && !/[!?]/.test(b.text)) return false;
     // Where everything is lettered in capitals, small letters are a watermark or part of the drawing.
     if (caps && upper(text) < text.length * 0.5) return false;
     const words = b.text.split(/\s+/).filter((w) => /[A-Za-z]/.test(w));
-    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose ? text.length > 2 : text.length > 4 && b.confidence > 94;
+    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose ? text.length > 2 : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
     return true;
   });
 }
 const DIGITS = { 0: 'O', 1: 'I', 4: 'A', 5: 'S', 7: 'T', 8: 'B' };
 
 /** Cleans English lettering. `good` is the share of words that are real ones. */
-export async function mendEnglish(text) {
-  const words = await loadCommon();
+export async function mendEnglish(text, given = null) {
+  everyday = await loadCommon();
+  const words = given || everyday;
   let out = text.replace(/[“”„]/g, '"').replace(/[‘’`´]/g, "'").replace(/[©®{}<>~_=]/g, (c) => (c === '=' ? c : ' ')).replace(/[|](?=[\s'A-Z]|$)/g, 'I').replace(/\s+/g, ' ').trim();
   // A scream lettered down the page: O W W W !!
   out = out.replace(/(?:^|\s)((?:[A-Za-z0]\s){2,}[A-Za-z0])(?=[\s!?.…]|$)/g, (_, run) => ` ${run.replace(/\s/g, '').replace(/0/g, 'O')}`).replace(/\s+([!?.,…])/g, '$1').trim();
@@ -59,8 +83,13 @@ export async function mendEnglish(text) {
   out = out.replace(/\bDAM IT\b/g, 'DAMMIT').replace(/\bATLEAST\b/g, 'AT LEAST').replace(/\bALOT\b/g, 'A LOT').replace(/\bGULF\b/g, 'GULP')
     // The two marks of ?! and !! are thin, and pass for a seven or an I.
     .replace(/(?<=[.…]{2})7(?=!)/g, '?').replace(/ (?:II?|1)(?=!+$)/, '!').replace(/^["'\][(]+(?=[^"']*$)/, '').replace(/[\][]+$/, '');
+  // GRAB Y: a stroke of the drawing read as a letter.
+  out = out.replace(/^([A-Z]{3,}) [B-HJ-Z]$/, '$1');
+  // I'LL without its mark, and an I that was lost at the start.
+  out = out.replace(/(^|[.!?…]\s*|\b(?:THEN|AND|BUT|SO|OK|NOW|WELL|MAYBE|THINK|IF)[,!]? )ILL (?=[A-Z]{2,})/g, "$1I'LL ").replace(/^I' (?=[A-Z])/, "I'M ").replace(/^[/|\\]\s*(?=(?:WON'T|DON'T|CAN'T|DIDN'T|WILL|WAS|AM)\b)/, 'I ');
   const caps = (out.match(/[A-Z]/g) || []).length > (out.match(/[a-z]/g) || []).length * 2;
   if (caps && out.split(' ').length > 3) out = out.split(' ').filter((w) => !/^[B-HJ-NP-Zb-z]$/.test(w) && !(/^[a-z]{1,2}$/.test(w) && !isKnown(words, w))).join(' ');
+  out = out.replace(/(^|[^\d:] ?)\bP(M|LL|VE)\b(?= [A-Za-z])/g, "$1I'$2").replace(/^15(?= [A-Z].*\?)/, 'IS').replace(/(^|\s)1(?=\s+[A-Z])/g, '$1I').replace(/(?<=[A-Z])[25](?=[A-Z])/g, (d) => (d === '2' ? '' : 'S'));
   // Words of three letters and more are the proof. Loose letters and numbers count against it.
   const real = out.split(/[^\p{L}\p{N}']+/u).filter(Boolean);
   const weight = (w) => Math.max(1, w.length);

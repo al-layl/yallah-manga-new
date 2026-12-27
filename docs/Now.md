@@ -13,6 +13,7 @@ Updated 2026-12-27
 - Libraries: Komga, Kavita, Calibre, OPDS, links, lists of sources. Free sources built in (`app/sources/free.json`). User-selected compatible JavaScript source manifests, verified against their checksums and isolated from app storage.
 - Finishing a chapter raises progress on MyAnimeList, AniList, Kitsu and Bangumi
 - Soft light look, dark option, the Sneak raccoon, transitions, matching dropdowns
+- English lettering read by a stronger on-device reader; idioms, names, shouts and numbers handled before translating
 - Bubbles lettered to fit in comic fonts, names from AniList, spoken words looked up first
 - PC version for Windows, opened on a phone by QR code
 - Hosted copy on GitHub Pages. Extension sources and libraries at home need the PC version
@@ -29,7 +30,7 @@ Updated 2026-12-27
 - The app no longer fits the Claude artifact's 256 MiB limit. The PC version is the main one
 
 ## Next
-1. Hear how the PC version runs on Windows and the phone, and fix what breaks
+1. Hear how the new reading feels on the phone: speed and memory
 2. Next chapter: finishing one goes straight to the next (offered, not started)
 3. More legal sources. Ask which languages first
 4. AniList and MyAnimeList app IDs, which the owner has to register (AniList redirect: `https://anilist.co/api/v2/oauth/pin`)

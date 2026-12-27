@@ -5,6 +5,8 @@ import { spokenLetter, languageOf } from './dialects.js';
 import { readyRules, regional } from './dialect-rules.js';
 import { hideNames } from './names.js';
 import { steady, shout, toOne } from './speech.js';
+import { plainer, known, countsRight } from './plain-words.js';
+import { loadSpelling } from './read-fix.js';
 import { spoken } from './spoken-words.js';
 
 const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39, // MB to download
@@ -115,7 +117,7 @@ const SENTENCE = /[^.!?…]+[.!?…]*["”’]?\s*/g;
  *  Gives { text, short }: the best wording, and a shorter one that means the same for a small bubble. */
 async function sayIn(letter, lines) {
   const cut = lines.map((line) => (line.match(SENTENCE) || [line]).map((s) => s.trim()).filter((s) => /\p{L}|\d/u.test(s)));
-  const noise = (s) => shout(s, 'ar');
+  const noise = (s) => { const own = known(s, letter); if (!own) return shout(s, 'ar'); const end = s.match(/[!?]+/)?.[0].replaceAll('?', '؟') || (/\.{2,}\W*$/.test(s) ? '…' : ''); return own + end; };
   const said = await speak('translate', { lines: cut.flat().filter((s) => !noise(s)).map((s) => `${letter} ${s}`) });
   let at = 0;
   return cut.map((sentences) => {
@@ -123,12 +125,17 @@ async function sayIn(letter, lines) {
     const short = [];
     for (const s of sentences) {
       if (noise(s)) { best.push(noise(s)); short.push(noise(s)); continue; }
-      const ways = said[at++];
+      // A wording with a word it could not finish, left in Latin letters, is no good.
+      const all = said[at++];
+      const sound = all.filter((w) => !/[A-Za-z]{2}/.test(w.text) && countsRight(s, w.text));
+      // With no wording that counts right, the figure itself is put back in.
+      const ways = sound.length ? sound : all.filter((w) => !/[A-Za-z]{2}/.test(w.text)).length ? all.filter((w) => !/[A-Za-z]{2}/.test(w.text)) : all;
       const end = s.match(/[!?…]+$/)?.[0].replaceAll('?', '؟') || (/\.{2,}$/.test(s) ? '…' : '');
-      const finish = (text) => {
+      const finish = (raw) => {
+        const text = raw.replace(/^ي{3,}\s+(?=\p{L})/u, '');
         let one = toOne(text, s, (w) => spoken(letter, w));
         // The one king of all the pirates, not a king of some.
-        if (/\bking of the pirates\b/i.test(s)) one = one.replace(/ملك (ال)?قراصنة/, 'ملك القراصنة');
+        if (/\bking of (the )?pirates\b/i.test(s)) one = one.replace(/ملك (ال)?قراصنة/, 'ملك القراصنة');
         return end && !/[!؟…]$/.test(one) ? one.replace(/[.،]*$/, end) : one; };
       const top = ways[0] || { text: '', score: 0 };
       const less = ways.filter((w) => w.score > top.score - 0.3 && w.text.length > top.text.length * 0.45).sort((a, b) => a.text.length - b.text.length)[0] || top;
@@ -174,10 +181,10 @@ export async function prepare(steps, onProgress = () => {}) {
 }
 
 // Comics are lettered in capitals, which translators read poorly.
-function sentenceCase(text, keep = []) {
+function sentenceCase(text, keep = [], as = text) {
   // One small letter misread among the capitals must not hide them: “ITs POSSIBLE”.
-  const small = (text.match(/[a-z]/g) || []).length;
-  const large = (text.match(/[A-Z]/g) || []).length;
+  const small = (as.match(/[a-z]/g) || []).length;
+  const large = (as.match(/[A-Z]/g) || []).length;
   if (small > large * 0.5) return text;
   let out = text.toLowerCase().replace(/(^|[.!?…]\s*["']?)([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/\bi(?=$|[^\p{L}])/gu, 'I')
     .replace(/\b(it|that|what|there|here|he|she|who|where)s (?=(a|an|the|not|just|so|too|all|possible|impossible|time|over|been|going|like|your|my|his|her|no)\b)/gi, "$1's ");
@@ -187,11 +194,11 @@ function sentenceCase(text, keep = []) {
 /** An English line made ready, with its names taken out: { text, shown, back }. */
 function readied(line, names, language, egyptian) {
   const calm = steady(line);
-  const { text, back } = names?.size ? hideNames(calm, names, language, egyptian) : { text: calm, back: (x) => x };
-  const own = names ? [...names.values()] : [];
   // Sake is a drink, not somebody's sake, and small models only know the second.
-  const plainer = text.replace(/(?<!\bfor [^.!?]{0,24})\bsake\b/gi, 'wine');
-  return { text: sentenceCase(plainer, ['Ahmad', 'Omar', 'Khaled', 'Ali', ...own]), shown: sentenceCase(calm, own), back };
+  const simple = plainer(calm.replace(/(?<!\bfor [^.!?]{0,24})\bsake\b/gi, 'wine'), egyptian !== null);
+  const { text, back } = names ? hideNames(simple, names, language, egyptian) : { text: simple, back: (x) => x };
+  const own = names ? [...names.values()] : [];
+  return { text: sentenceCase(text, ['Ahmad', 'Omar', 'Khaled', 'Mahmoud', 'Martin', 'Oscar', 'Victor', 'Hugo', ...own], calm), shown: sentenceCase(calm, own), back };
 }
 const capital = (text) => text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
@@ -225,8 +232,21 @@ async function matchWords(pair, texts) {
   });
 }
 
+/** Small faults of one language's translator put right. */
+function neat(text, language) {
+  // Now and then Korean comes with the English in front of it: “Hey (이봐)”.
+  if (/^(ko|ja|zh)$/.test(language)) return text.replace(/^[A-Za-z][^()（）]*[(（]([^()（）]*[^\x00-\x7F][^()（）]*)[)）]$/, '$1');
+  if (language === 'ar') return text.replace(/\bhmph\b/gi, 'همف').replace(/\s+(?=[!؟])/g, '');
+  if (language !== 'es') return text;
+  // Spanish opens what it closes: ¡¡…!! and ¿…?
+  const mirrored = { '!': '¡', '?': '¿' };
+  return text.replace(/([.…]*)[¡¿\s]*([^.!?…¡¿]+)([!?]+)/g, (all, dots, said, end, at) => {
+    const starts = !at || /[.…!?]$/.test(dots || text.slice(0, at).trim());
+    return dots + (at || dots ? ' ' : '') + [...end.slice(0, 3)].reverse().map((c) => mirrored[c]).join('') + said.trim().replace(/^\p{Ll}/u, (c) => (starts ? c.toUpperCase() : c)) + end;
+  }).replace(/^¡([^!]*)$/, '$1').replace(/^¿([^?]*)$/, '$1').replace(/ {2,}/g, ' ').trim();
+}
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 5;
+export const EDITION = 9;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {
@@ -241,8 +261,9 @@ export async function translateBubbles(pairs, texts, target, names) {
     return out.map((text, i) => ({ text: regional(target, text), english: '', words: words[i].map(([shown, source]) => [regional(target, shown), source]) }));
   }
   // By way of English, the English is kept: it explains the words to a learner.
+  if (names) names.spelling = await loadSpelling();
   const english = own ? texts : await translate(pairs.slice(0, 1), texts);
-  const lines = english.map((line) => readied(line, names, language, letter === 'E'));
+  const lines = english.map((line) => readied(line, names, language, letter ? letter === 'E' : null));
   if (letter) {
     const said = await sayIn(letter, lines.map((l) => l.text));
     return said.map(({ text, short }, i) => ({ text: lines[i].back(text), short: lines[i].back(short), english: lines[i].shown, words: [] }));
@@ -253,7 +274,7 @@ export async function translateBubbles(pairs, texts, target, names) {
   const out = await translate(last, input);
   const words = typeof Intl.Segmenter === 'function' ? await matchWords(last[0], input) : input.map(() => []);
   return out.map((text, i) => ({
-    text: noise[i] || lines[i].back(regional(target, text)), english: lines[i].shown,
+    text: noise[i] || neat(lines[i].back(regional(target, language === 'ar' ? toOne(text, lines[i].text, () => null) : text)), language), english: lines[i].shown,
     words: words[i].map(([shown, source]) => [lines[i].back(regional(target, shown)), source]),
   }));
 }

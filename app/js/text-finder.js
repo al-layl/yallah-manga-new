@@ -100,6 +100,24 @@ function roomAround({ light, W, H }, b) {
   return box;
 }
 
+/** Gives a function for the room around lettering that is not in a closed bubble. */
+export function roomFor(image) {
+  const pages = {};
+  return (b, letter, dark, others) => {
+    const page = (pages[dark] ||= lightOf(image, dark));
+    const k = page.W / image.width;
+    const box = roomAround(page, { x0: Math.round(b.x0 * k), y0: Math.round(b.y0 * k), x1: Math.round(b.x1 * k), y1: Math.round(b.y1 * k), h: letter * k });
+    const out = { x0: box.x0 / k, y0: box.y0 / k, x1: box.x1 / k, y1: box.y1 / k };
+    // Never into what somebody else says: half way at most.
+    for (const o of others) {
+      if (Math.min(o.x1, out.x1) <= Math.max(o.x0, out.x0) || Math.min(o.y1, out.y1) <= Math.max(o.y0, out.y0)) continue;
+      const dx = Math.max(o.x0 - b.x1, b.x0 - o.x1), dy = Math.max(o.y0 - b.y1, b.y0 - o.y1);
+      if (dx >= dy) { if (o.x0 >= b.x1) out.x1 = Math.min(out.x1, (b.x1 + o.x0) / 2); else if (o.x1 <= b.x0) out.x0 = Math.max(out.x0, (b.x0 + o.x1) / 2); } else if (o.y0 >= b.y1) out.y1 = Math.min(out.y1, (b.y1 + o.y0) / 2); else if (o.y1 <= b.y0) out.y0 = Math.max(out.y0, (b.y0 + o.y1) / 2);
+    }
+    return out;
+  };
+}
+
 /** Areas that look like lettering, outside `taken`: [{ x, y, w, h, ink, letter, loose, dark }], as shares of the page. */
 export function findLettering(image, taken = []) {
   const out = [];

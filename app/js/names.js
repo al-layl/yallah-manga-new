@@ -1,3 +1,4 @@
+import { isKnown } from './read-fix.js';
 // People's names. A translator makes a mess of "Luffy", so names are taken out before it works and put
 // back after, written the way the language writes them.
 const VOWELS = 'aeiou';
@@ -49,29 +50,37 @@ const nearly = (a, b) => {
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
 };
 // Names every translator knows and leaves alone, to stand in for the real ones.
-const STAND_INS = { ar: [['Ahmad', /[أا]حمد/g], ['Omar', /عمر/g], ['Khaled', /خالد/g], ['Ali', /علي(?![\p{L}])/gu]] };
+const STAND_INS = { ar: [['Ahmad', /[أا]حمد/g], ['Omar', /عمر(?![\p{L}])/gu], ['Khaled', /خالد/g], ['Mahmoud', /محمود/g]] };
+// Other languages keep Luffy as Luffy, and only stumble when a name is also a word: Shanks, Brook, Ace.
+for (const code of ['es', 'fr', 'pt', 'de']) STAND_INS[code] = [['Martin', /Mart[ií]n/g], ['Oscar', /[OÓ]scar/g], ['Victor', /V[ií]c?tor/g], ['Hugo', /Hugo/g]];
 
 /** Takes the names out of an English line. Gives { text, back(translated) }. */
 export function hideNames(line, names, language, egyptian) {
   const used = [];
   const spots = STAND_INS[language];
+  const arabic = language === 'ar';
   const stand = (real) => {
+    if (!arabic && !(names.spelling && isKnown(names.spelling, real))) return real;
     let at = used.indexOf(real);
     if (at < 0) { if (used.length >= spots.length) return real; at = used.push(real) - 1; }
     return spots[at][0];
   };
   let text = line;
+  const few = line.trim().split(/\s+/).length < 4 && line.trim().split(/\s+/).length > 1;
   if (spots) for (const [is, real] of names.whole || []) text = text.replace(is, () => stand(real));
-  text = text.replace(/[A-Za-z]{3,}/g, (word) => {
+  text = text.replace(/[A-Za-z]{3,}(?![A-Za-z]|['’](?!s\b)[A-Za-z])/gi, (word, at) => {
+    if (/['’]/.test(text[at - 1] || '')) return word;
     if (spots?.some(([name]) => name === word)) return word;
     const low = word.toLowerCase();
-    let real = names.get(low) || names.get(low.replace(/s$/, ''));
+    let real = names.get(low) || names.get(low.replace(/s$/, '')) || (/^['’]s/i.test(text.slice(at + word.length)) && names.get(`${low}s`));
+    // A word no dictionary has is somebody's name, or a place: ELBAF.
+    if (!real && arabic && names.spelling && low.length > (few ? 2 : 3) && /[aeiouy]/.test(low) && /^[A-Z]/.test(word) && !isKnown(names.spelling, low) && !/(.)\1\1/.test(low)) real = word[0] + low.slice(1);
     if (!real && /^[A-Z]/.test(word) && low.length > 4 && !names.common?.has(low)) for (const [key, name] of names) if (nearly(low, key)) { real = name; break; }
     if (!real) return word;
     return spots ? stand(real) : real;
   });
   // “LUFFY. YOU CAN'T” is a comma read as a dot: somebody is being called.
-  text = text.replace(/^([A-Za-z]+)\.(?= [A-Z][A-Z']*\b)/, (all, word) => (used.length && spots.some(([name]) => name === word) || names.has(word.toLowerCase()) ? `${word},` : all));
-  const back = (done) => (spots ? used.reduce((out, name, i) => out.replace(spots[i][1], inArabic(name, egyptian)), done) : done);
+  text = text.replace(/^([A-Za-z]+)\.(?= [A-Z][A-Z']*\b)/, (all, word) => (used.length && spots?.some(([name]) => name === word) || names.has(word.toLowerCase()) ? `${word},` : all));
+  const back = (done) => (spots ? used.reduce((out, name, i) => out.replace(spots[i][1], arabic ? inArabic(name, egyptian) : name), done) : done);
   return { text, back, count: used.length };
 }

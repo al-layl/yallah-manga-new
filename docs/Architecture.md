@@ -18,7 +18,7 @@ updated: 2026-12-27
 | `js/extensions.js` | Source scripts in a sealed worker, asked for whole lists at once |
 | `js/translate.js`, `dialects.js`, `dialect-rules.js`, `dialect-worker.js` | See [[Reading and translation]] |
 | `js/files.js`, `image-type.js`, `ocr.js` | Opens files, tells picture types, reads text |
-| `js/text-finder.js`, `read-fix.js`, `letterer.js`, `names.js`, `speech.js`, `spoken-words.js` | See [[Reading and translation]] |
+| `js/text-finder.js`, `read-fix.js`, `letterer.js`, `names.js`, `speech.js`, `spoken-words.js`, `everyday-words.js`, `plain-words.js`, `line-reader.js`, `reading-worker.js` | See [[Reading and translation]] |
 | `js/motion.js` | Moving between screens |
 | `js/words.js`, `affixes.js`, `parts.js`, `dict.js`, `own-dictionary.js` | Dictionary form, colored parts, imported dictionaries |
 | `js/cards.js`, `anki.js`, `deck-file.js` | See [[Anki]] |

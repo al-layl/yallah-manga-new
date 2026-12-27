@@ -9,6 +9,7 @@ for t in t8 t15 t17 t18 t19 t21 t22 t23 t24 dd; do
   (cd /tmp; timeout 280 python3 $t.py >/tmp/$t.log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$t.log)"; bad=1; }
 done
 node "$(dirname "$0")/spoken.mjs" >/tmp/spoken.log 2>&1 && echo "ok   spoken" || { echo "FAIL spoken"; bad=1; }
+node "$(dirname "$0")/wording.mjs" >/tmp/wording.log 2>&1 && echo "ok   wording" || { echo "FAIL wording"; bad=1; }
 for t in extensions extensions-long newlook blocked dialect motion reading; do
   (timeout 280 python3 "$(dirname "$0")/$t.py" >/tmp/$t.log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$t.log)"; bad=1; }
 done; exit $bad

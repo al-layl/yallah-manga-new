@@ -11,12 +11,14 @@ import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, 
 import { glossFor } from './gloss.js';
 import { lookInOwn } from './own-dictionary.js';
 import { target } from './target.js';
+import { inArabic } from './names.js';
+import { loadSpelling, isKnown } from './read-fix.js';
 import { move, lately, isCalm } from './motion.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 6; // pages read by an older version are read again
+const PAGE_VERSION = 10; // pages read by an older version are read again
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -300,7 +302,7 @@ async function readText(page, book) {
   try {
     const picture = await decode(page.blob);
     try {
-      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {}, book.series || '');
+      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {}, book.series || '', await app.names(book).catch(() => null));
     } finally {
       picture.done();
     }
@@ -571,14 +573,24 @@ let lookup = 0;
 
 const away = (v, from, size) => Math.max(0, from - v, v - from - size);
 
+// How far a finger is from a word. Boxes of words touch and overlap, so inside two of them the middle that is nearer wins.
+const toBox = (x, y, left, top, width, height) => Math.hypot(away(x, left, width), away(y, top, height)) + 0.01 * Math.hypot((x - left - width / 2) / 4, y - top - height / 2);
 function hold(point, x, y) {
   if (!current?.page) return;
   const { bubbles, text } = current.page;
   if (!bubbles) return say('Still reading this page…');
   if (text) return holdText(x, y);
-  const near = bubbles
+  // Bubbles can lie over each other, so between two that are close the nearest word decides.
+  const toWord = (b) => {
+    const label = labels.get(b);
+    const gaps = label ? [...label.firstChild.children].filter((w) => isWord(w.textContent)).map((w) => { const box = w.getBoundingClientRect(); return toBox(x, y, box.left, box.top, box.width, box.height); })
+      : (b.boxes || []).filter(Boolean).map((box) => toBox(point.x, point.y, ...box));
+    return gaps.length ? Math.min(...gaps) : Infinity;
+  };
+  const close = bubbles
     .map((b) => ({ b, gap: Math.hypot(away(point.x, b.x, b.w), away(point.y, b.y, b.h)) }))
-    .sort((a, b) => a.gap - b.gap)[0];
+    .sort((a, b) => a.gap - b.gap).filter((c, i) => !i || c.gap <= 0.03);
+  const near = close.length > 1 ? close.map((c) => ({ ...c, word: toWord(c.b) })).sort((a, b) => a.word - b.word)[0] : close[0];
   if (!near || near.gap > 0.03) return say('Hold on a word in a speech bubble');
   let best = null;
   const label = labels.get(near.b);
@@ -587,7 +599,7 @@ function hold(point, x, y) {
     let start = 0;
     for (const word of label.firstChild.children) {
       const box = word.getBoundingClientRect();
-      const gap = Math.hypot(away(x, box.left, box.width), away(y, box.top, box.height));
+      const gap = toBox(x, y, box.left, box.top, box.width, box.height);
       if (isWord(word.textContent) && (!best || gap < best.gap)) best = { i: start, gap };
       start += word.textContent.length;
     }
@@ -597,7 +609,7 @@ function hold(point, x, y) {
   }
   (near.b.boxes || []).forEach((box, i) => {
     if (!box || !isWord(near.b.text[i])) return;
-    const gap = Math.hypot(away(point.x, box[0], box[2]), away(point.y, box[1], box[3]));
+    const gap = toBox(point.x, point.y, ...box);
     if (!best || gap < best.gap) best = { i, gap };
   });
   navigator.vibrate?.(12);
@@ -731,6 +743,7 @@ for (const id of ['word', 'reading', 'meaning']) $(id).oninput = refresh;
 
 let pieces = null; // the held word, split into its core and what is attached to it
 
+const saidIn = (bubble) => bubble.matches?.[target()]?.english || (current.book.lang === 'en' ? bubble.text : '');
 async function tapWord(i) {
   const mine = ++lookup;
   if (!HAS_DICTIONARY.has(lang)) return pick(i, i);
@@ -748,8 +761,22 @@ async function tapWord(i) {
   const own = lookInOwn(lang, parts[i]).map((m) => ({ ...m, length: parts[i].length, seen: parts[i] }));
   // A dialect's own dictionary knows its words better than the standard one does.
   const letter = side === 'shown' && spokenLetter(target());
-  const everyday = letter && spoken(letter, parts[i]);
-  matches = target().includes('-') && side === 'shown' ? [...(everyday ? [everyday] : []), ...own, ...matches] : [...matches, ...own];
+  let everyday = letter && spoken(letter, parts[i]);
+  // Somebody's name is not a word to look up.
+  if (side === 'shown' && lang === 'ar' && saidIn(bubble)) {
+    const people = await app.names(current.book).catch(() => null);
+    const word = parts[i].replace(/^(?:و|يا)?(?=\p{L}{3})/u, '');
+    const spelling = await loadSpelling();
+    const name = [...new Set(saidIn(bubble).match(/[A-Za-z][A-Za-z'’]{2,}/g) || [])].map((w) => people?.get(w.toLowerCase().replace(/['’]s$/, '')) || people?.get(w.toLowerCase().replace(/['’]s$/, 's')) || (isKnown(spelling, w) ? '' : w)).filter(Boolean).find((n) => [parts[i], word].includes(inArabic(n, letter === 'E')));
+    if (name) everyday = { word: parts[i], reading: '', meaning: `${name[0].toUpperCase()}${name.slice(1).toLowerCase()} (a name)`, seen: parts[i], length: parts[i].length, parts: null };
+  }
+  matches = (target().includes('-') || everyday) && side === 'shown' ? [...(everyday ? [everyday] : []), ...own, ...matches.filter((m) => !everyday || m.word !== everyday.word)] : [...matches, ...own];
+  // A name or a made-up word nobody listed: say which English word it stands for.
+  if (!matches.length && side === 'shown' && lang === 'ar') {
+    const bones = (w) => w.replace(/^(?:و|يا|ال)(?=\p{L}{3})/u, '').replace(/[اأإآويىجغةه]/g, '');
+    const source = (saidIn(bubble).match(/[A-Za-z][A-Za-z'’-]{2,}/g) || []).find((w) => bones(parts[i]).length > 1 && bones(inArabic(w.replace(/['’]s$/, ''))) === bones(parts[i]));
+    if (source) matches = [{ word: parts[i], reading: '', meaning: `“${source[0].toUpperCase()}${source.slice(1).toLowerCase()}”, written as it sounds`, seen: parts[i], length: parts[i].length, parts: null }];
+  }
   matches.length ? choose(i, matches, matches[0]) : pick(i, i);
 }
 
