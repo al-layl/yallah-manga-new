@@ -487,13 +487,13 @@ function drawSources() {
 const stageOf = (w) => (ankiLeads() ? inAnki.get(w.id)?.stage || 'new' : !w.started ? 'new' : w.card.scheduled_days < 21 ? 'learning' : 'known');
 const STAGES = { all: 'All', new: 'New', learning: 'Learning', known: 'Known' };
 let stage = 'all';
-/** Whether the Anki deck on a computer does the scheduling, instead of the app. */
+/** Whether Vocab shows the deck in Anki. The app always has a deck of its own, with its own schedule. */
 let inAnki = new Map(); // word id -> how it is doing there
 let ankiNumbers = null;
 let askedAnki = 0;
 /** Brings Vocab up to date with Anki. Quiet when Anki is shut. */
 async function askAnki(now = false) {
-  if (!ankiLeads() || (!now && Date.now() - askedAnki < 20000)) return;
+  if (!ankiOpen() || (!now && Date.now() - askedAnki < 20000)) return;
   askedAnki = Date.now();
   try {
     ankiNumbers = await anki.numbers();
@@ -505,11 +505,12 @@ async function askAnki(now = false) {
     $('study-deck').replaceChildren(...(decks.includes(own) ? decks : [own, ...decks]).map((d) => el('option', { value: d, textContent: d.replaceAll('::', ' › ') })));
     $('study-deck').value = own;
     $('study-deck-row').hidden = decks.length < 2;
-    if (!$('vocab').hidden && ankiLeads()) drawWords();
+    if (!$('vocab').hidden) drawWords();
   } catch (error) { ankiNumbers = null; console.warn(error); }
 }
 $('study-deck').onchange = () => { const { deck } = anki.settings(); anki.saveSettings({ study: $('study-deck').value === deck ? '' : $('study-deck').value }); ankiNumbers = null; drawWords(); askAnki(true); };
-const ankiLeads = () => anki.settings().way === 'computer' && !shutIn();
+const ankiOpen = () => anki.settings().way === 'computer' && !shutIn();
+const ankiLeads = () => ankiOpen() && anki.settings().lead === 'anki';
 const many = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 // Which days had any studying, kept as short dates. Reviews from before this was kept count too.
@@ -550,8 +551,14 @@ function drawWords() {
   const next = nextDue(words);
   $('study-panel').hidden = !words.length;
   $('word-tools').hidden = !words.length;
-  $('study-go').hidden = !ankiLeads() && !waiting;
-  $('study-go').textContent = anki.settings().way && !shutIn() ? 'Study in Anki' : 'Study';
+  const { way: to, lead } = anki.settings();
+  const other = !!to && !shutIn();
+  const inTheirs = other && lead === 'anki';
+  $('study-go').hidden = !inTheirs && !waiting;
+  $('study-go').textContent = inTheirs ? 'Study in Anki' : other ? 'Study here' : 'Study';
+  $('study-here').hidden = !other || (inTheirs && !waiting);
+  const theirs = ankiNumbers ? ankiNumbers.fresh + ankiNumbers.learning + ankiNumbers.due : 0;
+  $('study-here').textContent = inTheirs ? 'Study here' : `Study in Anki${ankiOpen() && theirs ? `, ${theirs} ready` : ''}`;
   if (ankiLeads()) {
     const n = ankiNumbers;
     const left = n ? n.fresh + n.learning + n.due : 0;
@@ -610,7 +617,10 @@ function openSaved(w) {
   $('word-state').textContent = { new: 'New word', learning: 'Learning', known: 'Known' }[stageOf(w)];
   if (dueText(w) && dueText(w) !== 'New') $('word-state').textContent += `, ${dueText(w).toLowerCase().replace('anki', 'Anki')}`;
   if (ankiLeads()) $('word-state').textContent = dueText(w) || 'No meaning yet';
-  const there = ankiLeads() && inAnki.get(w.id);
+  const kept = !!anki.settings().way && !!w.keep;
+  $('word-send').hidden = !kept;
+  $('word-send').onclick = async () => { await anki.keepOut(w, false); $('word-sheet').close(); drawWords(); };
+  const there = ankiOpen() && inAnki.get(w.id);
   $('word-anki').hidden = !there;
   $('word-anki').open = false;
   if (there) {
@@ -636,7 +646,7 @@ $('word-delete').onclick = async () => {
   await remove('words', w.id);
   words = words.filter((x) => x.id !== w.id);
   drawWords();
-  if (ankiLeads() && w.anki && await ask(`Delete the “${w.word}” card from Anki too? What you studied there goes with it.`, 'Delete', 'Keep it there')) anki.forget(w).then(() => { tellAnki('Deleted from Anki too.'); askAnki(true); }, (error) => tellAnki(plainly(error)));
+  if (ankiOpen() && w.anki && await ask(`Delete the “${w.word}” card from Anki too? What you studied there goes with it.`, 'Delete', 'Keep it there')) anki.forget(w).then(() => { tellAnki('Deleted from Anki too.'); askAnki(true); }, (error) => tellAnki(plainly(error)));
 };
 
 function updateBadge() {
@@ -666,24 +676,22 @@ function progress(left) {
   $('study-bar').firstElementChild.style.width = `${done + left ? (done / (done + left)) * 100 : 0}%`;
 }
 const studyHere = () => { startStudy(); nextCard(); };
-$('study-here').onclick = studyHere;
-$('study-go').onclick = async () => {
-  const { way } = anki.settings();
-  if (way === 'phone' && !shutIn()) return openAnki(anki.studyLink());
-  if (way !== 'computer' || shutIn()) return studyHere();
-  $('study-go').disabled = true;
-  $('study-here').hidden = true;
+async function studyInAnki(button) {
+  if (anki.settings().way === 'phone') return openAnki(anki.studyLink());
+  button.disabled = true;
   try {
-    await anki.send(anki.waitingFor(words));
     startStudy({ anki: await anki.today() });
     nextAnkiCard();
   } catch (error) {
+    if (session) closeStudy();
     tellAnki(plainly(error));
-    $('study-here').hidden = false;
   } finally {
-    $('study-go').disabled = false;
+    button.disabled = false;
   }
-};
+}
+const theirsFirst = () => !!anki.settings().way && !shutIn() && anki.settings().lead === 'anki';
+$('study-go').onclick = (event) => (theirsFirst() ? studyInAnki(event.currentTarget) : studyHere());
+$('study-here').onclick = (event) => (theirsFirst() ? studyHere() : studyInAnki(event.currentTarget));
 
 function closeStudy() {
   playing?.pause();
@@ -1047,11 +1055,16 @@ let way = 'computer';
 const tellAnki = (text) => { $('anki-status').textContent = text; $('anki-status').hidden = !text; };
 
 function drawAnki() {
-  const { way: now } = anki.settings();
-  const count = anki.waitingFor(words).length;
-  $('anki-send').hidden = !count;
-  $('anki-send').textContent = `Send ${count} ${count === 1 ? 'word' : 'words'} to Anki`;
-  $('study-here').hidden = !(now === 'phone' && !shutIn() && queue(words).waiting);
+  const bank = anki.waitingFor(words);
+  $('anki-bank').hidden = !bank.length;
+  $('bank-title').textContent = `${many(bank.length, 'word')} waiting for Anki`;
+  $('anki-send').textContent = bank.length === 1 ? 'Send it to Anki' : `Send all ${bank.length} to Anki`;
+  $('bank-words').replaceChildren(...bank.map((w) => {
+    const out = el('button', { type: 'button', className: 'icon', onclick: async () => { await anki.keepOut(w, true); drawWords(); } });
+    out.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    out.setAttribute('aria-label', `Don’t send ${w.word}`);
+    return el('li', {}, el('b', { lang: w.lang, dir: 'auto', textContent: w.word }), el('span', { textContent: w.meaning.split('\n')[0] }), out);
+  }));
 }
 
 function pickWay(name) {
@@ -1060,13 +1073,13 @@ function pickWay(name) {
   const on = now.way === name;
   $('anki-ways').replaceChildren(...Object.entries(WAYS).map(([id, text]) => { const b = el('button', { type: 'button', textContent: text, onclick: () => pickWay(id) }); b.setAttribute('aria-pressed', id === name); return b; }));
   $('anki-about').textContent = {
-    computer: 'New words go straight into your deck, and Study here uses your real Anki cards. Your answers are saved in Anki.',
-    phone: 'Adds words to the Anki app on this device and opens your deck there to study. The app can’t send cards or answers back.',
+    computer: 'Words you save wait in Vocab until you send them to Anki in one go. They stay in your deck here too.',
+    phone: 'Words you save wait in Vocab. When you’re done reading, send them all at once and Anki opens to take them. They stay in your deck here too.',
     file: 'Makes a deck with all your words, pictures and card design. Any Anki can open it, and opening a newer one adds only what’s new.',
   }[name];
   $('anki-computer').hidden = name !== 'computer';
   $('anki-phone').hidden = name !== 'phone';
-  $('anki-auto-row').hidden = name === 'file';
+  $('anki-auto-row').hidden = $('anki-lead-row').hidden = name === 'file';
   $('anki-more').hidden = !on;
   $('anki-restore').hidden = !on || name !== 'computer';
   $('anki-steps').hidden = on;
@@ -1082,6 +1095,7 @@ function openAnkiSheet() {
   const now = anki.settings();
   for (const name of ['address', 'key', 'deck', 'type', 'front', 'back']) $(`anki-${name}`).value = now[name];
   $('anki-auto').checked = now.auto;
+  $('anki-lead').value = now.lead;
   pickWay(now.way || (shutIn() || /iPhone|iPad/.test(navigator.userAgent) ? 'phone' : 'computer'));
   $('anki-sheet').showModal();
 }
@@ -1103,7 +1117,7 @@ $('anki-form').onsubmit = async (event) => {
       await saveFile(throughHost() ? 'yallamanga-deck.zip' : 'yallamanga.apkg', file);
       return say(throughHost() ? 'Saved. On a computer, open it with File, Import in Anki. On an iPhone, rename it in Files so it ends in .apkg, then share it to Anki. Don’t unzip it.' : 'Saved. Open it with Anki.');
     }
-    anki.saveSettings({ auto: $('anki-auto').checked });
+    anki.saveSettings({ auto: $('anki-auto').checked, lead: $('anki-lead').value });
     if (way === 'phone') anki.saveSettings({ way: 'phone', deck, type: value('type') || 'Basic', front: value('front') || 'Front', back: value('back') || 'Back' });
     else {
       const more = readMore();
@@ -1114,7 +1128,8 @@ $('anki-form').onsubmit = async (event) => {
     }
     $('anki-sheet').close();
     showTab('vocab');
-    if (way === 'computer') { askedAnki = 0; await sendAll(); askAnki(true); }
+    drawWords();
+    if (way === 'computer') { askedAnki = 0; if (anki.settings().auto) await sendAll(); askAnki(true); }
   } catch (error) {
     console.warn(error);
     say(error?.code === 'declined' ? 'The deck was not saved.' : way === 'file' ? 'The deck could not be saved. Try again.' : plainly(error));
@@ -1143,12 +1158,13 @@ $('anki-sync').onclick = async () => {
 
 async function sendAll(list = anki.waitingFor(words)) {
   if (!list.length) return;
-  if (anki.settings().way === 'phone') return sendByLink(list);
+  if (anki.settings().way === 'phone') return shutIn() ? sendByLink(list) : sendAsDeck(list);
   $('anki-send').disabled = true;
   try {
     const news = await anki.send(list, (n, total) => tellAnki(`Sending ${n} of ${total}…`));
     tellAnki([news.added && `${many(news.added, 'card')} added`, news.updated && `${news.updated} updated`, news.left && `${news.left} in Anki already`].filter(Boolean).join(', ') + '.' + (news.sync ? ` They are in Anki, but it didn’t sync. ${news.sync}` : ''));
     askedAnki = 0;
+    anki.openDeck().catch(() => {});
   } catch (error) {
     console.warn(error);
     tellAnki(plainly(error));
@@ -1165,8 +1181,52 @@ function openAnki(address) {
   a.click();
   a.remove();
 }
-// The Anki app takes one card at a time.
+/** Every waiting card in one deck file, which the Anki app opens and takes in with one press. */
+async function sendAsDeck(list) {
+  $('anki-send').disabled = true;
+  try {
+    const file = new File([await makeDeck(list)], 'yallamanga.apkg', { type: 'application/octet-stream' });
+    const sharable = !!navigator.canShare?.({ files: [file] });
+    $('send-title').textContent = 'Send to Anki';
+    $('send-word').textContent = `${many(list.length, 'card')} ready`;
+    $('send-word').lang = 'en';
+    $('send-links').hidden = true;
+    $('send-deck').hidden = false;
+    $('send-one').hidden = false;
+    $('send-next').hidden = true;
+    $('send-next').textContent = 'They’re in Anki';
+    $('send-next').onclick = async () => {
+      for (const w of list) await anki.markSent(w, undefined, 'file');
+      $('send-sheet').close();
+      tellAnki(`${many(list.length, 'card')} sent to Anki.`);
+      drawWords();
+    };
+    $('send-note').textContent = sharable ? 'Choose Anki in the list that opens, then press Import there.' : 'This saves a deck file. Tap it when it’s done, or find it in Files under Downloads. Anki opens, then press Import.';
+    $('send-deck').textContent = sharable ? 'Open in Anki' : 'Save the deck file';
+    // Pressed by the reader, because a phone only opens its share list right after a tap.
+    $('send-deck').onclick = async () => {
+      try {
+        if (sharable) await navigator.share({ files: [file] });
+        else await saveFile(file.name, file);
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        console.warn(error);
+        await saveFile(file.name, file);
+      }
+      $('send-next').hidden = false;
+    };
+    $('send-one').onclick = () => sendByLink(list);
+    if (!$('send-sheet').open) $('send-sheet').showModal();
+  } catch (error) {
+    console.warn(error);
+    tellAnki('The deck could not be made. Try again.');
+  } finally { $('anki-send').disabled = false; }
+}
+// Or one card at a time, through Anki's link.
 function sendByLink(list) {
+  $('send-links').hidden = false;
+  $('send-deck').hidden = true;
+  $('send-one').hidden = true;
   const [word, ...rest] = list;
   if (!word) return $('send-sheet').close();
   const address = anki.linkFor(word);
@@ -1316,6 +1376,20 @@ $('add-dictionary').onchange = async () => {
 };
 $('discover-language').onclick = () => showTab('you');
 
+async function afterReading(book) {
+  if (book.work) {
+    await markRead(book.work, book.mark).catch(() => {});
+    // The whole chapter has been read by now, so it says more about the level than the first pages did.
+    const pages = await Promise.all(Array.from({ length: Math.min(book.pages, 40) }, (_, i) => get('pages', `${book.id}:${i}`)));
+    const found = await levelFrom(pages.flatMap((p) => p?.bubbles || []).map((b) => b.text), book.lang).catch(() => null);
+    if (found) await setLevel(book.work, found.level);
+  }
+  if (!automatic() || !linked().some((l) => l.auth) || !chapterIn(book.part || book.title, book.series)) return '';
+  const { moved, failed } = await sync(books);
+  if (moved.length) return `${moved[0].name}, ${moved[0].text}: updated on ${[...new Set(moved.map((m) => m.site))].join(' and ')}${failed.length ? `. ${failed[0].site} will try again later` : ''}`;
+  if (failed.length) return `${failed[0].site} wasn’t updated. It will try again later.`;
+  return linked().some((l) => Object.keys(l.asks || {}).length) ? 'Not sure which title this is on your list. Pick it in Tracking.' : '';
+}
 setUpReader({
   words: () => words,
   names: async (book) => {
@@ -1328,7 +1402,8 @@ setUpReader({
     await put('words', entry);
     words = [entry, ...words.filter((w) => w.id !== entry.id)];
     const { way: to, auto } = anki.settings();
-    if (!to || !auto || !anki.waitingFor([entry]).length) return '';
+    if (!to || !anki.waitingFor([entry]).length) return '';
+    if (!auto) return `Saved “${entry.word}”. ${many(anki.waitingFor(words).length, 'word')} waiting for Anki`;
     if (to === 'computer') return anki.send([entry]).then(() => `${entry.word} is in your Anki deck`, () => `${entry.word} is saved here. Anki isn’t open, so send it later from Vocab.`);
     if (shutIn()) return `${entry.word} is saved. Send it to Anki from Vocab.`;
     await anki.markSent(entry);
@@ -1336,18 +1411,9 @@ setUpReader({
     return '';
   },
   finished: async (book) => {
-    if (book.work) {
-      await markRead(book.work, book.mark).catch(() => {});
-      // The whole chapter has been read by now, so it says more about the level than the first pages did.
-      const pages = await Promise.all(Array.from({ length: Math.min(book.pages, 40) }, (_, i) => get('pages', `${book.id}:${i}`)));
-      const found = await levelFrom(pages.flatMap((p) => p?.bubbles || []).map((b) => b.text), book.lang).catch(() => null);
-      if (found) await setLevel(book.work, found.level);
-    }
-    if (!automatic() || !linked().some((l) => l.auth) || !chapterIn(book.part || book.title, book.series)) return '';
-    const { moved, failed } = await sync(books);
-    if (moved.length) return `${moved[0].name}, ${moved[0].text}: updated on ${[...new Set(moved.map((m) => m.site))].join(' and ')}${failed.length ? `. ${failed[0].site} will try again later` : ''}`;
-    if (failed.length) return `${failed[0].site} wasn’t updated. It will try again later.`;
-    return linked().some((l) => Object.keys(l.asks || {}).length) ? 'Not sure which title this is on your list. Pick it in Tracking.' : '';
+    const bank = anki.waitingFor(words).length;
+    const news = await afterReading(book);
+    return [news, bank && `${many(bank, 'word')} waiting for Anki. Send ${bank === 1 ? 'it' : 'them'} from Vocab`].filter(Boolean).join('. ');
   },
   onClose: () => { drawLibrary(); updateBadge(); refreshTitle(); },
   changeLanguage: () => showTab('you'),

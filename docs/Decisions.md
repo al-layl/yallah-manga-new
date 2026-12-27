@@ -37,3 +37,4 @@ updated: 2026-12-27
 | English pages are read by PP-OCRv6 instead of Tesseract | Asked for near 100%: 98% of lines usable, against 78%. Apache 2.0, so it may be sold |
 | Each dialect says if it is ready, in beta, or to wait for the release | Asked for. Ready: Palestinian, Egyptian, Mexican, Spain, France, Brazilian, Germany, American, British. All stay selectable |
 | Anki goes through version 6 of AnkiConnect, not its new v1 API | Every installed copy answers it, old or new |
+| Our own deck always exists; Anki gets a copy through a word bank, in one pass | The owner’s idea. Reading is never interrupted, and it works without Anki. AnkiWeb does not allow other apps |

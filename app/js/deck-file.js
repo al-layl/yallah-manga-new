@@ -1,7 +1,7 @@
 // Makes an Anki deck file (.apkg): a zip with a small SQLite database and the pictures.
 // Importing it again updates the same notes, because each word keeps its own id.
 import { design, templatesOf, cssOf } from './cards.js';
-import { ankiFields, pictureName, settings } from './anki.js';
+import { ankiFields, pictureName, settings, deckFor, tagsFor } from './anki.js';
 import { el } from './ui.js';
 
 let engine = null;
@@ -48,10 +48,9 @@ export async function makeDeck(words) {
   const now = Date.now();
   const seconds = Math.floor(now / 1000);
   const MODEL = 1766800000001;
-  const deckName = settings().deck;
-  let DECK = 0;
-  for (const c of deckName) DECK = (DECK * 31 + c.codePointAt(0)) % 1e9;
-  DECK += 1766800000000;
+  const numberOf = (name) => 1766800000000 + [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 1e9, 0);
+  const decks = [...new Set([settings().deck, ...words.map((w) => deckFor(w))])];
+  const DECK = numberOf(decks[0]);
   const { front, back } = templatesOf(design());
   const names = Object.keys(ankiFields({ id: '', word: '', sentence: '' }));
   const model = {
@@ -63,7 +62,7 @@ export async function makeDeck(words) {
   const options = { 1: { id: 1, name: 'Default', mod: 0, usn: 0, maxTaken: 60, autoplay: true, timer: 0, replayq: true, dyn: false, new: { bury: false, delays: [1, 10], initialFactor: 2500, ints: [1, 4, 0], order: 1, perDay: 20 }, rev: { bury: false, ease4: 1.3, ivlFct: 1, maxIvl: 36500, perDay: 200, hardFactor: 1.2 }, lapse: { delays: [10], leechAction: 1, leechFails: 8, minInt: 1, mult: 0 } } };
   const conf = { nextPos: 1, estTimes: true, activeDecks: [1], sortType: 'noteFld', timeLim: 0, sortBackwards: false, addToCur: true, curDeck: 1, newBury: true, newSpread: 0, dueCounts: true, curModel: String(MODEL), collapseTime: 1200 };
   db.run(SCHEMA);
-  db.run('INSERT INTO col VALUES (1,?,?,?,11,0,0,0,?,?,?,?,?)', [seconds, now, now, JSON.stringify(conf), JSON.stringify({ [MODEL]: model }), JSON.stringify({ 1: deck(1, 'Default'), [DECK]: deck(DECK, deckName) }), JSON.stringify(options), '{}']);
+  db.run('INSERT INTO col VALUES (1,?,?,?,11,0,0,0,?,?,?,?,?)', [seconds, now, now, JSON.stringify(conf), JSON.stringify({ [MODEL]: model }), JSON.stringify({ 1: deck(1, 'Default'), ...Object.fromEntries(decks.map((name) => [numberOf(name), deck(numberOf(name), name)])) }), JSON.stringify(options), '{}']);
 
   const zip = new JSZip();
   const media = {};
@@ -72,8 +71,8 @@ export async function makeDeck(words) {
     let id = w.added;
     while (used.has(id)) id++;
     used.add(id);
-    db.run('INSERT INTO notes VALUES (?,?,?,?,-1,?,?,?,?,0,?)', [id, `yalla-${w.id}`, MODEL, seconds, ` yallamanga ${w.lang} `, Object.values(ankiFields(w)).join('\x1f'), w.word, await checksum(w.word), '']);
-    db.run('INSERT INTO cards VALUES (?,?,?,0,?,-1,0,0,?,0,0,0,0,0,0,0,0,?)', [id, id, DECK, seconds, i + 1, '']);
+    db.run('INSERT INTO notes VALUES (?,?,?,?,-1,?,?,?,?,0,?)', [id, `yalla-${w.id}`, MODEL, seconds, ` ${tagsFor(w).join(' ')} `, Object.values(ankiFields(w)).join('\x1f'), w.word, await checksum(w.word), '']);
+    db.run('INSERT INTO cards VALUES (?,?,?,0,?,-1,0,0,?,0,0,0,0,0,0,0,0,?)', [id, id, numberOf(deckFor(w)), seconds, i + 1, '']);
     if (w.image) {
       const n = Object.keys(media).length;
       media[n] = pictureName(w);

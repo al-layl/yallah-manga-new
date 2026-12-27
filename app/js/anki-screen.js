@@ -33,7 +33,7 @@ export async function openMore() {
   if (now.way !== 'computer') return;
   const { decks, models, profile, profiles } = await anki.about();
   $('anki-decks').replaceChildren(...decks.map((d) => option(d)));
-  $('anki-about').textContent = `Connected${profile ? ` to ${profile}’s Anki` : ''}. New words go straight into your deck, and your answers here are saved there.`;
+  $('anki-about').textContent = `Connected${profile ? ` to ${profile}’s Anki` : ''}. Words wait in Vocab until you send them, all in one go.`;
   $('anki-profile-row').hidden = profiles.length < 2;
   $('anki-profile').replaceChildren(...profiles.map((p) => option(p)));
   $('anki-profile').value = profile;

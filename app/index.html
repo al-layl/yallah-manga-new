@@ -49,9 +49,12 @@
       <div id="study-deck-row" hidden><select id="study-deck" aria-label="Deck to study"></select></div>
       <ol id="week" aria-label="Days you studied this week"></ol>
       <button id="study-go" class="wide go">Study</button>
-      <button id="study-here" class="wide" hidden>Study here instead</button>
+      <button id="study-here" class="wide" hidden>Study in Anki</button>
     </div>
-    <button id="anki-send" class="wide" hidden></button>
+    <section id="anki-bank" hidden aria-label="Word bank">
+      <details><summary id="bank-title"></summary><ul id="bank-words"></ul></details>
+      <button id="anki-send" class="wide go"></button>
+    </section>
     <p id="anki-status" class="note" role="status" hidden></p>
     <div id="word-tools"><input id="find-word" type="search" placeholder="Search saved words" aria-label="Search saved words"><div id="word-chips" class="chips" role="group" aria-label="Show"></div></div>
     <ul id="words"></ul>
@@ -267,7 +270,8 @@
       <div class="pair tight" id="anki-limits"><div><label for="anki-fresh">New cards a day</label><input id="anki-fresh" type="number" inputmode="numeric" min="0" max="9999"></div><div><label for="anki-reviews">Reviews a day</label><input id="anki-reviews" type="number" inputmode="numeric" min="0" max="9999"></div></div>
       <label class="tick"><input id="anki-sync-after" type="checkbox"><span>Sync to AnkiWeb after sending or studying</span></label>
     </div>
-    <label class="tick" id="anki-auto-row"><input id="anki-auto" type="checkbox"><span>Send each word as soon as I add it</span></label>
+    <label class="tick" id="anki-auto-row"><input id="anki-auto" type="checkbox"><span>Skip the word bank and send each word right away</span></label>
+    <div id="anki-lead-row"><label for="anki-lead">I mostly study in</label><select id="anki-lead"><option value="here">YallaManga</option><option value="anki">Anki</option></select></div>
     <p id="anki-note" class="problem" role="status"></p>
     <button class="wide go" id="anki-go">Connect</button>
     <div class="pair tight" id="anki-more"><button type="button" id="anki-sync">Sync to AnkiWeb</button><button type="button" id="anki-off">Disconnect</button></div>
@@ -283,9 +287,11 @@
 <dialog id="send-sheet" class="sheet" aria-label="Send to Anki">
   <div class="top"><h2 id="send-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <p id="send-word"></p>
-  <div class="pair"><button id="send-copy">Copy link</button><a id="send-open" class="button go" target="_blank" rel="noopener">Open Anki</a></div>
+  <button id="send-deck" class="wide go" hidden></button>
+  <div class="pair" id="send-links"><button id="send-copy">Copy link</button><a id="send-open" class="button go" target="_blank" rel="noopener">Open Anki</a></div>
   <button id="send-next" class="wide" hidden></button>
   <p id="send-note" class="note" role="status">If nothing opens, copy the link and paste it into Safari’s address bar.</p>
+  <button id="send-one" class="wide" hidden>Send one card at a time instead</button>
 </dialog>
 
 <dialog id="design-sheet" class="sheet" aria-label="Card design">
@@ -304,6 +310,7 @@
   <div id="word-card"></div>
   <label for="edit-meaning">Meaning</label><textarea id="edit-meaning" rows="2" placeholder="Add a meaning to study this word"></textarea>
   <label for="edit-reading">Reading</label><input id="edit-reading" autocomplete="off">
+  <button id="word-send" class="wide" hidden>Send this word to Anki too</button>
   <details id="word-anki" hidden><summary>In Anki</summary><p id="word-anki-facts" class="note"></p><div id="word-anki-choices"></div></details>
   <div class="pair"><button id="word-delete" class="remove">Delete</button><button id="word-save" class="go">Save</button></div>
 </dialog>

@@ -12,7 +12,7 @@ const problem = (message) => Object.assign(new Error(message), { plain: true });
 export const MODEL = 'YallaManga';
 const ORDER = [...Object.values(FIELDS).map((f) => f.anki), 'Id'];
 const DEFAULTS = {
-  way: '', address: 'http://127.0.0.1:8765', key: '', deck: 'YallaManga', auto: true, type: 'Basic', front: 'Front', back: 'Back',
+  way: '', address: 'http://127.0.0.1:8765', key: '', deck: 'YallaManga', auto: false, lead: 'here', type: 'Basic', front: 'Front', back: 'Back',
   split: false, // a deck inside the deck for each language
   model: MODEL, map: {}, // their field -> ours
   twice: 'add', // a word Anki has already: add, leave or update
@@ -124,7 +124,7 @@ export const fieldsIn = (modelName) => call('modelFieldNames', { modelName });
 const LANGUAGES = { ja: 'Japanese', ko: 'Korean', zh: 'Chinese', ar: 'Arabic', es: 'Spanish', fr: 'French', pt: 'Portuguese', de: 'German', en: 'English' };
 export const deckFor = (w, at = settings()) => (at.split ? `${at.deck}::${LANGUAGES[w.lang] || w.lang}` : at.deck);
 const asTag = (text) => text.trim().replace(/\s+/g, '-').replace(/["*_:\\]/g, '');
-const tagsFor = (w, at = settings()) => [...new Set(['yallamanga', w.lang, w.title && asTag(w.title.replace(/,? chapter .*$/i, '')), ...at.tags.split(/[\s,]+/)])].filter(Boolean);
+export const tagsFor = (w, at = settings()) => [...new Set(['yallamanga', w.lang, w.title && asTag(w.title.replace(/,? chapter .*$/i, '')), ...at.tags.split(/[\s,]+/)])].filter(Boolean);
 
 // A short mark of what was sent, so an edited word is sent again.
 function mark(w) {
@@ -135,12 +135,19 @@ function mark(w) {
   return `${at.way}:${sum}`;
 }
 const ready = (w) => !!(w.meaning || w.reading);
-// The iPhone app can only add, so an edited word is not sent there twice.
-export const isSent = (w) => !!w.anki && (settings().way === 'phone' ? w.anki.startsWith('phone') : w.anki === mark(w));
-export const waitingFor = (words) => (settings().way ? words.filter((w) => ready(w) && !isSent(w)) : []);
-export async function markSent(w, note = w.note) {
-  w.anki = mark(w);
+const same = (w) => w.anki?.split(':')[1] === mark(w).split(':')[1];
+// The iPhone's link can only add, so a word that went that way is not sent again after an edit. A deck file updates.
+export const isSent = (w) => !!w.anki && (settings().way === 'phone' ? w.anki.startsWith('phone') || same(w) : w.anki === mark(w));
+/** The word bank: what is saved here and has not gone to Anki yet, without the ones kept out. */
+export const waitingFor = (words) => (settings().way ? words.filter((w) => ready(w) && !w.keep && !isSent(w)) : []);
+export async function markSent(w, note = w.note, how = '') {
+  w.anki = how ? mark(w).replace(/^\w*/, how) : mark(w);
   if (note) w.note = note;
+  await put('words', w);
+}
+/** Keeps a word out of Anki, or lets it go there after all. */
+export async function keepOut(w, on) {
+  w.keep = on;
   await put('words', w);
 }
 
@@ -330,6 +337,8 @@ export const pause = (card, on) => call(on ? 'suspend' : 'unsuspend', { cards: [
 export const startOver = (card) => call('forgetCards', { cards: [card] });
 export const flag = (card, colour) => call('setSpecificValueOfCard', { card, keys: ['flags'], newValues: [colour] });
 export const showIn = (note) => call('guiBrowse', { query: `nid:${note}` });
+/** Brings Anki's deck up on the computer. */
+export const openDeck = () => call('guiDeckOverview', { name: settings().deck });
 export const editIn = (note) => call('guiEditNote', { note });
 /** Takes back the last answer. */
 export async function undo() { must(await many([['guiUndo']])); }
@@ -396,7 +405,14 @@ export async function cardFrom(id) {
   return card?.cardId ? card : null;
 }
 export async function answer(id, ease) {
-  const [done] = await call('answerCards', { answers: [{ cardId: id, ease }] });
+  // With this deck open in Anki too, it holds a queue of its own and refuses any card but its next one.
+  // Refusing makes it forget that queue, so asking again works.
+  let done;
+  for (let tries = 1; ; tries++) {
+    try { [done] = await call('answerCards', { answers: [{ cardId: id, ease }] }); break; } catch (error) {
+      if (tries > 3 || !/top of queue/i.test(String(error.anki))) throw error;
+    }
+  }
   if (!done) throw problem('Anki could not find that card any more.');
 }
 
