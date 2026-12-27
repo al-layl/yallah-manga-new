@@ -4,6 +4,7 @@ import { move, lately } from './motion.js';
 import { $, el } from './ui.js';
 import { decode, showBlob } from './picture.js';
 import { connected, open, plainly, shutIn } from './sources.js';
+import { relay } from './relay.js';
 import { details, find, byId } from './catalog.js';
 import { findCopies } from './finder.js';
 import { shelfOf, change, mark, markOf, numberOf, forgetTitle } from './shelves.js';
@@ -155,7 +156,7 @@ async function look(mine, again = false) {
   if (mine.work.art || !connected().length) return;
   mine.finding = true;
   drawHead();
-  const { copies, failed } = await findCopies(mine.work, (done, all) => { mine.step = all > 1 ? `Finding your copy, ${done} of ${all}` : 'Finding your copy'; if (now === mine) drawButton(); }, again);
+  const { copies, failed } = await findCopies(mine.work, (done, all) => { mine.step = all > 1 ? `Searching ${done}/${all}` : 'Searching'; if (now === mine) drawButton(); }, again);
   mine.finding = false;
   Object.assign(mine, { copies, failed });
   const wanted = shelfOf(mine.work)?.source;
@@ -278,16 +279,22 @@ function drawFacts() {
     level !== undefined ? fact(levelName(level), 'Level', `${NAMES[level]}. Worked out from the words in it`) : sampling && fact('…', 'Level', 'Reading a few pages to work it out'),
   ].filter(Boolean));
 }
+/** A website may not read other websites unless they allow it, and most do not. The PC version can. */
+const blocked = () => !relay() && !shutIn() && !now.copy && !now.finding && now.failed.length > 0 && now.failed.length >= connected().length / 2;
+const WHY = 'Most sources can’t be read from a website. They work in YallaManga on your PC, or on this phone with the code it shows. Here, add chapters as files.';
 function drawButton() {
+  $('t-why').hidden = !blocked();
+  $('t-why').replaceChildren(WHY, ' ', el('button', { type: 'button', textContent: 'Search again', onclick: () => look(now, true) }));
   const { work, copy, finding, busy } = now;
   const button = $('t-read');
   const set = (text, on, go, mark = '') => { button.innerHTML = mark; button.append(el('span', { textContent: text })); button.disabled = !on; button.onclick = go; button.classList.toggle('go', on); };
   const book = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c-2-2-5-2.500-8-2v13c3-.5 6 0 8 2 2-2 5-2.500 8-2V5c-3-.5-6 0-8 2zM12 7v13"/></svg>';
   if (busy) return set(busy, false, null, '<i class="spin"></i>');
-  if (finding) return set(copy ? 'Getting the chapters' : now.step || 'Finding your copy', false, null, '<i class="spin"></i>');
+  if (finding) return set(copy ? 'Getting the chapters' : now.step || 'Searching', false, null, '<i class="spin"></i>');
   if (work.art) return set('Add my own', true, () => { history.back(); hooks.add(); });
   if (!connected().length) return set('Add a source to read', true, () => { hooks.add(); });
-  if (!copy?.chapters?.length) return set('Look again', true, () => (copy ? load(now, copy) : look(now, true)));
+  if (blocked()) return set('Add a file', true, () => { history.back(); hooks.add(); });
+  if (!copy?.chapters?.length) return set('Search again', true, () => (copy ? load(now, copy) : look(now, true)));
   const { chapter, going, over } = nextUp();
   if (!chapter) return set('Open a folder below', false, null);
   const n = numberOf(chapter);
@@ -357,7 +364,7 @@ function chaptersPanel(limit = 0) {
   if (work.art) return [];
   if (finding || !copy?.chapters?.length) {
     const none = finding ? blank('reading', copy ? 'Getting the chapters…' : 'Looking in your sources…') : !connected().length ? blank('empty', 'Add a source or your own library to read this here.')
-      : blank('empty', failed.length && !copy ? `Not found. ${failed.length} of your sources didn’t answer.` : copy ? failed[0]?.error || 'There is nothing to read in here.' : 'Not in your sources.');
+      : blank('empty', blocked() ? WHY : failed.length && !copy ? `Not found. ${failed.length} of your sources didn’t answer.` : copy ? failed[0]?.error || 'There is nothing to read in here.' : 'Not in your sources.');
     const more = [];
     if (!finding && failed.length) more.push(el('details', { className: 'failed' }, el('summary', { textContent: 'What went wrong' }), ...failed.slice(0, 40).map((f) => el('p', { className: 'note', textContent: `${f.source.name}: ${f.error}` }))));
     return [el('section', {}, none, ...more)];

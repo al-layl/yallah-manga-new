@@ -447,12 +447,13 @@ dialog[open]::backdrop{opacity:0}
 ::view-transition-old(lift),::view-transition-new(lift){width:100%;height:100%;object-fit:cover;mix-blend-mode:normal}
 ::view-transition-old(lift){animation-name:gone}
 ::view-transition-new(lift){animation-name:come}
-:root[data-move=tab] #tabs{view-transition-name:tabs}
+/* Safari draws a blurred ground as a square in the picture it takes, so the bar is solid while it moves. */
+:root[data-move=tab] #tabs{view-transition-name:tabs;background:var(--raised);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:var(--ring)}
 ::view-transition-group(tabs){z-index:2}
 ::view-transition-old(tabs){display:none}
 ::view-transition-new(tabs){animation:none}
-:root[data-move=tab]::view-transition-old(root){animation:side-out .2s cubic-bezier(.4,0,1,1) both}
-:root[data-move=tab]::view-transition-new(root){animation:side-in .42s .06s var(--ease) both}
+:root[data-move=tab]::view-transition-old(root){animation:side-out .12s linear both}
+:root[data-move=tab]::view-transition-new(root){animation:side-in .38s .09s var(--ease) both}
 :root[data-move=push]::view-transition-old(root),:root[data-move=open]::view-transition-old(root){animation:far .4s var(--ease) both}
 :root[data-move=push]::view-transition-new(root),:root[data-move=open]::view-transition-new(root){animation:near .4s var(--ease) both}
 :root[data-move=back]::view-transition-old(root),:root[data-move=close]::view-transition-old(root){animation:leave .28s var(--ease) both;z-index:1}
@@ -537,6 +538,8 @@ dialog[open]::backdrop{opacity:0}
 #t-actions button:has(+[hidden]){grid-column:1/-1}
 #t-actions span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #t-actions svg{flex:none;width:20px;height:20px}
+#t-why{margin:12px auto 0;padding:0 20px;text-align:start}
+#t-why button{display:inline;min-height:0;padding:4px 2px;background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #t-read:disabled{opacity:1;color:var(--mid)}
 .spin{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--tint);border-top-color:currentColor;animation:spin .9s linear infinite}
 @keyframes spin{to{rotate:1turn}}

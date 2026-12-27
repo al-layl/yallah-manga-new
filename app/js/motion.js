@@ -38,7 +38,12 @@ export async function move(kind, update, { from, to } = {}) {
   const change = document.startViewTransition(async () => {
     for (const node of named.splice(0)) node.style.viewTransitionName = '';
     try { await Promise.race([update(), wait(700)]); } catch (error) { failed = error; }
-    if (latest === mine && travels) name(to?.());
+    if (latest === mine && travels) {
+      const end = to?.();
+      // A cover not decoded yet would travel as a flat color.
+      if (end) await Promise.race([Promise.all([...(end.matches('img') ? [end] : end.querySelectorAll('img'))].map((img) => { img.loading = 'eager'; return img.decode().catch(() => {}); })), wait(250)]);
+      name(end);
+    }
   });
   running = change;
   change.ready.catch(() => {});
