@@ -1,0 +1,20 @@
+# YallaManga: start here
+
+An app for reading manga and books in the language you are learning. Pages open already in that language, holding a word saves it, and saved words become flashcards. Owner: `al-layl`.
+
+Read `docs/Now.md` (state, next steps), `docs/Decisions.md` (what is settled) and `docs/Design.md` (the look) before changing anything.
+
+## Where things are
+- `app/`: the app. Plain web files, no build step. `app/README.md` explains each file.
+- `pc/`: the Windows starter, which serves the app to a phone on the same Wi-Fi. `pc/build.sh` makes the zip.
+- `mascot/`: scripts that draw the raccoon, and approved pictures.
+- `tests/`: checks. `setup.sh` once, then `tests/run.sh`.
+- This repo: `al-layl/yallah-manga-new`, private. The older public `YallaManga` repo is a separate demo and is not used.
+- Private Claude artifact: https://claude.ai/artifact/N2vQNLYTvwBf7gwSJECgH1 (id `aa5490fb-3008-4f43-bead-5759abcf9b84`). It holds the files in `app/`, except its README and tools may differ. Update it as a patch with only the changed files, on top of the live version.
+
+## Ways of working
+- Say when something was not tested. Look at screenshots, not only passing scripts.
+- Ask before: making anything public, deleting, spending, accepting terms.
+- Never commit or ask for passwords or keys. People type them only into the app or the site itself. `IDS` in `app/js/lists.js` takes public app IDs only, never a secret.
+- The artifact is limited to 256 MiB, with about 1 MB free.
+- Any site the reader adds is allowed: files, catalogs, libraries and lists of them. The app does not run lists of scraper scripts (`jsUrl`), because they copy manga from scan sites and would run a stranger's code beside saved sign-ins. The app explains this when one is pasted.

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YallaManga</title>
+<meta name="claude:search" content="A manga reader for language learners. Import manga (CBZ, images) or books (EPUB, PDF, text) and read them full screen, already translated in the speech bubbles. Hold a word for its reading and meaning, add it to a deck, and study it as flashcards or export them to Anki. Cream paper with soft red cards and a raccoon, or a dark look; the current cover fades into Home. Discover has rows for what is hot, genres and learning levels. Also a comic OCR reader or flashcard mining tool.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif&display=swap">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YallaManga">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/app.css">
+<script>try{const l=localStorage.getItem('look');if(l==='dark'||l==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.look='dark'}catch{}</script>
+</head>
+<body>
+<div id="app">
+  <section id="library" class="screen">
+    <div id="hero"></div>
+    <header><h1 id="hello">Home</h1><button id="add" class="icon" aria-label="Import manga"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
+    <button id="today" hidden></button>
+    <div id="ways" class="tiles"><button data-way="add-files"><i data-doodle="file"></i>From this device</button><button data-way="add-link"><i data-doodle="link"></i>From a link</button><button data-way="add-library"><i data-doodle="shelf"></i>My library</button></div>
+    <div id="continue" class="shelf" hidden><div class="shelf-head"><h2>Also reading</h2></div><div id="continue-row" class="row-scroll"></div></div>
+    <div class="shelf">
+      <div class="shelf-head line"><h2>Your library</h2><button id="delete-picked" class="danger" hidden></button><button id="pick" class="plain">Select</button></div>
+      <input id="find-book" type="search" placeholder="Search your library" aria-label="Search your library">
+      <div id="filters"><button id="sort"></button><div id="chips" class="chips" role="group" aria-label="Show"></div></div>
+      <div id="shelf" class="grid"></div>
+    </div>
+  </section>
+
+  <section id="discover" class="screen" hidden>
+    <header><h1>Discover</h1><button id="discover-language" class="pill" aria-label="Change the language you’re learning"></button></header>
+    <input id="find-title" type="search" placeholder="Search titles and genres" aria-label="Search titles and genres">
+    <div id="discover-lists"></div>
+    <div id="discover-body"></div>
+    <div id="discover-intro"></div>
+  </section>
+
+  <section id="vocab" class="screen" hidden>
+    <header><h1>Vocab</h1><div class="tools"><button id="vocab-design" class="pill">Cards</button><button id="vocab-anki" class="pill">Anki</button></div></header>
+    <div id="study-panel">
+      <i id="study-art"></i>
+      <h2 id="study-title"></h2>
+      <p id="study-note"></p>
+      <ol id="week" aria-label="Days you studied this week"></ol>
+      <button id="study-go" class="wide go">Study</button>
+      <button id="study-here" class="wide" hidden>Study here instead</button>
+    </div>
+    <button id="anki-send" class="wide" hidden></button>
+    <p id="anki-status" class="note" role="status" hidden></p>
+    <div id="word-tools"><input id="find-word" type="search" placeholder="Search saved words" aria-label="Search saved words"><div id="word-chips" class="chips" role="group" aria-label="Show"></div></div>
+    <ul id="words"></ul>
+  </section>
+
+  <section id="you" class="screen" hidden>
+    <header><h1>You</h1></header>
+    <div id="loot"></div>
+    <section class="group"><h2>Reading</h2><div class="rows">
+      <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><label for="language">I’m learning</label><select id="language"></select></div>
+      <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><label for="dialect">Dialect</label><select id="dialect"></select></div>
+      <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16"/></svg><label for="swipe">Turn pages</label><select id="swipe" class="swipe"></select></div>
+      <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg><label for="look">Look</label><select id="look"><option value="light">Light</option><option value="dark">Dark</option><option value="auto">Same as my phone</option></select></div>
+    </div><p id="target-note" class="note"></p></section>
+    <section class="group"><h2>Flashcards</h2><div class="rows">
+      <button class="set" id="you-anki"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span>Anki<small id="you-anki-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg><span>Card design<small>What shows on each side</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div></section>
+    <section class="group"><h2>Libraries</h2><div class="rows">
+      <ul id="sources"></ul>
+      <button class="set" id="you-free"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c-2-2-5-2.500-8-2v13c3-.5 6 0 8 2 2-2 5-2.500 8-2V5c-3-.5-6 0-8 2zM12 7v13"/></svg><span>Free manga and books<small>Legal, and nothing to set up</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M14.500 5l4.500 15"/></svg><span>Connect a library<small>Komga, Kavita, Calibre and more</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/></svg><span>Add from a link<small>A file, a catalog or a list of sources</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div></section>
+    <section class="group"><h2>Progress</h2><div class="rows">
+      <button class="set" id="you-tracking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tracking<small id="tracking-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div></section>
+    <section class="group"><h2>Downloaded translators</h2><div class="rows"><ul id="models"></ul></div></section>
+    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Text reading: Tesseract, Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
+  </section>
+
+  <section id="tracking" class="screen" hidden>
+    <button id="tracking-back" class="round" aria-label="Back to You"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <header><h1>Tracking</h1></header>
+    <div class="rows"><label class="set" for="track-auto"><span>Update my lists as I read<small>Finish a chapter and it goes to every site you’re signed in to.</small></span><input type="checkbox" id="track-auto"></label></div>
+    <section class="group" id="list-asks" hidden><h2>Needs your help</h2><div class="rows inset"><ul id="asks"></ul></div></section>
+    <div class="rows inset"><ul id="trackers"></ul><button class="set" id="list-import"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3"/></svg></span><span>Import a list file</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <section class="group"><h2>Changes</h2><div class="rows inset"><button class="set" id="list-check"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/></svg></span><span>Check for changes</span></button></div><p id="list-news" class="note" role="status">Finds chapters you read somewhere else.</p></section>
+    <section class="group" id="list-sync" hidden><h2>Sync</h2><div class="rows inset"><ul id="mismatches"></ul></div></section>
+  </section>
+
+  <nav id="tabs" aria-label="Main">
+    <button data-tab="library" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3.500 11.500C7 9 9.500 6.700 12 4c2.500 2.800 5.200 5.200 8.500 7.300M6 10l.3 10c4 .3 7.600.2 11.500-.1L18 10M10 20l.2-5.500 3.600-.1.2 5.600"/></svg>Home</button>
+    <button data-tab="discover"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/></svg>Discover</button>
+    <button data-tab="vocab"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span>Vocab<b id="badge" hidden></b></span></button>
+    <button data-tab="you"><svg viewBox="0 0 24 24"><path d="M6 8.500C5 6 5 4 6 3.500c1.500 0 2.700 1 3.300 2 1.800-.4 3.600-.4 5.400 0 .6-1 1.800-2 3.300-2 1 .5 1 2.500 0 5 .8 1.500 1.500 3 3 4.500-1.800 4-5 6.500-9 6.500S4.800 17 3 13c1.500-1.500 2.200-3 3-4.500zM11 15.500h2"/><path d="M10.300 10.500c-2-1-4 0-5 2.700 2 .6 4.500.3 5.200-1.200zM13.700 10.500c2-1 4 0 5 2.700-2 .6-4.500.3-5.200-1.200z" fill="currentColor" stroke-width="1"/></svg>You</button>
+  </nav>
+</div>
+
+<section id="reader" hidden aria-label="Reader">
+  <div id="stage"><div id="page"><img id="page-image" alt="" draggable="false"><div id="covers"></div><div id="marks"></div><div id="bubbles"></div><div id="marquee" hidden></div></div><article id="text-page"></article></div>
+  <header class="bar-top"><button id="close-reader" class="round" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="reader-title"></h2></header>
+  <footer class="bar-bottom">
+    <button id="previous" class="round" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div id="scrub"><div id="ticks" aria-hidden="true"></div><span id="count"></span><input id="seek" type="range" min="1" value="1" aria-label="Page"></div>
+    <button id="next" class="round" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button id="options" class="round" aria-label="Reading options"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  </footer>
+  <p id="status" role="status" hidden></p>
+  <p id="told" role="status" hidden></p>
+</section>
+
+<dialog id="word-window" aria-label="Word">
+  <div class="top"><div><p id="pop-reading"></p><h2 id="pop-word"></h2></div><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="pop-meaning"></p>
+  <div id="pop-parts" hidden></div>
+  <form id="word-form">
+    <button class="wide go" id="save-word">Add to deck</button>
+    <div id="line"></div>
+    <p id="line-translation" class="note" hidden></p>
+    <div id="extras"><button type="button" id="other-side" class="plain"></button><button type="button" id="ask-claude" class="plain" hidden>Ask Claude</button></div>
+    <details id="more"><summary>More</summary>
+      <div id="matches" role="group" aria-label="Dictionary matches"></div>
+      <div class="stretch"><label for="word">Word</label><span><button type="button" id="shorter">Shorter</button><button type="button" id="longer">Longer</button></span></div>
+      <input id="word" autocomplete="off">
+      <label for="reading">Reading</label><input id="reading" autocomplete="off">
+      <label for="meaning">Meaning</label><textarea id="meaning" rows="2"></textarea>
+      <label for="line-edit">Text in the bubble</label><textarea id="line-edit" rows="2"></textarea>
+    </details>
+  </form>
+</dialog>
+
+<dialog id="options-sheet" class="sheet" aria-label="Reading options">
+  <div class="top"><h2>Reading options</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="view" role="group" aria-label="Page language"><button id="show-original">Original</button><button id="show-translated">Translated</button></div>
+  <button id="change-language" class="row"></button>
+  <label for="swipe-here">Swipe direction for pages</label><select id="swipe-here" class="swipe"></select>
+  <div id="text-size" hidden><span>Text size</span><button id="smaller" aria-label="Smaller text">A</button><button id="larger" aria-label="Larger text">A</button></div>
+  <button id="zoom" class="row">Zoom in</button>
+  <button id="select" class="row">Draw a box around missed text</button>
+  <button id="reread" class="row">Read this page again</button>
+</dialog>
+
+<dialog id="title-sheet" class="sheet" aria-label="Title">
+  <div class="top"><div><h2 id="title-name"></h2><p id="title-facts" class="note"></p></div><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="title-body"><div id="title-cover"></div><div><p id="title-level"></p><p id="title-note" class="note"></p></div></div>
+  <div id="title-rate" hidden><p class="small">What level is it?</p><div id="title-levels" class="steps" role="group" aria-label="Level"></div></div>
+  <p id="title-status" class="problem" role="status"></p>
+  <div id="title-chapters"></div>
+  <button id="title-import" class="wide go">Add my own</button>
+</dialog>
+
+<dialog id="add-sheet" class="sheet" aria-label="Add something to read">
+  <div class="top"><h2>Add something to read</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="tiles"><button id="add-files"><i data-doodle="file"></i>From this device</button><button id="add-link"><i data-doodle="link"></i>From a link</button><button id="add-library"><i data-doodle="shelf"></i>My library</button></div>
+  <p class="note">Files can be manga (CBZ, images) or books (EPUB, PDF, TXT). Links can be a file, a list or a catalog. Libraries: Komga, Kavita, Calibre and more.</p>
+</dialog>
+
+<dialog id="link-sheet" class="sheet" aria-label="Add from a link">
+  <form id="link-form">
+    <div class="top"><h2>Add from a link</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label for="link">Link</label><input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" required>
+    <label for="link-lang">Language it’s written in</label><select id="link-lang"><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese (simplified)</option><option value="en">English</option></select>
+    <p class="note">Works with any site’s manga or book file, OPDS catalog, manga list or list of sources. Only add things you have the right to read.</p>
+    <details><summary>Make your own list</summary><p class="note">Put a file like this online and paste its link. Each chapter has either a file or a set of pages.</p><pre id="list-example"></pre><p class="note">Or list whole sites. A site can be in it when it offers an OPDS catalog, a Calibre server or a file like the one above.</p><pre id="sources-example"></pre></details>
+    <p id="link-status" class="problem" role="status"></p>
+    <button class="wide go" id="link-go">Add</button>
+  </form>
+</dialog>
+
+<dialog id="connect-sheet" class="sheet" aria-label="Connect my library">
+  <form id="connect-form">
+    <div class="top"><h2>Connect my library</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="kinds" class="kinds" role="group" aria-label="Kind of library"></div>
+    <label for="address">Server address</label><input id="address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" required>
+    <div id="user-row"><label for="user">User name (if it asks for one)</label><input id="user" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="key-row"><label for="key" id="key-label">Key</label><input id="key" type="password" autocomplete="off"></div>
+    <p id="key-help" class="note"></p>
+    <label for="connect-lang">Language most of it is in</label><select id="connect-lang"><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese (simplified)</option><option value="en">English</option></select>
+    <p id="connect-status" class="problem" role="status"></p>
+    <button class="wide go" id="connect-go">Connect</button>
+    <p class="note">What you enter is kept only on this device, and only sent to this address.</p>
+  </form>
+</dialog>
+
+<dialog id="import-sheet" class="sheet" aria-label="Import a file">
+  <form id="import-form">
+    <div class="top"><h2>From this device</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label for="files">Manga (CBZ, ZIP, images) or a book (EPUB, PDF, TXT)</label><input id="files" type="file" multiple accept=".cbz,.zip,.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain,image/jpeg,image/png,image/webp">
+    <label for="title">Title</label><input id="title" autocomplete="off" required>
+    <label for="lang">Language it’s written in</label><select id="lang"><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese (simplified)</option><option value="en">English</option></select>
+    <label for="dir" id="dir-label">Reading direction</label><select id="dir"><option value="rtl">Right to left</option><option value="ltr">Left to right</option></select>
+    <p id="import-status" role="status"></p>
+    <button class="wide go" id="import-go">Add to library</button>
+  </form>
+</dialog>
+
+<dialog id="list-sheet" class="sheet" aria-label="Sign in to a reading list">
+  <form id="list-form">
+    <div class="top"><h2 id="list-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p id="list-why" class="note">Finish a chapter here and your list there moves up by itself. It never moves back.</p>
+    <div id="list-id-row"><label for="list-id">App ID</label><input id="list-id" autocomplete="off" autocapitalize="off" spellcheck="false"><p id="list-id-help" class="note"></p></div>
+    <div id="list-person-row"><label for="list-person">Email or user name</label><input id="list-person" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="list-password">Password</label><input id="list-password" type="password" autocomplete="current-password"><p class="note">Sent only to Kitsu, once, to sign in. The app doesn’t keep it.</p></div>
+    <div id="list-code-row"><ol id="list-steps" class="how"></ol><button type="button" id="list-open" class="wide"></button><label id="list-code-label" for="list-code"></label><input id="list-code" type="password" autocomplete="off"></div>
+    <div id="list-file-row"><ol class="how"><li>Open <a id="mal-export" target="_blank" rel="noopener">MyAnimeList’s export page</a> and sign in there.</li><li>Choose Manga List, then Export My List.</li><li>Pick the file it gives you here.</li></ol><label for="list-file">Export file</label><input id="list-file" type="file" accept=".xml,.gz,application/gzip,application/x-gzip,text/xml,application/xml"></div>
+    <p id="list-status" class="problem" role="status"></p>
+    <button class="wide go" id="list-go">Sign in</button>
+  </form>
+</dialog>
+<dialog id="sources-sheet" class="sheet" aria-label="Places to read from">
+  <div class="top"><h2 id="sources-title"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <ul id="sources-list"></ul>
+  <p id="sources-status" class="problem" role="status"></p>
+</dialog>
+<dialog id="match-sheet" class="sheet" aria-label="Which title is it?">
+  <div class="top"><h2 id="match-title"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="match-note" class="note"></p>
+  <div id="matches-found"></div></dialog>
+
+<dialog id="anki-sheet" class="sheet" aria-label="Connect Anki">
+  <form id="anki-form">
+    <div class="top"><h2>Connect Anki</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="anki-ways" class="kinds three" role="group" aria-label="Where your Anki is"></div>
+    <p id="anki-about" class="note"></p>
+    <div id="anki-computer">
+      <ol class="how"><li>In Anki, open Tools, Add-ons, Get Add-ons and enter <b>2055492159</b>.</li><li>Restart Anki and leave it open.</li><li>Press Connect here, then Yes in Anki.</li></ol>
+      <details><summary>Address and key</summary><label for="anki-address">Address</label><input id="anki-address" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="anki-key">API key, if you set one in the add-on</label><input id="anki-key" type="password" autocomplete="off"></details>
+    </div>
+    <div id="anki-phone">
+      <details><summary>Note type</summary><p class="note">Change these if your Anki is in another language.</p><label for="anki-type">Note type</label><input id="anki-type" autocomplete="off"><label for="anki-front">Front field</label><input id="anki-front" autocomplete="off"><label for="anki-back">Back field</label><input id="anki-back" autocomplete="off"></details>
+    </div>
+    <label for="anki-deck">Deck</label><input id="anki-deck" list="anki-decks" autocomplete="off"><datalist id="anki-decks"></datalist>
+    <label class="tick" id="anki-auto-row"><input id="anki-auto" type="checkbox"><span>Send each word as soon as I add it</span></label>
+    <p id="anki-note" class="problem" role="status"></p>
+    <button class="wide go" id="anki-go">Connect</button>
+    <div class="pair tight" id="anki-more"><button type="button" id="anki-sync">Sync to AnkiWeb</button><button type="button" id="anki-off">Disconnect</button></div>
+  </form>
+</dialog>
+
+<dialog id="send-sheet" class="sheet" aria-label="Send to Anki">
+  <div class="top"><h2 id="send-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="send-word"></p>
+  <div class="pair"><button id="send-copy">Copy link</button><a id="send-open" class="button go" target="_blank" rel="noopener">Open Anki</a></div>
+  <button id="send-next" class="wide" hidden></button>
+  <p id="send-note" class="note" role="status">If nothing opens, copy the link and paste it into Safari’s address bar.</p>
+</dialog>
+
+<dialog id="design-sheet" class="sheet" aria-label="Card design">
+  <div class="top"><h2>Card design</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="preview-box"><div id="preview" aria-label="Example card"></div></div>
+  <button id="flip" class="wide">Show answer</button>
+  <p class="small">Start from</p><div id="presets" class="kinds four" role="group" aria-label="Start from"></div>
+  <div id="fields"></div>
+  <p class="small">Look</p>
+  <div class="stack"><div id="looks" class="switch" role="group" aria-label="Colors"></div><div id="card-sizes" class="switch" role="group" aria-label="Text size"></div></div>
+  <p id="design-note" class="note" role="status"></p>
+</dialog>
+
+<dialog id="word-sheet" class="sheet" aria-label="Saved word">
+  <div class="top"><h2 id="word-state"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="word-card"></div>
+  <label for="edit-meaning">Meaning</label><textarea id="edit-meaning" rows="2" placeholder="Add a meaning to study this word"></textarea>
+  <label for="edit-reading">Reading</label><input id="edit-reading" autocomplete="off">
+  <div class="pair"><button id="word-delete" class="remove">Delete</button><button id="word-save" class="go">Save</button></div>
+</dialog>
+
+<section id="study" hidden aria-label="Study">
+  <header><button id="study-close" class="icon" aria-label="Stop studying"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="study-bar" role="progressbar" aria-label="Cards done"><i></i></div><p id="study-count"></p><button id="study-undo" disabled>Undo</button></header>
+  <div id="deck"><i></i><i></i><div id="card" aria-live="polite"></div></div>
+  <footer id="study-actions"></footer>
+</section>
+
+<dialog id="ask" aria-label="Confirm"><p id="ask-text"></p><div class="pair"><button id="ask-no">Keep</button><button id="ask-yes" class="danger">Delete</button></div></dialog>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/tesseract.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

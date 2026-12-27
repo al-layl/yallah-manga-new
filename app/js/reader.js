@@ -1,0 +1,885 @@
+// The reader: a full-screen page, already translated, with the controls out of the way.
+// Tap the middle for the controls, tap a side or swipe to turn, hold a word to look it up.
+import { put, get } from './db.js';
+import { showBlob, decode } from './picture.js';
+import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
+import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
+import { drawParts, worthShowing } from './parts.js';
+import { languageOf, nameOf, needsClaude, sameLanguage, translateWithClaude, explainWord, claudeIsHere, explain } from './dialects.js';
+import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate } from './translate.js';
+import { glossFor } from './gloss.js';
+import { target } from './target.js';
+import { DOODLES } from './doodles.js';
+import { $, el, ask, newId, remember, recall } from './ui.js';
+
+const PAGE_VERSION = 3; // pages read by an older version are read again
+const HOLD = 380;
+
+let app = null; // set by setUpReader
+let current = null; // { book, index, page, url }
+let translated = false;
+let zoomed = false;
+let selecting = false;
+
+export function setUpReader(hooks) { app = hooks; }
+
+/* ---------- Messages ---------- */
+
+let hush = 0;
+function say(text, stay = false) {
+  clearTimeout(hush);
+  if (text) $('status').textContent = text; // the old words stay while it fades
+  $('status').hidden = !text;
+  if (text && !stay) hush = setTimeout(() => { $('status').hidden = true; }, 3200);
+}
+
+let told = 0;
+// News from a reading list, kept apart so the messages about the page do not replace it.
+function tell(text) {
+  clearTimeout(told);
+  $('told').textContent = text;
+  $('told').hidden = false;
+  told = setTimeout(() => { $('told').hidden = true; }, 4500);
+}
+
+/* ---------- Opening and turning pages ---------- */
+
+let pages = new Map(); // pages in use, so reading ahead and showing share one copy
+function pageAt(index) {
+  const { book } = current;
+  if (!pages.has(index)) pages.set(index, get('pages', `${book.id}:${index}`));
+  return pages.get(index);
+}
+
+const readable = () => sameLanguage(current.book.lang, target());
+
+export async function openBook(book) {
+  pages = new Map();
+  current = { book };
+  zoomed = false;
+  const possible = needsClaude(target()) || canTranslate(route(book.lang, target()));
+  translated = !readable() && possible;
+  $('reader').hidden = false;
+  $('reader').classList.toggle('book-open', !!book.text);
+  $('app').inert = true;
+  $('reader-title').textContent = book.title;
+  $('seek').max = book.pages;
+  showControls(false);
+  // The dictionary for the words that can be held now. The other one waits until it is needed.
+  loadWords(translated ? languageOf(target()) : book.lang).catch(() => {});
+  await showPage(book.last);
+  if (current?.book !== book) return;
+  if (translated && !(await translatorAllowed())) {
+    translated = false;
+    say('Showing the original. You can translate it from the options.');
+  } else if (!readable() && !possible) say(`There is no offline ${LANGUAGES[book.lang].name} translator yet, so this is the original.`);
+  else if (!recall('held')) say('Hold a word to look it up. Tap the middle for controls.');
+  keepReady();
+}
+
+async function translatorAllowed() {
+  if (needsClaude(target())) return true;
+  const { book } = current;
+  const size = await megabytesNeeded(route(book.lang, target()));
+  return !size || ask(`${book.text ? 'Books open' : 'Manga opens'} in ${nameOf(target())} once the ${LANGUAGES[book.lang].name} translator is on this device. Download it now? It is about ${size} MB, once. Wi-Fi is best.`, 'Download', 'Not now');
+}
+
+/** The new page glides in from the side it was turned from. */
+function slideIn(step) {
+  if (!step || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const by = Math.sign(step) * 44;
+  const from = way() === 'down' ? `0 ${by}px` : `${by * forward('right')}px 0`;
+  $(current.book.text ? 'text-page' : 'page').animate([{ translate: from, opacity: 0.2 }, { translate: '0 0', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+}
+async function showPage(index) {
+  const { book } = current;
+  if (index < 0) return say('This is the first page');
+  if (index >= book.pages) return say('You finished it');
+  const page = await pageAt(index);
+  if (current?.book !== book) return;
+  if (!page) return say('This page is missing. Import it again.');
+  const step = current.page ? index - current.index : 0;
+  if (current.url) URL.revokeObjectURL(current.url);
+  current = { book, index, page, url: '' };
+  for (const i of pages.keys()) if (Math.abs(i - index) > 4) pages.delete(i);
+  for (const id of ['covers', 'marks', 'bubbles']) $(id).replaceChildren();
+  $('page-image').alt = `Page ${index + 1}`;
+  drawScrubber();
+  if (!book.text) try {
+    const src = await showBlob($('page-image'), page.blob);
+    if (current?.page !== page) return URL.revokeObjectURL(src);
+    current.url = src;
+  } catch {
+    if (current?.page === page) say('This picture could not be opened. Delete the manga and import it again.', true);
+    return;
+  }
+  fit();
+  $('stage').scrollTo(0, 0);
+  drawPage();
+  slideIn(step);
+  book.last = index;
+  book.opened = Date.now();
+  const ended = index === book.pages - 1 && !book.done;
+  if (ended) book.done = true;
+  put('books', book);
+  if (ended) app.finished(book).then((news) => { if (news && current?.book === book) tell(news); });
+  keepReady();
+}
+
+const turn = (by) => current?.page && showPage(current.index + by);
+// Books turn the way the language on the page is read. Manga keeps its own direction.
+const WAYS = { auto: 'Match the book', rtl: 'Right to left', ltr: 'Left to right', down: 'Top to bottom' };
+const way = () => (recall('swipe') in WAYS ? recall('swipe') : 'auto');
+for (const select of document.querySelectorAll('.swipe')) {
+  select.append(...Object.entries(WAYS).map(([value, textContent]) => el('option', { value, textContent })));
+  select.value = way();
+  select.onchange = () => { remember('swipe', select.value); for (const other of document.querySelectorAll('.swipe')) other.value = select.value; };
+}
+const leftward = () => (way() === 'rtl' || way() === 'ltr' ? way() === 'rtl' : current.book.text ? (translated ? languageOf(target()) : current.book.lang) === 'ar' : !!current.book.rtl);
+const forward = (side) => (leftward() === (side === 'left') ? 1 : -1);
+
+function fit() {
+  if (current?.book.text) return $('stage').classList.remove('free');
+  const img = $('page-image');
+  if (!img.naturalWidth) return;
+  const { clientWidth: w, clientHeight: h } = $('stage');
+  const strip = img.naturalHeight / img.naturalWidth > 2.2;
+  const scale = strip ? Math.min(w, 760) / img.naturalWidth : Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  img.style.width = `${Math.floor(img.naturalWidth * scale * (zoomed ? 2 : 1))}px`;
+  $('stage').classList.toggle('free', zoomed || strip);
+}
+
+function closeReader() {
+  if (current?.url) URL.revokeObjectURL(current.url);
+  current = null;
+  setSelecting(false);
+  say('');
+  // Nothing of this manga should flash up when the next one opens.
+  $('page-image').removeAttribute('src');
+  $('page-image').style.width = '0';
+  for (const id of ['covers', 'marks', 'bubbles', 'text-page']) $(id).replaceChildren();
+  $('reader').hidden = true;
+  $('app').inert = false;
+  app.onClose();
+}
+
+/* ---------- Controls ---------- */
+
+function showControls(on) {
+  $('reader').classList.toggle('controls', on);
+  for (const bar of $('reader').querySelectorAll('header, footer')) bar.inert = !on;
+}
+const controlsShown = () => $('reader').classList.contains('controls');
+
+function drawScrubber() {
+  const { book, index } = current;
+  const count = Math.min(book.pages, 24);
+  const at = book.pages > 1 ? Math.round((index / (book.pages - 1)) * (count - 1)) : 0;
+  $('ticks').replaceChildren(...Array.from({ length: count }, (_, i) => el('i', { className: i === at ? 'now' : i < at ? 'done' : '' })));
+  $('count').textContent = `${index + 1} / ${book.pages}`;
+  $('seek').value = index + 1;
+}
+
+$('close-reader').onclick = closeReader;
+$('previous').onclick = () => turn(-1);
+$('next').onclick = () => turn(1);
+$('seek').oninput = () => { $('count').textContent = `${$('seek').value} / ${current.book.pages}`; };
+$('seek').onchange = () => showPage($('seek').value - 1);
+
+$('options').onclick = () => {
+  const same = readable();
+  const { text, lang: own } = current.book;
+  $('view').hidden = same || !(needsClaude(target()) || canTranslate(route(own, target())));
+  $('zoom').hidden = $('select').hidden = $('reread').hidden = !!text;
+  $('text-size').hidden = !text;
+  $('show-original').setAttribute('aria-pressed', !translated);
+  $('show-translated').setAttribute('aria-pressed', translated);
+  $('change-language').textContent = same ? `Already in ${nameOf(target())}. Change language` : `Translate into: ${nameOf(target())}`;
+  $('zoom').textContent = zoomed ? 'Zoom out' : 'Zoom in';
+  $('options-sheet').showModal();
+};
+const pickOption = (work) => () => { $('options-sheet').close(); work(); };
+$('show-original').onclick = pickOption(() => { translated = false; drawPage(); });
+$('show-translated').onclick = pickOption(async () => {
+  if (!(await translatorAllowed()) || !current) return;
+  translated = true;
+  failed = false;
+  drawPage();
+  keepReady();
+});
+$('change-language').onclick = pickOption(() => { closeReader(); app.changeLanguage(); });
+const textSize = () => Number(recall('text-size')) || 20;
+function sizeText(by) {
+  remember('text-size', Math.min(34, Math.max(14, textSize() + by)));
+  $('reader').style.setProperty('--text-size', `${textSize()}px`);
+}
+sizeText(0);
+$('smaller').onclick = () => sizeText(-2);
+$('larger').onclick = () => sizeText(2);
+$('zoom').onclick = pickOption(() => { zoomed = !zoomed; showControls(false); fit(); drawPage(); });
+$('select').onclick = pickOption(() => setSelecting(true));
+$('reread').onclick = pickOption(() => { current.page.v = 0; current.page.bubbles = null; failed = false; drawPage(); keepReady(); });
+
+/* ---------- Reading and translating, a little ahead of the reader ---------- */
+
+let running = false;
+let again = false;
+let failed = false; // stop trying until the reader asks
+
+// Offline translations also carry their word matches, which older saves do not have.
+const isDone = (b, to) => b.translations?.[to] && (needsClaude(to) || b.matches?.[to]);
+
+async function nextJob() {
+  const { book, index } = current;
+  const to = target();
+  const ahead = needsClaude(to) ? 1 : 3;
+  for (let i = index; i <= Math.min(index + ahead, book.pages - 1); i++) {
+    const page = await pageAt(i);
+    if (!page) continue;
+    if (page.v !== PAGE_VERSION && !page.text) return () => readText(page, book);
+    if (translated && page.bubbles.some((b) => !isDone(b, to))) return () => translatePage(page, book, to);
+  }
+  return null;
+}
+
+async function keepReady() {
+  again = true;
+  if (running) return;
+  running = true;
+  try {
+    while (again && current?.page && !failed) {
+      again = false;
+      const job = await nextJob();
+      if (!job) continue;
+      await job();
+      again = true;
+    }
+  } catch (error) {
+    console.error(error);
+    failed = true;
+    if (current) {
+      say(error?.reading ? 'The page could not be read. Try “Read this page again” in the options.'
+        : needsClaude(target()) ? explain(error?.code)
+          : 'Translation did not work this time. Check your connection and free space, then choose Translated in the options.', true);
+    }
+  } finally {
+    running = false;
+  }
+}
+
+const isCurrent = (page) => current?.page === page;
+
+async function readText(page, book) {
+  if (isCurrent(page)) say('Reading the page…', true);
+  try {
+    const picture = await decode(page.blob);
+    try {
+      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {});
+    } finally {
+      picture.done();
+    }
+  } catch (error) {
+    throw Object.assign(new Error('Reading failed'), { reading: true, cause: error });
+  }
+  page.v = PAGE_VERSION;
+  await put('pages', page);
+  if (!isCurrent(page)) return;
+  drawPage();
+  if (!translated || !page.bubbles.length) say(page.bubbles.length ? '' : 'No speech bubbles found on this page');
+}
+
+async function translatePage(page, book, to) {
+  const todo = page.bubbles.filter((b) => !isDone(b, to));
+  const texts = todo.map((b) => b.text);
+  if (isCurrent(page)) say('Translating…', true);
+  let lines;
+  if (needsClaude(to)) lines = await translateWithClaude(LANGUAGES[book.lang].name, to, texts);
+  else {
+    const pairs = route(book.lang, to);
+    await prepare(pairs, (mb, total) => say(`Getting your translator: ${mb} of ${total} MB`, true));
+    const results = await translateBubbles(pairs, texts);
+    lines = results.map((x) => x.text);
+    todo.forEach((b, i) => { b.matches = { ...b.matches, [to]: { english: results[i].english, words: results[i].words } }; });
+  }
+  todo.forEach((b, i) => { b.translations = { ...b.translations, [to]: lines[i] }; });
+  await put('pages', page);
+  if (!isCurrent(page)) return;
+  drawPage();
+  say(recall('held') ? '' : 'Hold a word to look it up');
+}
+
+/* ---------- What is drawn over the page ---------- */
+
+let labels = new Map(); // bubble -> its translated lettering, one span for each word
+
+function drawPage() {
+  if (!current?.page) return;
+  const { page, book } = current;
+  if (page.text) return drawText(page, book);
+  // Invisible, for keyboards and screen readers. Fingers use hold instead.
+  $('text-page').replaceChildren();
+  $('bubbles').replaceChildren(...(page.bubbles || []).map((b) => {
+    const button = el('button', { onclick: () => openWord(b, null) });
+    button.setAttribute('aria-label', (translated && b.translations?.[target()]) || b.text);
+    button.lang = translated && b.translations?.[target()] ? languageOf(target()) : book.lang;
+    Object.assign(button.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
+    return button;
+  }));
+  $('covers').replaceChildren();
+  labels = new Map();
+  if (!translated) return;
+  const { clientWidth: W, clientHeight: H } = $('page');
+  for (const b of page.bubbles || []) {
+    const text = b.translations?.[target()];
+    if (!text) continue;
+    const ink = b.ink || { x: b.x + b.w * 0.15, y: b.y + b.h * 0.15, w: b.w * 0.7, h: b.h * 0.7 };
+    const patch = el('i');
+    Object.assign(patch.style, { left: `${ink.x * W - 2}px`, top: `${ink.y * H - 2}px`, width: `${ink.w * W + 4}px`, height: `${ink.h * H + 4}px` });
+    const label = el('p', { lang: languageOf(target()), dir: 'auto' }, el('span', {}, ...splitWords(text, languageOf(target())).map((part) => el('span', { textContent: part }))));
+    labels.set(b, label);
+    const w = b.w * W * 0.84;
+    const h = b.h * H * 0.8;
+    Object.assign(label.style, { left: `${b.x * W + (b.w * W - w) / 2}px`, top: `${b.y * H + (b.h * H - h) / 2}px`, width: `${w}px`, height: `${h}px` });
+    $('covers').append(patch, label);
+    const inside = label.firstChild;
+    let size = Math.min(zoomed ? 44 : 24, Math.max(12, H / 30));
+    do label.style.fontSize = `${size}px`; while ((inside.offsetHeight > h + 1 || inside.offsetWidth > w + 1 || label.scrollWidth > w + 2) && (size -= 0.5) >= 6);
+  }
+  drawMarks();
+}
+
+// A page of a book: sentences in paragraphs, each word in a span of its own.
+function drawText(page, book) {
+  labels = new Map();
+  const box = $('text-page');
+  const nodes = [];
+  let para = null;
+  let open = null;
+  for (const b of page.bubbles) {
+    const shown = translated && b.translations?.[target()];
+    const language = shown ? languageOf(target()) : book.lang;
+    if (b.para !== para) { para = b.para; open = el(b.head ? 'h2' : 'p', { lang: language, dir: 'auto' }); nodes.push(open); }
+    const sentence = el('span', { className: translated && !shown ? 'waiting' : '', lang: language }, el('span', {}, ...splitWords(shown || b.text, language).map((part) => el('span', { textContent: part }))));
+    sentence.side = shown ? 'shown' : 'original';
+    labels.set(b, sentence);
+    open.append(sentence, ['ja', 'zh'].includes(language) ? '' : ' ');
+  }
+  box.replaceChildren(...nodes);
+  drawMarks();
+}
+
+// Marks the held word where it stands on the page, in whichever language is showing.
+function drawMarks() {
+  $('marks').replaceChildren();
+  for (const word of $('stage').querySelectorAll('.on')) word.classList.remove('on');
+  if (!held || !range || parts.join('') !== sentence) return;
+  const from = parts.slice(0, range[0]).join('').length;
+  const to = from + parts.slice(range[0], range[1] + 1).join('').length;
+  const label = labels.get(held);
+  if (label && (label.side || 'shown') === side) {
+    let start = 0;
+    for (const word of label?.firstChild.children || []) {
+      const end = start + word.textContent.length;
+      if (start < to && end > from) word.classList.add('on');
+      start = end;
+    }
+    return;
+  }
+  if (label) return; // the original lettering is covered, so there is nothing to mark
+  for (const box of (held.boxes || []).slice(from, to)) {
+    if (!box) continue;
+    const mark = el('i');
+    Object.assign(mark.style, { left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` });
+    $('marks').append(mark);
+  }
+}
+
+/* ---------- Fingers ---------- */
+
+const at = (event) => {
+  const box = $('page').getBoundingClientRect();
+  return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+};
+const boxOf = (a, b) => {
+  const c = (v) => Math.min(1, Math.max(0, v));
+  return { x: c(Math.min(a.x, b.x)), y: c(Math.min(a.y, b.y)), w: Math.abs(c(a.x) - c(b.x)), h: Math.abs(c(a.y) - c(b.y)) };
+};
+
+let press = null; // { x, y, timer, start }
+
+$('stage').onpointerdown = (event) => {
+  if (!event.isPrimary || event.button > 0 || !current?.page) return;
+  if (selecting) {
+    event.preventDefault();
+    $('stage').setPointerCapture(event.pointerId);
+    press = { start: at(event) };
+    return;
+  }
+  const point = at(event);
+  const { clientX: x, clientY: y } = event;
+  press = { x: event.clientX, y: event.clientY, timer: setTimeout(() => { press = null; hold(point, x, y); }, HOLD) };
+};
+$('stage').onpointermove = (event) => {
+  if (!press) return;
+  if (press.start) {
+    const box = boxOf(press.start, at(event));
+    $('marquee').hidden = false;
+    Object.assign($('marquee').style, { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` });
+  } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) clearTimeout(press.timer);
+};
+$('stage').onpointercancel = () => { clearTimeout(press?.timer); press = null; $('marquee').hidden = true; };
+$('stage').onpointerup = (event) => {
+  const was = press;
+  press = null;
+  if (!was) return;
+  if (was.start) return readBox(boxOf(was.start, at(event)));
+  clearTimeout(was.timer);
+  const dx = event.clientX - was.x;
+  const dy = event.clientY - was.y;
+  const free = $('stage').classList.contains('free');
+  if (way() === 'down' && !free && Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+    if (!scrolls()) turn(dy < 0 ? 1 : -1);
+    return;
+  }
+  if (way() !== 'down' && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    // Dragging the page to the right brings in what was on its left.
+    if (!zoomed) turn(forward(dx > 0 ? 'left' : 'right'));
+    return;
+  }
+  if (Math.hypot(dx, dy) > 10) return;
+  const down = way() === 'down';
+  const side = down ? event.clientY / $('stage').clientHeight : event.clientX / $('stage').clientWidth;
+  if (controlsShown() || free || (side > 0.28 && side < 0.72)) showControls(!controlsShown());
+  else if (down) turn(side < 0.5 ? -1 : 1);
+  else turn(forward(side < 0.5 ? 'left' : 'right'));
+};
+
+// Books and long strips scroll by themselves. Going top to bottom, a swipe that
+// starts at the end of one brings the next page.
+const scrolls = () => !!current?.book.text || $('stage').classList.contains('free');
+let pull = null;
+$('stage').addEventListener('touchstart', ({ touches }) => {
+  const { scrollTop, scrollHeight, clientHeight } = $('stage');
+  pull = way() === 'down' && scrolls() && !zoomed && touches.length === 1
+    ? { x: touches[0].clientX, y: touches[0].clientY, top: scrollTop <= 1, end: scrollTop + clientHeight >= scrollHeight - 2 } : null;
+}, { passive: true });
+$('stage').addEventListener('touchend', ({ changedTouches }) => {
+  const was = pull;
+  pull = null;
+  if (!was || document.querySelector('dialog[open]')) return;
+  const dx = changedTouches[0].clientX - was.x;
+  const dy = changedTouches[0].clientY - was.y;
+  if (Math.abs(dy) < 60 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+  if (dy < 0 && was.end) turn(1);
+  if (dy > 0 && was.top) turn(-1);
+}, { passive: true });
+$('stage').oncontextmenu = (event) => event.preventDefault();
+
+addEventListener('resize', () => { if (current?.page) { fit(); drawPage(); } });
+addEventListener('keydown', (event) => {
+  if (!current?.page || document.querySelector('dialog[open]')) return;
+  if (way() === 'down' && !scrolls() && /^Arrow(Up|Down)$/.test(event.key) && event.target.id !== 'seek') turn(event.key === 'ArrowDown' ? 1 : -1);
+  if (event.key === 'ArrowLeft' && event.target.id !== 'seek') turn(forward('left'));
+  if (event.key === 'ArrowRight' && event.target.id !== 'seek') turn(forward('right'));
+  if (event.key === ' ' && !event.target.matches('button')) { event.preventDefault(); showControls(!controlsShown()); }
+  if (event.key === 'Escape') selecting ? setSelecting(false) : closeReader();
+});
+// Tabbing into the hidden controls would be confusing, so any Tab shows them.
+$('reader').addEventListener('keydown', (event) => { if (event.key === 'Tab') showControls(true); });
+
+function setSelecting(on) {
+  selecting = on;
+  $('stage').classList.toggle('selecting', on);
+  $('marquee').hidden = true;
+  if (on) { showControls(false); translated = false; drawPage(); say('Drag a box around the text', true); }
+}
+
+async function readBox(box) {
+  setSelecting(false);
+  if (box.w < 0.02 || box.h < 0.01) return say('');
+  const { page, book } = current;
+  say('Reading…', true);
+  try {
+    const picture = await decode(page.blob);
+    const found = await readArea(picture.source, box, book.lang).finally(picture.done);
+    if (!found.text) return say('No text was found there. Try a slightly bigger box.');
+    page.bubbles = [...(page.bubbles || []), { ...box, ink: box, ...found }];
+    await put('pages', page);
+    if (!isCurrent(page)) return;
+    say('');
+    translated = !readable() && (needsClaude(target()) || canTranslate(route(current.book.lang, target())));
+    keepReady();
+    openWord(page.bubbles.at(-1), null);
+  } catch (error) {
+    console.error(error);
+    say('That could not be read. Try again.');
+  }
+}
+
+/* ---------- The word window ---------- */
+
+let held = null; // the bubble
+let side = 'shown'; // 'shown': the language being learned. 'original': the manga's own
+let lang = 'ja'; // language of the words in the window
+let sentence = '';
+let parts = [];
+let range = null; // [first, last] positions in `parts`
+let lookup = 0;
+
+const away = (v, from, size) => Math.max(0, from - v, v - from - size);
+
+function hold(point, x, y) {
+  if (!current?.page) return;
+  const { bubbles, text } = current.page;
+  if (!bubbles) return say('Still reading this page…');
+  if (text) return holdText(x, y);
+  const near = bubbles
+    .map((b) => ({ b, gap: Math.hypot(away(point.x, b.x, b.w), away(point.y, b.y, b.h)) }))
+    .sort((a, b) => a.gap - b.gap)[0];
+  if (!near || near.gap > 0.03) return say('Hold on a word in a speech bubble');
+  let best = null;
+  const label = labels.get(near.b);
+  if (label) {
+    // The word under the finger, exactly as it stands on the page.
+    let start = 0;
+    for (const word of label.firstChild.children) {
+      const box = word.getBoundingClientRect();
+      const gap = Math.hypot(away(x, box.left, box.width), away(y, box.top, box.height));
+      if (isWord(word.textContent) && (!best || gap < best.gap)) best = { i: start, gap };
+      start += word.textContent.length;
+    }
+    navigator.vibrate?.(12);
+    openWord(near.b, best ? best.i : null);
+    return;
+  }
+  (near.b.boxes || []).forEach((box, i) => {
+    if (!box || !isWord(near.b.text[i])) return;
+    const gap = Math.hypot(away(point.x, box[0], box[2]), away(point.y, box[1], box[3]));
+    if (!best || gap < best.gap) best = { i, gap };
+  });
+  navigator.vibrate?.(12);
+  openWord(near.b, best ? best.i : null);
+}
+
+function holdText(x, y) {
+  let best = null;
+  for (const [b, label] of labels) {
+    let start = 0;
+    for (const word of label.firstChild.children) {
+      // A word can run over two lines, so each piece of it is measured.
+      if (isWord(word.textContent)) for (const box of word.getClientRects()) {
+        const gap = Math.hypot(away(x, box.left, box.width), away(y, box.top, box.height));
+        if (!best || gap < best.gap) best = { b, i: start, gap };
+      }
+      start += word.textContent.length;
+    }
+  }
+  if (!best || best.gap > 24) return;
+  navigator.vibrate?.(12);
+  openWord(best.b, best.i);
+}
+
+async function openWord(bubble, letter, which) {
+  const { book } = current;
+  const shown = translated && bubble.translations?.[target()];
+  held = bubble;
+  side = which || (shown ? 'shown' : 'original');
+  lang = side === 'shown' ? languageOf(target()) : book.lang;
+  sentence = side === 'shown' ? shown : bubble.text;
+  const english = bubble.matches?.[target()]?.english;
+  const other = side === 'original' ? bubble.translations?.[target()] : [english && book.lang !== 'en' ? english : '', bubble.text].filter(Boolean).join('\n');
+  $('line-translation').hidden = !other;
+  $('line-translation').textContent = other || '';
+  $('line-translation').dir = 'auto';
+  $('other-side').hidden = !shown;
+  $('other-side').textContent = side === 'shown' ? `See the ${LANGUAGES[book.lang].name} words` : `Back to ${nameOf(target())}`;
+  $('word-form').reset();
+  $('more').open = false;
+  $('line-edit').value = sentence;
+  for (const id of ['line-edit', 'line', 'word', 'pop-word']) $(id).lang = lang;
+  $('line').dir = $('pop-word').dir = 'auto';
+  parts = splitWords(sentence, lang);
+  range = null;
+  showWord('', '', '');
+  showPieces(null);
+  drawLine();
+  say('');
+  if (!$('word-window').open) $('word-window').showModal();
+  place();
+  remember('held', '1');
+  claudeIsHere().then((yes) => { $('ask-claude').hidden = !yes; });
+  const start = letter === null ? parts.findIndex(isWord) : await wordAt(letter);
+  if (held === bubble && start >= 0) tapWord(start);
+}
+
+$('other-side').onclick = () => openWord(held, null, side === 'shown' ? 'original' : 'shown');
+
+// The piece a letter belongs to. In Japanese, た in 忘れた belongs to the verb before it.
+async function wordAt(letter) {
+  const starts = [];
+  let from = 0;
+  let own = 0;
+  parts.forEach((part, i) => {
+    starts.push(from);
+    if (letter >= from && letter < from + part.length) own = i;
+    from += part.length;
+  });
+  // Languages without spaces: a longer word may have started earlier.
+  if (lang !== 'ja' && lang !== 'zh') return own;
+  const text = parts.join('');
+  for (let i = 0; i < own; i++) {
+    if (letter - starts[i] > 10 || !isWord(parts[i])) continue;
+    const [match] = await analyze(lang, text, starts[i], parts[i]).catch(() => []);
+    if (match && starts[i] + match.length > letter) return i;
+  }
+  return own;
+}
+
+// Beside the bubble, and never off the screen.
+function place() {
+  const box = $('word-window');
+  if (!box.open || !held) return;
+  const label = current.page.text && labels.get(held);
+  const mark = label && (label.querySelector('.on') || label);
+  const page = $('page').getBoundingClientRect();
+  const spot = mark ? mark.getBoundingClientRect() : { top: page.top + held.y * page.height, bottom: page.top + (held.y + held.h) * page.height, left: page.left + held.x * page.width, width: held.w * page.width };
+  const { top, bottom } = spot;
+  const { offsetWidth: w, offsetHeight: h } = box;
+  const room = innerHeight - 12;
+  let y = bottom + 12;
+  if (y + h > room) y = top - 12 - h >= 12 ? top - 12 - h : Math.max(12, room - h);
+  const x = Math.min(innerWidth - w - 12, Math.max(12, spot.left + spot.width / 2 - w / 2));
+  Object.assign(box.style, { top: `${y}px`, left: `${x}px` });
+}
+new ResizeObserver(place).observe($('word-window'));
+
+$('word-window').onpointerdown = (event) => {
+  const b = $('word-window').getBoundingClientRect();
+  if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom) $('word-window').close();
+};
+$('word-window').onclose = () => {
+  held = null;
+  range = null;
+  lookup++;
+  drawMarks();
+};
+
+function drawLine() {
+  $('line').replaceChildren(...parts.map((part, i) => {
+    if (!isWord(part)) return document.createTextNode(part);
+    const on = range && i >= range[0] && i <= range[1];
+    return el('button', { type: 'button', textContent: part, className: on ? 'on' : '', onclick: () => tapWord(i) });
+  }));
+  drawMarks();
+  if (current?.page?.text) place();
+}
+
+function showWord(word, reading, meaning) {
+  $('pop-word').textContent = word;
+  $('pop-reading').textContent = reading;
+  $('pop-meaning').textContent = meaning;
+  $('save-word').disabled = !word;
+}
+const refresh = () => {
+  // The card keeps every meaning. The window shows the few that matter most.
+  const [first] = $('meaning').value.trim().split('\n');
+  showWord($('word').value.trim(), $('reading').value.trim(), first.split('; ').slice(0, 3).join('; ') || 'Add a meaning under More');
+};
+for (const id of ['word', 'reading', 'meaning']) $(id).oninput = refresh;
+
+let pieces = null; // the held word, split into its core and what is attached to it
+
+async function tapWord(i) {
+  const mine = ++lookup;
+  if (!HAS_DICTIONARY.has(lang)) return pick(i, i);
+  const bubble = held;
+  let matches = [];
+  try {
+    // What it was translated from picks the right entry among several.
+    const hint = side === 'shown' && lang !== 'en' && bubble.matches?.[target()] ? await glossFor({ word: parts[i], bubble, from: current.book.lang, to: target() }) : null;
+    const english = side === 'shown' ? bubble.matches?.[target()]?.english || (current.book.lang === 'en' ? bubble.text : '') : '';
+    matches = await analyze(lang, parts.join(''), from(i), parts[i], hint?.meaning || '', english);
+  } catch (error) {
+    console.warn(error); // the card can still be filled in another way
+  }
+  if (mine !== lookup || held !== bubble) return;
+  matches.length ? choose(i, matches, matches[0]) : pick(i, i);
+}
+
+// Re-cuts the line so that the match is one piece, then fills in the card from it.
+function choose(i, matches, match) {
+  const start = from(i);
+  const text = parts.join('');
+  if (match.length !== parts[i].length) parts = [...parts.slice(0, i), match.seen, ...splitWords(text.slice(start + match.length), lang)];
+  pick(i, i, match);
+  $('matches').replaceChildren(...matches.filter((m) => m.meaning).map((m) => {
+    const row = el('button', { type: 'button', className: 'match', onclick: () => choose(i, matches, m) },
+      el('b', { lang, textContent: m.word }), el('small', { lang, textContent: m.reading === m.word ? '' : m.reading }), el('span', { textContent: m.meaning.split('\n')[0] }));
+    row.setAttribute('aria-pressed', m === match);
+    return row;
+  }));
+}
+
+const from = (i) => parts.slice(0, i).join('').length;
+
+function pick(first, last, match) {
+  range = [first, last];
+  let word = match?.word || parts.slice(first, last + 1).join('').trim();
+  // Lettered in capitals, but the word itself is not.
+  if (lang === 'en' && (!/[a-z]/.test(sentence) || from(first) === 0) && !/^I('|’|$)/.test(word)) word = word.toLowerCase();
+  const known = app.words().find((w) => w.word === word && w.lang === lang);
+  $('word').value = word;
+  $('reading').value = known?.reading || (match && match.reading !== word ? match.reading : '');
+  $('meaning').value = known?.meaning || match?.meaning || '';
+  $('save-word').textContent = known ? 'Update card' : 'Add to deck';
+  $('longer').disabled = last >= parts.length - 1;
+  $('shorter').disabled = first === last && [...parts[first]].length < 2;
+  $('matches').replaceChildren();
+  showPieces(match?.parts);
+  refresh();
+  drawLine();
+  if (!$('meaning').value) findMeaning(word);
+}
+
+function showPieces(next) {
+  pieces = worthShowing(next) ? next : null;
+  $('pop-parts').hidden = !pieces;
+  $('pop-parts').replaceChildren(...(pieces ? drawParts(pieces, lang) : []));
+}
+
+// No dictionary entry: the word it was translated from explains it, or Claude does.
+async function findMeaning(word) {
+  const mine = ++lookup;
+  const to = target();
+  const spoken = current.book.lang;
+  const bubble = held;
+  $('pop-meaning').textContent = 'Looking it up…';
+  let card = null;
+  try {
+    if (side === 'shown' && bubble.matches?.[to]) card = (await glossFor({ word, bubble, from: spoken, to })) || (await glossFor({ word: parts.slice(range[0], range[1] + 1).join(''), bubble, from: spoken, to }));
+    else if (side === 'original' && !needsClaude(to)) {
+      const pairs = route(spoken, to);
+      if (pairs.length && isReady(pairs)) card = { meaning: (await translate(pairs, [word]))[0].replace(/[.。]$/, '') };
+    } else if (needsClaude(to)) card = await claudeCard(word);
+  } catch (error) {
+    console.warn(error);
+  }
+  if (mine === lookup && held === bubble && !$('meaning').value) fill(card);
+}
+
+function claudeCard(word) {
+  const learning = side === 'shown' ? nameOf(target()) : LANGUAGES[current.book.lang].name;
+  return explainWord({
+    word, sentence, language: learning,
+    original: side === 'shown' ? held.text : undefined,
+    into: lang === 'en' ? (side === 'shown' ? LANGUAGES[current.book.lang].name : nameOf(target())) : 'English',
+  });
+}
+
+function fill(card) {
+  const meaning = card?.meaning || '';
+  if (card?.word) $('word').value = card.word;
+  if (card?.parts?.length) showPieces(card.parts);
+  if (card?.reading) $('reading').value = card.reading;
+  $('meaning').value = /^[A-Z][a-z]/.test(meaning) ? meaning[0].toLowerCase() + meaning.slice(1) : meaning;
+  refresh();
+}
+
+$('ask-claude').onclick = async () => {
+  if (!range) return;
+  const bubble = held;
+  const mine = ++lookup;
+  $('pop-meaning').textContent = 'Asking Claude…';
+  try {
+    const card = await claudeCard(parts.slice(range[0], range[1] + 1).join('').trim());
+    if (mine === lookup && held === bubble) fill(card);
+  } catch (error) {
+    if (mine === lookup && held === bubble) $('pop-meaning').textContent = explain(error?.code);
+  }
+};
+
+$('line-edit').oninput = () => {
+  sentence = $('line-edit').value;
+  parts = splitWords(sentence, lang);
+  range = null;
+  drawLine();
+};
+$('longer').onclick = () => range && pick(range[0], range[1] + 1);
+$('shorter').onclick = () => {
+  if (!range) return;
+  let [first, last] = range;
+  if (first === last) {
+    // A single piece is cut in two: its last character becomes its own piece.
+    const letters = [...parts[last]];
+    parts.splice(last, 1, letters.slice(0, -1).join(''), letters.at(-1));
+  } else last--;
+  pick(first, last);
+};
+
+// A piece of the page around the bubble, for the back of the card.
+async function panelPicture(page, b, shown) {
+  if (page.text) return null;
+  const { source, width, height, done } = await decode(page.blob);
+  const w = Math.min(1, Math.max(b.w * 2, 0.45)) * width;
+  const h = Math.min(height, Math.max(b.h * height * 1.25, w * 0.6));
+  const x = Math.min(width - w, Math.max(0, (b.x + b.w / 2) * width - w / 2));
+  const y = Math.min(height - h, Math.max(0, (b.y + b.h / 2) * height - h / 2));
+  const canvas = el('canvas', { width: 480, height: Math.round((480 * h) / w) });
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(source, x, y, w, h, 0, 0, canvas.width, canvas.height);
+  done();
+  // The card shows the panel the way it was read, translation included.
+  const k = canvas.width / w;
+  for (const other of shown ? page.bubbles : []) {
+    const text = other.translations?.[shown];
+    if (text) letter(ctx, text, languageOf(shown), other, (v) => (v * width - x) * k, (v) => (v * height - y) * k, width * k, height * k);
+  }
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+}
+
+function letter(ctx, text, language, b, X, Y, sx, sy) {
+  const ink = b.ink || b;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(X(ink.x) - 3, Y(ink.y) - 3, ink.w * sx + 6, ink.h * sy + 6);
+  ctx.fillStyle = '#11141a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = language === 'ar' ? 'rtl' : 'ltr';
+  const w = b.w * sx * 0.84;
+  const h = b.h * sy * 0.8;
+  const words = splitWords(text, language);
+  let lines = [];
+  let size = 34;
+  for (; size > 7; size -= 1) {
+    ctx.font = `600 ${size}px -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif`;
+    lines = [''];
+    for (const word of words) {
+      if (lines.at(-1) && isWord(word) && ctx.measureText(lines.at(-1) + word).width > w) lines.push(word);
+      else lines[lines.length - 1] += word;
+    }
+    if (lines.length * size * 1.2 <= h && lines.every((line) => ctx.measureText(line.trim()).width <= w)) break;
+  }
+  lines.forEach((line, i) => ctx.fillText(line.trim(), X(b.x + b.w / 2), Y(b.y + b.h / 2) + (i - (lines.length - 1) / 2) * size * 1.2));
+}
+
+$('word-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const word = $('word').value.trim();
+  if (!word || !held) return;
+  const { book, index, page } = current;
+  const known = app.words().find((w) => w.word === word && w.lang === lang);
+  const entry = {
+    id: newId(), added: Date.now(), title: book.title, page: index + 1, ...known,
+    word, lang, reading: $('reading').value.trim(), meaning: $('meaning').value.trim(), sentence: parts.join(''),
+    parts: pieces,
+    seen: range ? parts.slice(range[0], range[1] + 1).join('') : '', translation: $('line-translation').textContent,
+  };
+  const bubble = held;
+  const shownText = translated ? target() : null;
+  $('word-window').close();
+  say(known ? `Updated “${word}”` : `Added “${word}” to your deck`);
+  if (!known) $('status').insertAdjacentHTML('afterbegin', DOODLES.got);
+  entry.image = (await panelPicture(page, bubble, shownText).catch(() => null)) || entry.image;
+  const news = await app.addWord(entry);
+  if (news && current?.book === book) say(news);
+};

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Runs every check. Needs setup.sh first, plus Python Playwright with Chromium.
+up(){ curl -s -o /dev/null "localhost:$1/"; }
+up 8123 || (cd /home/claude/yallamanga-app; setsid python3 -m http.server 8123 >/dev/null 2>&1 &)
+up 8124 || (cd /tmp; setsid python3 mock.py >/dev/null 2>&1 &)
+pkill -f mockanki.py; (cd /tmp; setsid python3 mockanki.py >/dev/null 2>&1 &)
+sleep 2; bad=0
+for t in t8 t15 t17 t18 t19 t21 t22 t23 t24 dd; do
+  (cd /tmp; timeout 280 python3 $t.py >/tmp/$t.log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$t.log)"; bad=1; }
+done; exit $bad

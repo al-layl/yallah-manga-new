@@ -1,0 +1,179 @@
+{
+ "id": "yallamanga-free",
+ "name": "Free and legal",
+ "version": 1,
+ "sources": [
+  {
+   "id": "peppercarrot",
+   "name": "Pepper&Carrot",
+   "baseUrl": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/episodes.json",
+   "format": "peppercarrot",
+   "contentKind": "comic",
+   "about": "A young witch and her cat. A color comic, in the language you’re learning when it can be read in it.",
+   "license": "David Revoy, CC BY 4.0"
+  },
+  {
+   "id": "blackjack",
+   "name": "Give My Regards to Black Jack",
+   "baseUrl": "https://densho810.com/free/",
+   "format": "titles",
+   "lang": "ja",
+   "contentKind": "manga",
+   "about": "An award-winning hospital drama, all 13 volumes in Japanese and English. The files are very large, so use Wi-Fi.",
+   "license": "Shuho Sato, free for any use",
+   "titles": [
+    {
+     "title": "ブラックジャックによろしく",
+     "author": "佐藤秀峰",
+     "language": "ja",
+     "direction": "rtl",
+     "level": 3,
+     "genres": [
+      "Drama"
+     ],
+     "chapters": [
+      {
+       "title": "Volume 1",
+       "file": "dl/001bj.zip"
+      },
+      {
+       "title": "Volume 2",
+       "file": "dl/002bj.zip"
+      },
+      {
+       "title": "Volume 3",
+       "file": "dl/003bj.zip"
+      },
+      {
+       "title": "Volume 4",
+       "file": "dl/004bj.zip"
+      },
+      {
+       "title": "Volume 5",
+       "file": "dl/005bj.zip"
+      },
+      {
+       "title": "Volume 6",
+       "file": "dl/006bj.zip"
+      },
+      {
+       "title": "Volume 7",
+       "file": "dl/007bj.zip"
+      },
+      {
+       "title": "Volume 8",
+       "file": "dl/008bj.zip"
+      },
+      {
+       "title": "Volume 9",
+       "file": "dl/009bj.zip"
+      },
+      {
+       "title": "Volume 10",
+       "file": "dl/010bj.zip"
+      },
+      {
+       "title": "Volume 11",
+       "file": "dl/011bj.zip"
+      },
+      {
+       "title": "Volume 12",
+       "file": "dl/012bj.zip"
+      },
+      {
+       "title": "Volume 13",
+       "file": "dl/013bj.zip"
+      }
+     ]
+    },
+    {
+     "title": "Give My Regards to Black Jack",
+     "author": "SHUHO SATO",
+     "language": "en",
+     "direction": "rtl",
+     "level": 3,
+     "genres": [
+      "Drama"
+     ],
+     "chapters": [
+      {
+       "title": "Volume 1",
+       "file": "dl/enbj001.zip"
+      },
+      {
+       "title": "Volume 2",
+       "file": "dl/enbj002.zip"
+      },
+      {
+       "title": "Volume 3",
+       "file": "dl/enbj003.zip"
+      },
+      {
+       "title": "Volume 4",
+       "file": "dl/enbj004.zip"
+      },
+      {
+       "title": "Volume 5",
+       "file": "dl/enbj005.zip"
+      },
+      {
+       "title": "Volume 6",
+       "file": "dl/enbj006.zip"
+      },
+      {
+       "title": "Volume 7",
+       "file": "dl/enbj007.zip"
+      },
+      {
+       "title": "Volume 8",
+       "file": "dl/enbj008.zip"
+      },
+      {
+       "title": "Volume 9",
+       "file": "dl/enbj009.zip"
+      },
+      {
+       "title": "Volume 10",
+       "file": "dl/enbj010.zip"
+      },
+      {
+       "title": "Volume 11",
+       "file": "dl/enbj011.zip"
+      },
+      {
+       "title": "Volume 12",
+       "file": "dl/enbj012.zip"
+      },
+      {
+       "title": "Volume 13",
+       "file": "dl/enbj013.zip"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gutenberg",
+   "name": "Project Gutenberg",
+   "baseUrl": "https://www.gutenberg.org",
+   "url": "https://www.gutenberg.org/ebooks/search.opds/?query=l.{lang}",
+   "search": "https://www.gutenberg.org/ebooks/search.opds/?query=l.{lang}+{searchTerms}",
+   "format": "opds",
+   "contentKind": "novel",
+   "about": "Classic books in the language you’re learning.",
+   "license": "Public domain in the US"
+  },
+  {
+   "id": "textos",
+   "name": "textos.info",
+   "baseUrl": "https://www.textos.info",
+   "url": "https://www.textos.info/populares.atom",
+   "format": "opds",
+   "lang": "es",
+   "contentKind": "novel",
+   "about": "Classic books and stories in Spanish.",
+   "license": "Free library"
+  }
+ ]
+}
