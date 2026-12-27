@@ -2,11 +2,18 @@ import { openDb, put, get, all, remove, removeBook, storageFailed } from './db.j
 import { showBlob, decode } from './picture.js';
 import { LANGUAGES } from './ocr.js';
 import { TARGETS } from './dialects.js';
-import { installed, uninstall } from './translate.js';
+import { installed, uninstall, SPOKEN } from './translate.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 import { setUpReader, openBook } from './reader.js';
 import { openFiles, paginate, guessLanguage, drawCover, byName, BOOK_FILE } from './files.js';
 import { setUpDiscover, drawDiscover, forget, showListed } from './discover.js';
+import { setUpTitle, titleOpen, refreshTitle, workTile } from './title.js';
+import { loadShelves, added as myTitles, workOf, markOf, markRead, setLevel } from './shelves.js';
+import { levelFrom } from './level.js';
+import { details } from './catalog.js';
+import { nameWords } from './names.js';
+import { loadCommon } from './read-fix.js';
+import { loadOwn, ownDictionaries, addOwn, removeOwn } from './own-dictionary.js';
 import { KINDS, loadSources, connected, freeSources, added, addSource, open, connect, disconnect, addLink, plainly, shutIn } from './sources.js';
 import { withCard, queue, nextDue, choices, wait } from './study.js';
 import { canSave, saveFile, throughHost } from './save-file.js';
@@ -17,6 +24,7 @@ import { languageOf } from './dialects.js';
 import { FIELDS, PRESETS, design, saveDesign, drawCard, example } from './cards.js';
 import * as anki from './anki.js';
 import { dress } from './menu.js';
+import { move } from './motion.js';
 import { makeDeck } from './deck-file.js';
 import { SITES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
 import { automatic, setAutomatic, sync, choose as chooseTitle, chapterIn } from './progress.js';
@@ -28,9 +36,15 @@ let words = [];
 const covers = new Map();
 drawDoodles();
 const night = matchMedia('(prefers-color-scheme: dark)');
-const wear = () => { const look = recall('look'); document.documentElement.dataset.look = look === 'dark' || (look === 'auto' && night.matches) ? 'dark' : 'light'; };
-$('look').value = ['dark', 'auto'].includes(recall('look')) ? recall('look') : 'light';
-$('look').onchange = () => { remember('look', $('look').value); wear(); };
+const lookNow = () => (['light', 'dark'].includes(recall('look')) ? recall('look') : 'auto');
+const wear = () => {
+  document.documentElement.dataset.look = lookNow() === 'dark' || (lookNow() === 'auto' && night.matches) ? 'dark' : 'light';
+  $('look').replaceChildren(...[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(([value, textContent]) => {
+    const b = el('button', { type: 'button', textContent, onclick: () => { remember('look', value); wear(); } });
+    b.setAttribute('aria-pressed', value === lookNow());
+    return b;
+  }));
+};
 night.addEventListener('change', wear);
 wear();
 for (const b of document.querySelectorAll('[data-way]')) b.onclick = () => $(b.dataset.way).click();
@@ -66,6 +80,7 @@ function bookTile(book, detail) {
   bar.style.width = `${done * 100}%`;
   const tile = el('button', { className: 'book', onclick: () => (picked ? togglePick(book) : openBook(book)) },
     el('span', { className: 'cover' }, coverOf(book), bar), el('b', { textContent: book.title }), el('small', { textContent: detail }));
+  tile.dataset.book = book.id;
   if (picked) tile.setAttribute('aria-pressed', picked.has(book.id));
   return tile;
 }
@@ -96,9 +111,11 @@ function drawHero(book, on) {
   }
   const bar = el('i');
   bar.style.width = `${next.opened ? ((next.last + 1) / next.pages) * 100 : 0}%`;
-  $('hero').replaceChildren(el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, sharpen(next, coverOf(next))),
+  const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, sharpen(next, coverOf(next))),
     el('span', { className: 'lead-text' }, el('strong', { textContent: next.title }), el('span', { className: 'where', textContent: pageText(next) }),
-      el('span', { className: 'act' }, el('b', { textContent: next.opened ? 'Keep reading' : 'Start reading' }), next.opened ? el('span', { className: 'progress' }, bar) : ''))));
+      el('span', { className: 'act' }, el('b', { textContent: next.opened ? 'Keep reading' : 'Start reading' }), next.opened ? el('span', { className: 'progress' }, bar) : '')));
+  lead.dataset.book = next.id;
+  $('hero').replaceChildren(lead);
 }
 $('today').onclick = () => { showTab('vocab'); if (!$('study-go').hidden && queue(words).waiting) $('study-go').click(); };
 
@@ -112,6 +129,9 @@ function drawLibrary() {
   const calm = !query && !picked;
   drawHero(recent[0], calm);
   $('ways').hidden = !calm || books.length > 3;
+  const mine = myTitles();
+  $('mine').hidden = !calm || !mine.length;
+  $('mine-row').replaceChildren(...mine.map((t) => workTile(t.work, t.place ? (t.place.startsWith('#') ? `Chapter ${t.place.slice(1)}` : 'Reading') : undefined)));
   $('continue').hidden = recent.length < 2 || !calm;
   $('continue-row').replaceChildren(...recent.slice(1, 12).map((b) => bookTile(b, pageText(b))));
   const { waiting } = queue(words);
@@ -341,34 +361,74 @@ $('connect-form').onsubmit = async (event) => {
     $('connect-go').disabled = shutIn();
   }
 };
+const isNew = (source, have) => source.kind === 'extension' && have && (have.sha256 !== source.sha256 || have.jsUrl !== source.jsUrl || have.version !== source.version);
+/** Said once, the first time anyone turns on something other people wrote. */
+async function agreed(what) {
+  if (recall('extensions-ok')) return true;
+  if (!(await ask(`${what} made by other people. ${what.endsWith('is') ? 'It can’t' : 'They can’t'} see your sign-ins or your library.`, 'Enable', 'Cancel'))) return false;
+  remember('extensions-ok', '1');
+  return true;
+}
 /** A list of places to read from, each with its own switch. */
 function openSources(name, list) {
   $('sources-title').textContent = name;
   $('sources-status').textContent = shutIn() ? SHUT_NOTE : '';
+  const redraw = [];
+  const changed = () => { forget(); drawDiscover(); drawSources(); };
+  const grown = list.filter((s) => s.isNsfw);
+  const waiting = () => list.filter((s) => !s.isNsfw && (!added(s) || isNew(s, added(s))));
+  const drawAll = () => {
+    const left = waiting().length;
+    $('sources-all').hidden = list.length < 2 || shutIn();
+    $('sources-all').disabled = !left;
+    $('sources-all').textContent = left ? `Enable all ${left}` : 'All enabled';
+    $('sources-more').hidden = !grown.length || list.length < 2;
+    $('sources-more').textContent = `${grown.length} with mature content ${grown.length === 1 ? 'stays' : 'stay'} off until you add ${grown.length === 1 ? 'it' : 'them'} below.`;
+  };
+  $('sources-all').onclick = async () => {
+    const todo = waiting();
+    if (todo.some((s) => s.kind === 'extension') && !(await agreed('These sources are'))) return;
+    $('sources-all').disabled = true;
+    const failed = [];
+    let done = 0;
+    const queue = [...todo];
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (queue.length) {
+        const source = queue.shift();
+        try { await addSource(source); } catch (error) { console.warn(source.name, error); failed.push(source.name); }
+        $('sources-all').textContent = `Enabling ${++done} of ${todo.length}…`;
+      }
+    }));
+    $('sources-status').textContent = failed.length ? `${failed.length} didn’t answer: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? ' and more' : ''}. Try them again later.` : '';
+    changed();
+    redraw.forEach((draw) => draw());
+    drawAll();
+  };
   $('sources-list').replaceChildren(...list.map((source) => {
     const button = el('button', { onclick: async () => {
       const have = added(source);
-      const updating = have && source.kind === 'extension' && (have.sha256 !== source.sha256 || have.jsUrl !== source.jsUrl || have.version !== source.version);
-      button.disabled = true;
-      if (source.kind === 'extension' && (!have || updating) &&
-          !(await ask(`Enable ${source.name}? This is an unsigned third-party extension. Only use sources you trust and have permission to read. It cannot access your saved sign-ins.`, updating ? 'Update' : 'Enable', 'Cancel'))) { draw(); return; }
+      const updating = isNew(source, have);
+      if (source.kind === 'extension' && !have && !(await agreed(`${source.name} is`))) return;
       button.disabled = true;
       button.textContent = updating ? 'Updating…' : have ? 'Removing…' : 'Adding…';
       $('sources-status').textContent = '';
-      try { await (have && !updating ? disconnect(have) : addSource(source)); forget(); drawDiscover(); drawSources(); } catch (error) { console.warn(error); $('sources-status').textContent = `${source.name}: ${plainly(error)}`; }
+      try { await (have && !updating ? disconnect(have) : addSource(source)); changed(); } catch (error) { console.warn(error); $('sources-status').textContent = `${source.name}: ${plainly(error)}`; }
       draw();
+      drawAll();
     } });
     const draw = () => {
       const have = added(source);
-      const updating = have && source.kind === 'extension' && (have.sha256 !== source.sha256 || have.jsUrl !== source.jsUrl || have.version !== source.version);
+      const updating = isNew(source, have);
       button.textContent = updating ? 'Update' : have ? 'Added' : 'Add';
       button.className = !have || updating ? 'go' : '';
       button.disabled = shutIn();
       button.setAttribute('aria-label', `${updating ? 'Update' : have ? 'Remove' : 'Add'} ${source.name}`);
     };
+    redraw.push(draw);
     draw();
-    return el('li', {}, el('div', {}, el('b', { textContent: source.name }), el('p', { textContent: source.about || new URL(source.url).host }), el('small', { textContent: source.license })), button);
+    return el('li', {}, el('div', {}, el('b', { textContent: source.name }), el('p', { textContent: source.about || new URL(source.url).host }), source.license ? el('small', { textContent: source.license }) : ''), button);
   }));
+  drawAll();
   $('sources-sheet').showModal();
 }
 const openFree = async () => openSources('Free manga and books', await freeSources());
@@ -377,8 +437,8 @@ $('you-library').onclick = openConnect;
 $('you-link').onclick = openLink;
 
 const originOf = (source, chapter) => `${source.id}|${chapter.id}`;
-/** Reads a chapter from a connected library: saved here first, so it also works offline. */
-async function readFrom({ source, title, chapter }, say) {
+/** Saves a chapter from a connected library on this device, so it also works offline. */
+async function saveFrom({ source, title, chapter, work }, say) {
   const origin = originOf(source, chapter);
   let book = books.find((b) => b.origin === origin);
   if (!book) {
@@ -392,9 +452,13 @@ async function readFrom({ source, title, chapter }, say) {
     else if (given.length) book = await addBook({ title: name, lang, rtl: title.rtl ?? lang === 'ja', pages: given, origin }, step);
     else throw Object.assign(new Error('No pages were found in that chapter.'), { plain: true });
   }
-  if (!book.series) { Object.assign(book, { series: title.title, part: chapterIn(chapter.title, title.title) || !chapter.number ? chapter.title : `Volume ${chapter.number}` }); await put('books', book); }
-  openBook(book);
+  if (!book.series || (work && !book.work)) {
+    Object.assign(book, { series: title.title, part: chapterIn(chapter.title, title.title) || !chapter.number ? chapter.title : `Volume ${chapter.number}`, work, mark: markOf(chapter) });
+    await put('books', book);
+  }
+  return book;
 }
+const readFrom = async (wanted, say) => openBook(await saveFrom(wanted, say));
 
 function drawSources() {
   $('sources').replaceChildren(...connected().map((source) => {
@@ -692,13 +756,14 @@ async function drawYou() {
   $('loot').replaceChildren(el('i', { className: 'pal', innerHTML: DOODLES.face }),
     el('div', {}, el('strong', { textContent: words.length ? `${many(words.length, 'word')} stolen` : 'No words stolen yet' }), el('p', { textContent: [`${many(books.length, 'title')} on your shelf`, days && `${many(days, 'day')} studied`].filter(Boolean).join(', ') })));
   drawSources();
+  drawDictionaries();
   $('tracking-state').textContent = linked().length ? linked().map((l) => SITES[l.kind].name).join(', ') : 'AniList, MyAnimeList and more';
   $('you-anki-state').textContent = { computer: `On your computer, deck ${anki.settings().deck}`, phone: `App on this device, deck ${anki.settings().deck}` }[anki.settings().way] || 'Not connected, cards are studied here';
   const list = await installed();
   const name = (code) => LANGUAGES[code]?.name || TARGETS[code].name;
   $('models').replaceChildren(...list.map(({ pair, size }) => {
     const [from, to] = pair.split('-');
-    const label = `${name(from)} to ${name(to)}`;
+    const label = pair === SPOKEN ? 'Spoken Arabic dialects' : `${name(from)} to ${name(to)}`;
     const bin = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => { if (await ask(`Delete the ${label} translator? You can download it again.`)) { await uninstall(pair); drawYou(); } } });
     bin.setAttribute('aria-label', `Delete ${label}`);
     return el('li', {}, el('span', { textContent: `${label}, ${size} MB` }), bin);
@@ -761,8 +826,9 @@ function openTracking() {
   drawTracking();
   scrollTo(0, 0);
 }
-$('you-tracking').onclick = openTracking;
-$('tracking-back').onclick = () => showTab('you');
+const aside = (way, go) => { document.documentElement.style.setProperty('--side', way); move('tab', go); };
+$('you-tracking').onclick = () => aside(1, openTracking);
+$('tracking-back').onclick = () => aside(-1, () => showTab('you'));
 $('list-import').onclick = () => openList('mal', true);
 $('list-check').onclick = async () => {
   const say = (text) => { $('list-news').textContent = text; };
@@ -1024,7 +1090,7 @@ function drawDesign() {
   const same = (a, b) => a.join() === b.join();
   const press = (box, list) => box.replaceChildren(...list.map(([text, on, go]) => { const b = el('button', { type: 'button', textContent: text, onclick: go }); b.setAttribute('aria-pressed', on); return b; }));
   press($('presets'), Object.entries(PRESETS).map(([name, p]) => [name, same(p.front, d.front) && same(p.back, d.back), () => change({ ...d, ...p })]));
-  press($('looks'), [['Dark', 'ink'], ['Light', 'paper']].map(([name, look]) => [name, d.look === look, () => change({ ...d, look })]));
+  press($('looks'), [['Match app', 'auto'], ['Light', 'light'], ['Dark', 'ink']].map(([name, look]) => [name, d.look === look, () => change({ ...d, look })]));
   press($('card-sizes'), [['Small', 's'], ['Medium', 'm'], ['Large', 'l']].map(([name, size]) => [name, d.size === size, () => change({ ...d, size })]));
   const lists = { front: d.front, back: d.back, hidden };
   const place = (name, side, at) => {
@@ -1057,9 +1123,7 @@ $('design-sheet').addEventListener('close', () => {
 let shownTab = 0;
 function showTab(name) {
   const next = [...$('tabs').children].findIndex((b) => b.dataset.tab === name);
-  const from = $('tracking').hidden ? next - shownTab : -1;
   shownTab = next;
-  $('app').style.setProperty('--from', `${Math.sign(from) * 28}px`); // comes in from the side its tab is on
   $('tabs').style.setProperty('--tab', next);
   $('tracking').hidden = true;
   for (const button of $('tabs').children) {
@@ -1071,17 +1135,68 @@ function showTab(name) {
   ({ library: drawLibrary, discover: drawDiscover, vocab: drawWords, you: drawYou })[name]();
   scrollTo(0, 0);
 }
-for (const button of $('tabs').children) button.onclick = () => showTab(button.dataset.tab);
+// The next screen comes in from the side its tab is on.
+[...$('tabs').children].forEach((button, i) => {
+  button.onclick = () => {
+    const same = i === shownTab && $('tracking').hidden;
+    if (same) { scrollTo({ top: 0, behavior: 'smooth' }); return showTab(button.dataset.tab); }
+    document.documentElement.style.setProperty('--side', i > shownTab ? 1 : -1);
+    move('tab', () => showTab(button.dataset.tab));
+  };
+});
 dress();
 for (const button of document.querySelectorAll('.close')) button.onclick = () => button.closest('dialog').close();
 $('find-book').oninput = drawLibrary;
 $('find-word').oninput = drawWords;
 
-setUpDiscover({ add: () => $('add').click(), connect: openConnect, link: openLink, free: openFree, read: readFrom, books: () => books, openBook, has: (source, chapter) => books.some((b) => b.origin === originOf(source, chapter)) });
+setUpDiscover({ connect: openConnect, link: openLink, free: openFree });
+const savedOf = (source, chapter) => books.find((b) => b.origin === originOf(source, chapter));
+setUpTitle({
+  add: () => $('add').click(), read: readFrom, save: saveFrom, has: (source, chapter) => !!savedOf(source, chapter), pagesOf: savedOf,
+  pageOf: async (book, i) => (await get('pages', `${book.id}:${i}`)).blob,
+  tracking: () => { history.back(); showTab('you'); openTracking(); },
+  track: (kind) => openList(kind),
+  closed: () => { const tab = $('tabs').querySelector('[aria-current]')?.dataset.tab; if (tab === 'library') drawLibrary(); },
+});
+
+/* Sheets close when anything beside them is tapped, unless something typed in them would be lost. */
+for (const sheet of document.querySelectorAll('dialog:not(#word-window)')) {
+  let from = false;
+  const beside = (event) => { const b = sheet.getBoundingClientRect(); return event.target === sheet && (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom); };
+  sheet.addEventListener('pointerdown', (event) => { from = beside(event); });
+  sheet.addEventListener('click', (event) => {
+    if (!from || !beside(event)) return;
+    from = false;
+    const typed = [...sheet.querySelectorAll('form input:not([type=checkbox]), form textarea')].some((i) => i.offsetParent && (i.type === 'file' ? i.files.length : i.value.trim() && i.value !== i.defaultValue && i.value !== i.dataset.was));
+    if (!typed) sheet.close('');
+  });
+}
+
+/* ---------- The reader's own dictionaries ---------- */
+function drawDictionaries() {
+  $('dictionaries').replaceChildren(...ownDictionaries().map((d) => {
+    const bin = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => { if (await ask(`Delete “${d.title}”?`)) { await removeOwn(d); drawDictionaries(); } } });
+    bin.setAttribute('aria-label', `Delete ${d.title}`);
+    return el('li', {}, el('span', {}, d.title, el('small', { textContent: `${d.count.toLocaleString('en')} entries, ${TARGETS[d.lang]?.name || d.lang}` })), bin);
+  }));
+}
+$('add-dictionary').onchange = async () => {
+  const [file] = $('add-dictionary').files;
+  if (!file) return;
+  const say = (text) => { $('dictionary-note').textContent = text; };
+  say('Reading the dictionary…');
+  try { const d = await addOwn(file); say(`${d.title} was added`); drawDictionaries(); } catch (error) { console.warn(error); say(plainly(error)); }
+  $('add-dictionary').value = '';
+};
 $('discover-language').onclick = () => showTab('you');
 
 setUpReader({
   words: () => words,
+  names: async (book) => {
+    const work = book.work && workOf(book.work);
+    if (!work?.id) return null;
+    return nameWords((await details(work.id)).characters, await loadCommon());
+  },
   addWord: async (entry) => {
     withCard(entry);
     await put('words', entry);
@@ -1095,19 +1210,28 @@ setUpReader({
     return '';
   },
   finished: async (book) => {
+    if (book.work) {
+      await markRead(book.work, book.mark).catch(() => {});
+      // The whole chapter has been read by now, so it says more about the level than the first pages did.
+      const pages = await Promise.all(Array.from({ length: Math.min(book.pages, 40) }, (_, i) => get('pages', `${book.id}:${i}`)));
+      const found = await levelFrom(pages.flatMap((p) => p?.bubbles || []).map((b) => b.text), book.lang).catch(() => null);
+      if (found) await setLevel(book.work, found.level);
+    }
     if (!automatic() || !linked().some((l) => l.auth) || !chapterIn(book.part || book.title, book.series)) return '';
     const { moved, failed } = await sync(books);
     if (moved.length) return `${moved[0].name}, ${moved[0].text}: updated on ${[...new Set(moved.map((m) => m.site))].join(' and ')}${failed.length ? `. ${failed[0].site} will try again later` : ''}`;
     if (failed.length) return `${failed[0].site} wasn’t updated. It will try again later.`;
     return linked().some((l) => Object.keys(l.asks || {}).length) ? 'Not sure which title this is on your list. Pick it in Tracking.' : '';
   },
-  onClose: () => { drawLibrary(); updateBadge(); },
+  onClose: () => { drawLibrary(); updateBadge(); refreshTitle(); },
   changeLanguage: () => showTab('you'),
 });
 
 const saved = await openDb();
 await loadSources();
 await loadLists();
+await loadShelves();
+await loadOwn();
 books = (await all('books')).sort((a, b) => b.added - a.added);
 words = (await all('words')).sort((a, b) => b.added - a.added).map(withCard);
 

@@ -1,13 +1,13 @@
 // Everything is kept on this device in IndexedDB. If the browser refuses
 // (private mode, for example) the app still works, but only until it closes.
-const STORES = ['books', 'pages', 'words', 'models', 'sources', 'lists'];
+const STORES = ['books', 'pages', 'words', 'models', 'sources', 'lists', 'titles', 'catalog', 'dictionaries'];
 const memory = Object.fromEntries(STORES.map((s) => [s, new Map()]));
 let handle = null;
 
 export async function openDb() {
   try {
     handle = await new Promise((resolve, reject) => {
-      const req = indexedDB.open('yallamanga', 4);
+      const req = indexedDB.open('yallamanga', 5);
       req.onupgradeneeded = () => {
         STORES.filter((s) => !req.result.objectStoreNames.contains(s)).forEach((s) => {
           const store = req.result.createObjectStore(s, { keyPath: 'id' });

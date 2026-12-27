@@ -6,10 +6,10 @@ Read `docs/Now.md` (state, next steps), `docs/Decisions.md` (what is settled) an
 
 ## Where things are
 - `app/`: the app. Plain web files, no build step. `app/README.md` explains each file.
-- `pc/`: the Windows starter, which serves the app to a phone on the same Wi-Fi. `pc/build.sh` makes the zip.
+- `pc/`: the Windows starter (also runs straight from the GitHub download), which serves the app to a phone on the same Wi-Fi. `pc/build.sh` makes the zip.
 - `mascot/`: scripts that draw the raccoon, and approved pictures.
 - `tests/`: checks. `setup.sh` once, then `tests/run.sh`.
-- This repo: `al-layl/yallah-manga-new`, private. The older public `YallaManga` repo is a separate demo and is not used.
+- This repo: `al-layl/yallah-manga-new`, **public**, so keep business notes and personal details out of it. GitHub Pages serves it at https://al-layl.github.io/yallah-manga-new/ (root `index.html` leads to `app/`), so a push to `main` updates the live site. The older public `YallaManga` repo is a separate demo and is not used.
 - Private Claude artifact: https://claude.ai/artifact/N2vQNLYTvwBf7gwSJECgH1 (id `aa5490fb-3008-4f43-bead-5759abcf9b84`). It holds the files in `app/`, except its README and tools may differ. Update it as a patch with only the changed files, on top of the live version.
 
 ## Ways of working

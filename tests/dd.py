@@ -9,7 +9,7 @@ with sync_playwright() as p:
     g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_timeout(400)
     pick('#language').click(); shot(); g.locator('.menu button',has_text='French').click(); g.wait_for_timeout(400); print('lang',g.input_value('#language'),'menus',g.locator('.menu').count())
     pick('#dialect').click(); shot(); g.keyboard.press('Escape'); g.wait_for_timeout(400); print('esc closes',g.locator('.menu').count(),g.evaluate('document.activeElement.id'))
-    pick('#look').click(); g.locator('.menu button',has_text='Dark').click(); g.wait_for_timeout(300); pick('#language').click(); shot()
+    g.locator('#look button',has_text='Dark').click(); g.wait_for_timeout(300); pick('#language').click(); shot()
     pick('#language').click(force=True); g.wait_for_timeout(400); print('second tap closes',g.locator('.menu').count())
     pick('#swipe').click(); g.wait_for_timeout(300); g.mouse.click(200,60); g.wait_for_timeout(400); print('tap away closes',g.locator('.menu').count())
     g.focus('#language'); g.keyboard.press('Enter'); g.keyboard.type('ge'); g.keyboard.press('Enter'); g.wait_for_timeout(400); print('keys',g.input_value('#language'))

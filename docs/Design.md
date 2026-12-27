@@ -11,7 +11,7 @@ updated: 2026-12-27
 
 Shapes follow **Luma** from [shadcn/ui](https://ui.shadcn.com) (MIT). Kuma is the layout reference; its branding and artwork are never copied.
 
-**Three colors only: ink, cream paper and one soft red.** Light is the default. Dark, or the phone's own setting, is under You, Look. All values are tokens at the top of `css/app.css`.
+**Three colors only: ink, cream paper and one soft red.** The look follows the phone unless Light or Dark is picked at the top of You. All values are tokens at the top of `css/app.css`.
 
 | Role | Light | Dark |
 |---|---|---|
@@ -32,7 +32,7 @@ Exceptions: site logos, the colored word parts, and whatever is inside people's 
 - One soft red card on a screen at most, and the raccoon lives there.
 - No tilts, thick outlines, action lines or doodles. That was too styled.
 - The manga reader is always black with dark controls. Books follow the chosen look.
-- **Motion:** everything arrives on a long ease (.34s) and leaves quickly (.2s), sheets, dropdowns, reader, study and messages alike. Tabs come in from their own side, pages glide in from the side they were turned from. Off when the device asks for less motion.
+- **Motion:** everything arrives on a long ease (.34s) and leaves quickly (.2s), sheets, dropdowns, reader, study and messages alike. A cover grows into its page or title and shrinks back on leaving (`js/motion.js`). Tabs come in from their own side, pages glide in from the side they were turned from. Only a fade when the device asks for less motion.
 - **Dropdowns** are the app's own (`js/menu.js`), never the browser's. The real select stays underneath and keeps the value.
 - Delete never sits on a list row.
 - Site logos are the sites' own marks from `simple-icons`, unchanged. Never draw one. Bangumi shows initials.

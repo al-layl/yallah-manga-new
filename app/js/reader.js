@@ -5,14 +5,18 @@ import { showBlob, decode } from './picture.js';
 import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
 import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
-import { languageOf, nameOf, needsClaude, sameLanguage, translateWithClaude, explainWord, claudeIsHere, explain } from './dialects.js';
-import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate } from './translate.js';
+import { languageOf, nameOf, sameLanguage, spokenLetter } from './dialects.js';
+import { spoken } from './spoken-words.js';
+import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate, EDITION } from './translate.js';
 import { glossFor } from './gloss.js';
+import { lookInOwn } from './own-dictionary.js';
 import { target } from './target.js';
+import { move, lately } from './motion.js';
+import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 3; // pages read by an older version are read again
+const PAGE_VERSION = 4; // pages read by an older version are read again
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -53,22 +57,27 @@ function pageAt(index) {
 
 const readable = () => sameLanguage(current.book.lang, target());
 
-export async function openBook(book) {
-  pages = new Map();
-  current = { book };
-  zoomed = false;
-  const possible = needsClaude(target()) || canTranslate(route(book.lang, target()));
-  translated = !readable() && possible;
+function show(book) {
   $('reader').hidden = false;
   $('reader').classList.toggle('book-open', !!book.text);
   $('app').inert = true;
   $('reader-title').textContent = book.title;
   $('seek').max = book.pages;
   showControls(false);
-  // The dictionary for the words that can be held now. The other one waits until it is needed.
-  loadWords(translated ? languageOf(target()) : book.lang).catch(() => {});
-  await showPage(book.last);
+}
+export async function openBook(book) {
+  pages = new Map();
+  current = { book };
+  zoomed = false;
+  const possible = canTranslate(route(book.lang, target()));
+  translated = !readable() && possible;
+  let first;
+  await move('open', () => { show(book); first = showPage(book.last); return first; }, { from: () => ($('title-page').hidden ? lately() : $('t-cover')), to: () => (book.text ? null : $('page')) });
+  await first;
   if (current?.book !== book) return;
+  // The dictionary for the words that can be held now. The other one waits until it is needed.
+  loadFonts().then(() => { if (current?.book === book) drawPage(); });
+  loadWords(translated ? languageOf(target()) : book.lang).catch(() => {});
   if (translated && !(await translatorAllowed())) {
     translated = false;
     say('Showing the original. You can translate it from the options.');
@@ -78,8 +87,14 @@ export async function openBook(book) {
 }
 
 async function translatorAllowed() {
-  if (needsClaude(target())) return true;
   const { book } = current;
+  // Nothing to fetch for a manga that was translated from first to last.
+  if (!book.text) {
+    const done = (page) => page?.v === PAGE_VERSION && page.bubbles?.every((b) => isDone(b, target()));
+    let i = 0;
+    while (i < book.pages && done(await pageAt(i))) i++;
+    if (i === book.pages) return true;
+  }
   const size = await megabytesNeeded(route(book.lang, target()));
   return !size || ask(`${book.text ? 'Books open' : 'Manga opens'} in ${nameOf(target())} once the ${LANGUAGES[book.lang].name} translator is on this device. Download it now? It is about ${size} MB, once. Wi-Fi is best.`, 'Download', 'Not now');
 }
@@ -149,7 +164,19 @@ function fit() {
   $('stage').classList.toggle('free', zoomed || strip);
 }
 
+/** The page shrinks back to the cover it came from. */
 function closeReader() {
+  if (!current) return;
+  const { id } = current.book;
+  const big = lately()?.classList.contains('art');
+  const cover = () => {
+    if (!$('title-page').hidden) return $('t-cover');
+    const all = [...document.querySelectorAll('#app [data-book]')].filter((b) => b.dataset.book === id && b.offsetParent);
+    return (all.find((b) => b.classList.contains('lead') === !!big) || all[0])?.querySelector('.cover,.art');
+  };
+  move('close', shut, { from: () => (zoomed || current.book.text ? null : $('page')), to: cover });
+}
+function shut() {
   if (current?.url) URL.revokeObjectURL(current.url);
   current = null;
   setSelecting(false);
@@ -189,7 +216,7 @@ $('seek').onchange = () => showPage($('seek').value - 1);
 $('options').onclick = () => {
   const same = readable();
   const { text, lang: own } = current.book;
-  $('view').hidden = same || !(needsClaude(target()) || canTranslate(route(own, target())));
+  $('view').hidden = same || !canTranslate(route(own, target()));
   $('zoom').hidden = $('select').hidden = $('reread').hidden = !!text;
   $('text-size').hidden = !text;
   $('show-original').setAttribute('aria-pressed', !translated);
@@ -227,12 +254,12 @@ let again = false;
 let failed = false; // stop trying until the reader asks
 
 // Offline translations also carry their word matches, which older saves do not have.
-const isDone = (b, to) => b.translations?.[to] && (needsClaude(to) || b.matches?.[to]);
+const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION;
 
 async function nextJob() {
   const { book, index } = current;
   const to = target();
-  const ahead = needsClaude(to) ? 1 : 3;
+  const ahead = 3;
   for (let i = index; i <= Math.min(index + ahead, book.pages - 1); i++) {
     const page = await pageAt(i);
     if (!page) continue;
@@ -259,8 +286,7 @@ async function keepReady() {
     failed = true;
     if (current) {
       say(error?.reading ? 'The page could not be read. Try “Read this page again” in the options.'
-        : needsClaude(target()) ? explain(error?.code)
-          : 'Translation did not work this time. Check your connection and free space, then choose Translated in the options.', true);
+        : 'Translation did not work this time. Check your connection and free space, then choose Translated in the options.', true);
     }
   } finally {
     running = false;
@@ -292,15 +318,12 @@ async function translatePage(page, book, to) {
   const todo = page.bubbles.filter((b) => !isDone(b, to));
   const texts = todo.map((b) => b.text);
   if (isCurrent(page)) say('Translating…', true);
-  let lines;
-  if (needsClaude(to)) lines = await translateWithClaude(LANGUAGES[book.lang].name, to, texts);
-  else {
-    const pairs = route(book.lang, to);
-    await prepare(pairs, (mb, total) => say(`Getting your translator: ${mb} of ${total} MB`, true));
-    const results = await translateBubbles(pairs, texts);
-    lines = results.map((x) => x.text);
-    todo.forEach((b, i) => { b.matches = { ...b.matches, [to]: { english: results[i].english, words: results[i].words } }; });
-  }
+  const pairs = route(book.lang, to);
+  await prepare(pairs, (mb, total) => say(`Getting your translator: ${mb} of ${total} MB`, true));
+  await loadFonts();
+  const results = await translateBubbles(pairs, texts, to, await app.names(book).catch(() => null));
+  const lines = results.map((x) => x.text);
+  todo.forEach((b, i) => { b.matches = { ...b.matches, [to]: { english: results[i].english, words: results[i].words, short: results[i].short, edition: EDITION } }; });
   todo.forEach((b, i) => { b.translations = { ...b.translations, [to]: lines[i] }; });
   await put('pages', page);
   if (!isCurrent(page)) return;
@@ -329,22 +352,42 @@ function drawPage() {
   labels = new Map();
   if (!translated) return;
   const { clientWidth: W, clientHeight: H } = $('page');
+  const to = target();
+  const language = languageOf(to);
+  const inner = [];
   for (const b of page.bubbles || []) {
-    const text = b.translations?.[target()];
-    if (!text) continue;
+    if (!b.translations?.[to]) continue;
     const ink = b.ink || { x: b.x + b.w * 0.15, y: b.y + b.h * 0.15, w: b.w * 0.7, h: b.h * 0.7 };
-    const patch = el('i');
+    // The middle of the old lettering is where the letterer wanted it; the bubble says how far it can reach.
+    const cx = ink.x + ink.w / 2;
+    const cy = ink.y + ink.h / 2;
+    const room = { w: b.w * W, h: b.h * H, square: !!(b.square || b.loose), dx: (cx - b.x - b.w / 2) * W, dy: (cy - b.y - b.h / 2) * H };
+    if (Math.abs(room.dx) > room.w * 0.16) room.dx = 0;
+    if (Math.abs(room.dy) > room.h * 0.16) room.dy = 0;
+    const letter = (b.letter || 0.011) * H;
+    const limits = { least: zoomed ? 9 : 7.5, most: Math.max(15, Math.min(zoomed ? 60 : 34, H / 24)) };
+    let text = b.translations[to];
+    let cut = splitWords(text, language);
+    let plan = layOut(cut, language, room, Math.max(letter, 7), limits);
+    // Too tight: a shorter way to say it, when that lets the letters be clearly larger.
+    const short = b.matches?.[to]?.short;
+    if (short && short !== text && (!plan.fits || plan.size < plan.wanted * 0.8)) {
+      const other = splitWords(short, language);
+      const again = layOut(other, language, room, Math.max(letter, 7), limits);
+      if (again.fits && (!plan.fits || again.size > plan.size * 1.1)) { text = b.translations[to] = short; cut = other; plan = again; }
+    }
+    const patch = el('i', { className: b.dark ? 'dark' : '' });
     Object.assign(patch.style, { left: `${ink.x * W - 2}px`, top: `${ink.y * H - 2}px`, width: `${ink.w * W + 4}px`, height: `${ink.h * H + 4}px` });
-    const label = el('p', { lang: languageOf(target()), dir: 'auto' }, el('span', {}, ...splitWords(text, languageOf(target())).map((part) => el('span', { textContent: part }))));
+    const spans = cut.flatMap((part, i) => { const s = el('span', { textContent: part }); return plan.breaks.has(i) ? [s, el('br')] : [s]; });
+    const label = el('p', { lang: language, dir: 'auto', className: `${b.dark ? 'dark' : ''}${plan.fits ? '' : ' loose'}` }, el('span', {}, ...spans));
     labels.set(b, label);
-    const w = b.w * W * 0.84;
-    const h = b.h * H * 0.8;
-    Object.assign(label.style, { left: `${b.x * W + (b.w * W - w) / 2}px`, top: `${b.y * H + (b.h * H - h) / 2}px`, width: `${w}px`, height: `${h}px` });
-    $('covers').append(patch, label);
-    const inside = label.firstChild;
-    let size = Math.min(zoomed ? 44 : 24, Math.max(12, H / 30));
-    do label.style.fontSize = `${size}px`; while ((inside.offsetHeight > h + 1 || inside.offsetWidth > w + 1 || label.scrollWidth > w + 2) && (size -= 0.5) >= 6);
+    label.style.font = fontOf(language, plan.size);
+    label.style.lineHeight = lineOf(language);
+    Object.assign(label.style, { left: `${(b.x + b.w / 2) * W + room.dx - room.w / 2}px`, top: `${(b.y + b.h / 2) * H + room.dy - room.h / 2}px`, width: `${room.w}px`, height: `${room.h}px` });
+    $('covers').append(patch);
+    inner.push(label);
   }
+  $('covers').append(...inner); // lettering goes over every patch, never under one
   drawMarks();
 }
 
@@ -507,7 +550,7 @@ async function readBox(box) {
     await put('pages', page);
     if (!isCurrent(page)) return;
     say('');
-    translated = !readable() && (needsClaude(target()) || canTranslate(route(current.book.lang, target())));
+    translated = !readable() && canTranslate(route(current.book.lang, target()));
     keepReady();
     openWord(page.bubbles.at(-1), null);
   } catch (error) {
@@ -607,7 +650,6 @@ async function openWord(bubble, letter, which) {
   if (!$('word-window').open) $('word-window').showModal();
   place();
   remember('held', '1');
-  claudeIsHere().then((yes) => { $('ask-claude').hidden = !yes; });
   const start = letter === null ? parts.findIndex(isWord) : await wordAt(letter);
   if (held === bubble && start >= 0) tapWord(start);
 }
@@ -703,6 +745,11 @@ async function tapWord(i) {
     console.warn(error); // the card can still be filled in another way
   }
   if (mine !== lookup || held !== bubble) return;
+  const own = lookInOwn(lang, parts[i]).map((m) => ({ ...m, length: parts[i].length, seen: parts[i] }));
+  // A dialect's own dictionary knows its words better than the standard one does.
+  const letter = side === 'shown' && spokenLetter(target());
+  const everyday = letter && spoken(letter, parts[i]);
+  matches = target().includes('-') && side === 'shown' ? [...(everyday ? [everyday] : []), ...own, ...matches] : [...matches, ...own];
   matches.length ? choose(i, matches, matches[0]) : pick(i, i);
 }
 
@@ -747,7 +794,7 @@ function showPieces(next) {
   $('pop-parts').replaceChildren(...(pieces ? drawParts(pieces, lang) : []));
 }
 
-// No dictionary entry: the word it was translated from explains it, or Claude does.
+// No dictionary entry: the word it was translated from explains it.
 async function findMeaning(word) {
   const mine = ++lookup;
   const to = target();
@@ -757,23 +804,14 @@ async function findMeaning(word) {
   let card = null;
   try {
     if (side === 'shown' && bubble.matches?.[to]) card = (await glossFor({ word, bubble, from: spoken, to })) || (await glossFor({ word: parts.slice(range[0], range[1] + 1).join(''), bubble, from: spoken, to }));
-    else if (side === 'original' && !needsClaude(to)) {
+    else if (side === 'original') {
       const pairs = route(spoken, to);
       if (pairs.length && isReady(pairs)) card = { meaning: (await translate(pairs, [word]))[0].replace(/[.。]$/, '') };
-    } else if (needsClaude(to)) card = await claudeCard(word);
+    }
   } catch (error) {
     console.warn(error);
   }
   if (mine === lookup && held === bubble && !$('meaning').value) fill(card);
-}
-
-function claudeCard(word) {
-  const learning = side === 'shown' ? nameOf(target()) : LANGUAGES[current.book.lang].name;
-  return explainWord({
-    word, sentence, language: learning,
-    original: side === 'shown' ? held.text : undefined,
-    into: lang === 'en' ? (side === 'shown' ? LANGUAGES[current.book.lang].name : nameOf(target())) : 'English',
-  });
 }
 
 function fill(card) {
@@ -784,19 +822,6 @@ function fill(card) {
   $('meaning').value = /^[A-Z][a-z]/.test(meaning) ? meaning[0].toLowerCase() + meaning.slice(1) : meaning;
   refresh();
 }
-
-$('ask-claude').onclick = async () => {
-  if (!range) return;
-  const bubble = held;
-  const mine = ++lookup;
-  $('pop-meaning').textContent = 'Asking Claude…';
-  try {
-    const card = await claudeCard(parts.slice(range[0], range[1] + 1).join('').trim());
-    if (mine === lookup && held === bubble) fill(card);
-  } catch (error) {
-    if (mine === lookup && held === bubble) $('pop-meaning').textContent = explain(error?.code);
-  }
-};
 
 $('line-edit').oninput = () => {
   sentence = $('line-edit').value;
@@ -839,9 +864,9 @@ async function panelPicture(page, b, shown) {
 
 function letter(ctx, text, language, b, X, Y, sx, sy) {
   const ink = b.ink || b;
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = b.dark ? '#000' : '#fff';
   ctx.fillRect(X(ink.x) - 3, Y(ink.y) - 3, ink.w * sx + 6, ink.h * sy + 6);
-  ctx.fillStyle = '#11141a';
+  ctx.fillStyle = b.dark ? '#fff' : '#11141a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.direction = language === 'ar' ? 'rtl' : 'ltr';
@@ -851,7 +876,7 @@ function letter(ctx, text, language, b, X, Y, sx, sy) {
   let lines = [];
   let size = 34;
   for (; size > 7; size -= 1) {
-    ctx.font = `600 ${size}px -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif`;
+    ctx.font = fontOf(language, size);
     lines = [''];
     for (const word of words) {
       if (lines.at(-1) && isWord(word) && ctx.measureText(lines.at(-1) + word).width > w) lines.push(word);

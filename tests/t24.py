@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 H={'access-control-allow-origin':'*'}; got=[]
 EP=[{"name":"ep01_Potion-of-Flight","total_pages":2,"translated_languages":["en","ja","kr","cn","fr"]},{"name":"ep08_Pepper-s-Birthday-Party","total_pages":1,"translated_languages":["en"]}]
-IMG=open('/tmp/p1.png','rb').read()
+import io; _b=io.BytesIO(); Image.open('/home/claude/yallamanga-app/sample/page-1.jpg').convert('RGB').save(_b,'PNG'); IMG=_b.getvalue()
 NS='xmlns="http://www.w3.org/2005/Atom"'
 def h(rt):
     u=unquote(rt.request.url); got.append(u); f=lambda b,t,s=200:rt.fulfill(status=s,headers=H,content_type=t,body=b)
@@ -33,9 +33,9 @@ with sync_playwright() as p:
     g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); g.click('[data-tab=discover]'); g.locator('#discover-intro button',has_text='Free manga').click(); shot()
     for i in range(3): g.locator('#sources-list button').nth(i).click(); g.wait_for_timeout(900)
     print('buttons',g.locator('#sources-list button').all_inner_texts(),g.inner_text('#sources-status')); g.click('#sources-sheet .close'); g.wait_for_timeout(1500); shot(); print('titles',g.locator('#discover-body .book b').all_inner_texts()[:5]); print('gutenberg asked',[x for x in got if 'query' in x][:1])
-    g.locator('#discover-body .book',has_text='Pepper').first.click(); g.wait_for_timeout(600); print('eps',g.locator('#title-chapters button').all_inner_texts(),g.inner_text('#title-sheet')[:70].replace('\n',' / ')); shot(); g.locator('#title-chapters button').first.click(); g.wait_for_timeout(5000); print('open',g.inner_text('#reader-title'),g.text_content('#count')); shot(); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader'); g.wait_for_timeout(300)
-    g.locator('#discover-body .book',has_text='Alice').first.click(); g.wait_for_timeout(700); print('alice ways',g.locator('#title-chapters button').count()); g.locator('#title-chapters button').first.click(); g.wait_for_timeout(2500); print('open',g.inner_text('#reader-title')); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader'); g.wait_for_timeout(300)
-    g.locator('#discover-body .book',has_text='Give My').first.click(); g.wait_for_timeout(700); print('bj',g.locator('#title-chapters button').count(),g.inner_text('#title-sheet')[:80].replace('\n',' / ')); g.locator('#title-chapters button').first.click(); g.wait_for_timeout(5000); print('open',g.inner_text('#reader-title'),g.text_content('#count')); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader') ; g.wait_for_timeout(300)
+    g.locator('.own .book',has_text='Pepper').first.click(); g.wait_for_timeout(1200); print('eps',g.locator('.c-name').all_inner_texts(),g.inner_text('#t-head')[:70].replace('\n',' / ')); shot(); g.locator('.c-name').first.click(); g.wait_for_timeout(5000); print('open',g.inner_text('#reader-title'),g.text_content('#count')); shot(); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader'); g.wait_for_timeout(300); g.click('#t-back'); g.wait_for_timeout(400)
+    g.locator('.own .book',has_text='Alice').first.click(); g.wait_for_timeout(700); print('alice ways',g.locator('.c-name').count()); g.locator('.c-name').first.click(); g.wait_for_timeout(2500); print('open',g.inner_text('#reader-title')); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader'); g.wait_for_timeout(300); g.click('#t-back'); g.wait_for_timeout(400)
+    g.locator('.own .book',has_text='Give My').first.click(); g.wait_for_timeout(700); print('bj',g.locator('.c-name').count(),g.inner_text('#t-head')[:80].replace('\n',' / ')); g.locator('.c-name').first.click(); g.wait_for_timeout(5000); print('open',g.inner_text('#reader-title'),g.text_content('#count')); g.mouse.click(196,426); g.wait_for_timeout(300); g.click('#close-reader'); g.wait_for_timeout(300); g.click('#t-back'); g.wait_for_timeout(400)
     g.fill('#find-title','cat'); g.wait_for_timeout(1500); print('search',[x for x in got if 'l.en+' in x or 'l.en cat' in x][-1:]); g.fill('#find-title','')
     print('inkcrate:',link('https://raw.test/community.json')); print('friend:',link('https://raw.test/mylist.json')); g.click('#sources-sheet .close'); g.wait_for_timeout(300); print('homepage:',link('https://home.site')); b.close()
 o=Image.new('RGB',(4*413+20,892),'#d9cfba')

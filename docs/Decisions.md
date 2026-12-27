@@ -16,11 +16,21 @@ updated: 2026-12-27
 | Yomitan is a reference for behavior only | It is GPL, so no code was copied |
 | Source-neutral manifest support | Readers may add compatible repositories for content they have permission to access. No built-in third-party repositories. |
 | Kuma is a layout reference only | No copied branding |
-| Discover is rows: hot, popular, new, genres, levels | The level picker on top was not wanted |
+| Discover comes from AniList, never by source; a title shows once | Asked for. MyAnimeList's terms are for noncommercial use; AniList is free up to $150 a month of revenue, then needs a license |
+| The app works on its own, with nothing from Claude | It is meant to be a standalone app |
+| All dialects stay, marked Beta or standard where they are weak | Asked for |
+| No NLLB | Its license forbids commercial use |
+| The level is worked out, never asked | Asked for |
+| No legal warning on titles; one short line the first time an extension is turned on | Asked for |
+| Look follows the phone until changed | Asked for dark mode |
+| Bubbles are lettered in Playpen Sans Arabic and Comic Neue, never larger than the original lettering | The system font looked too big and out of place. Both are free to sell (SIL OFL) |
+| When a line does not fit, a shorter wording with the same meaning is used before the letters shrink | Asked for: it should look like a professional translation |
+| With nobody named, spoken Arabic speaks to a man | The model picked a gender at random |
+| Copy with the most chapters opens first; titles no source has still show | Our pick, to be judged in use |
 | Impeccable installed as text, hooks off | Its advice is useful without running its program on every edit |
 | Tracking page replaces "Link a reading list" | Laid out like Kuma's Tracking page, as asked |
 | Raccoon mascot, the chibi Sneak in a hoodie | Chosen over a koala and the old cat. Inky and flat versions felt AI made |
 | Soft light look with a fading cover, replacing doodles and tilts | Picked from three pitches, then "a little simpler", plus the fade from the third |
 | Explicitly enabled extensions execute in an isolated worker | Checksum verification, limited public HTTPS requests and a separate PC relay keep saved sign-ins and local services outside the extension runtime |
 | Finishing a chapter updates tracking sites | It should push progress, not only read lists |
-| Code lives in a private GitHub repo, new and separate from the old public one | So any chat can pick it up |
+| Code lives on GitHub in `yallah-manga-new`. It was meant to be private but GitHub lists it as public | So any chat can pick it up |

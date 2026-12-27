@@ -1,18 +1,31 @@
 // Page translation on the device. Models are fetched once, then kept in storage.
 // Everything goes through English: Japanese to Arabic is ja-en, then en-ar.
 import { get, put, all, remove } from './db.js';
+import { spokenLetter, languageOf } from './dialects.js';
+import { readyRules, regional } from './dialect-rules.js';
+import { hideNames } from './names.js';
+import { steady, shout, toOne } from './speech.js';
+import { spoken } from './spoken-words.js';
 
-const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39 }; // MB to download
+const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39, // MB to download
+  'en-de': 37, 'en-ja': 50, 'en-ko': 52, 'en-zh': 50, 'es-en': 37, 'fr-en': 37, 'pt-en': 37, 'de-en': 37, 'ar-en': 37, 'en-ar-dialects': 65 };
+// These are not among the app's own files. They come from the npm package they are published in, at a fixed version.
+const ELSEWHERE = { 'en-de': '2026.1125.0', 'en-ja': '2026.1125.0', 'en-ko': '2026.1125.0', 'en-zh': '2026.1125.0', 'es-en': '2026.1125.0', 'fr-en': '2026.1125.0', 'pt-en': '2026.1206.0', 'de-en': '2026.1125.0', 'ar-en': '2026.1211.0' };
+export const SPOKEN = 'en-ar-dialects';
+const homeOf = (pair) => (ELSEWHERE[pair] ? `https://cdn.jsdelivr.net/npm/@langle/mt-${pair}@${ELSEWHERE[pair]}/` : new URL(`models/${pair}/`, document.baseURI).href);
 
 let worker = null;
 let loaded = '';
 let calls = new Map();
 let count = 0;
 
-export function route(from, to) {
+/** The translators a page goes through, by way of English. A spoken dialect has a last step of its own. */
+export function route(from, target) {
+  const to = languageOf(target);
   if (from === to) return [];
   if (to === 'en') return [`${from}-en`];
-  return from === 'en' ? [`en-${to}`] : [`${from}-en`, `en-${to}`];
+  const last = spokenLetter(target) ? SPOKEN : `en-${to}`;
+  return from === 'en' ? [last] : [`${from}-en`, last];
 }
 
 export const canTranslate = (pairs) => pairs.length > 0 && pairs.every((pair) => pair in SIZES);
@@ -24,7 +37,7 @@ export async function megabytesNeeded(pairs) {
 }
 
 export const installed = async () => (await all('models')).map((m) => ({ pair: m.id, size: SIZES[m.id] }));
-export const uninstall = (pair) => { stop(); return remove('models', pair); };
+export const uninstall = (pair) => { stop(); hush(); return remove('models', pair); };
 
 function stop() {
   worker?.terminate();
@@ -49,17 +62,19 @@ async function fetchBytes(path) {
 }
 
 async function fetchModel(pair, onBytes) {
-  const manifest = await (await fetch(new URL(`models/${pair}/manifest.json`, document.baseURI))).json();
+  const home = homeOf(pair);
+  const manifest = await (await fetch(`${home}manifest.json`)).json();
   const files = {};
   for (const [name, file] of Object.entries(manifest.files)) {
     const chunks = [];
     for (const part of file.parts) {
-      const chunk = await fetchBytes(`models/${pair}/${part.path}`);
+      const chunk = await fetchBytes(home + part.path);
       if (chunk.byteLength !== part.size) throw new Error('A translation file arrived incomplete');
       chunks.push(chunk);
       onBytes(part.size);
     }
-    const bytes = await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const whole = new Blob(chunks);
+    const bytes = await (whole.size === file.size ? whole : new Response(whole.stream().pipeThrough(new DecompressionStream('gzip')))).arrayBuffer();
     if (bytes.byteLength !== file.size) throw new Error('A translation file is damaged');
     files[name] = bytes;
   }
@@ -69,16 +84,75 @@ async function fetchModel(pair, onBytes) {
   return model;
 }
 
-export const isReady = (pairs) => !!worker && loaded === pairs.join();
+const plain = (pairs) => pairs.filter((pair) => pair !== SPOKEN);
+export const isReady = (pairs) => !pairs.includes(SPOKEN) && !!worker && loaded === pairs.join();
 
+/* The spoken Arabic model runs in a worker of its own. */
+let speaker = null;
+let speaking = new Map();
+function hush() {
+  speaker?.terminate();
+  speaker = null;
+  speaking.forEach(({ reject }) => reject(new Error('Translator stopped')));
+  speaking = new Map();
+}
+function speak(type, data = {}) {
+  const id = ++count;
+  return new Promise((resolve, reject) => { speaking.set(id, { resolve, reject }); speaker.postMessage({ id, type, ...data }); });
+}
+async function prepareSpeaker(files) {
+  speaker = new Worker(new URL('js/dialect-worker.js', document.baseURI), { type: 'module' });
+  speaker.onmessage = ({ data: { id, result, error } }) => {
+    const waiting = speaking.get(id);
+    speaking.delete(id);
+    error ? waiting?.reject(new Error(error)) : waiting?.resolve(result);
+  };
+  speaker.onerror = () => hush();
+  try { await speak('start', { files }); } catch (error) { hush(); throw error; }
+}
+const SENTENCE = /[^.!?…]+[.!?…]*["”’]?\s*/g;
+/** English lines into spoken Arabic. The model was taught one sentence at a time, so it is asked that way.
+ *  Gives { text, short }: the best wording, and a shorter one that means the same for a small bubble. */
+async function sayIn(letter, lines) {
+  const cut = lines.map((line) => (line.match(SENTENCE) || [line]).map((s) => s.trim()).filter((s) => /\p{L}|\d/u.test(s)));
+  const noise = (s) => shout(s, 'ar');
+  const said = await speak('translate', { lines: cut.flat().filter((s) => !noise(s)).map((s) => `${letter} ${s}`) });
+  let at = 0;
+  return cut.map((sentences) => {
+    const best = [];
+    const short = [];
+    for (const s of sentences) {
+      if (noise(s)) { best.push(noise(s)); short.push(noise(s)); continue; }
+      const ways = said[at++];
+      const end = s.match(/[!?…]+$/)?.[0].replaceAll('?', '؟') || (/\.{2,}$/.test(s) ? '…' : '');
+      const finish = (text) => {
+        let one = toOne(text, s, (w) => spoken(letter, w));
+        // The one king of all the pirates, not a king of some.
+        if (/\bking of the pirates\b/i.test(s)) one = one.replace(/ملك (ال)?قراصنة/, 'ملك القراصنة');
+        return end && !/[!؟…]$/.test(one) ? one.replace(/[.،]*$/, end) : one; };
+      const top = ways[0] || { text: '', score: 0 };
+      const less = ways.filter((w) => w.score > top.score - 0.3 && w.text.length > top.text.length * 0.45).sort((a, b) => a.text.length - b.text.length)[0] || top;
+      best.push(finish(top.text));
+      short.push(finish(less.text));
+    }
+    return { text: best.join(' '), short: short.join(' ') };
+  });
+}
 /** Gets the engine and models ready. `onProgress(mb, totalMb)` runs while downloading. */
-export async function prepare(pairs, onProgress = () => {}) {
-  if (worker && loaded === pairs.join()) return;
-  const total = await megabytesNeeded(pairs);
+export async function prepare(steps, onProgress = () => {}) {
+  const pairs = plain(steps);
+  const spoken = steps.includes(SPOKEN);
+  const ready = () => !pairs.length || (!!worker && loaded === pairs.join());
+  if (!spoken) hush();
+  if (ready() && (!spoken || speaker)) return;
+  const total = await megabytesNeeded(steps);
   let got = 0;
   const models = [];
+  const counted = (n) => { got += n / 1e6; onProgress(Math.min(Math.round(got), total), total); };
+  if (spoken && !speaker) await prepareSpeaker(((await get('models', SPOKEN)) || (await fetchModel(SPOKEN, counted))).files);
+  if (ready()) return;
   for (const pair of pairs) {
-    models.push((await get('models', pair)) || (await fetchModel(pair, (n) => { got += n / 1e6; onProgress(Math.min(Math.round(got), total), total); })));
+    models.push((await get('models', pair)) || (await fetchModel(pair, counted)));
   }
   // One route at a time: phones do not have memory for more.
   stop();
@@ -100,15 +174,27 @@ export async function prepare(pairs, onProgress = () => {}) {
 }
 
 // Comics are lettered in capitals, which translators read poorly.
-function sentenceCase(text) {
-  if (/[a-z]/.test(text)) return text;
-  return text.toLowerCase().replace(/(^|[.!?…]\s+)([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/\bi\b/g, 'I');
+function sentenceCase(text, keep = []) {
+  // One small letter misread among the capitals must not hide them: “ITs POSSIBLE”.
+  const small = (text.match(/[a-z]/g) || []).length;
+  const large = (text.match(/[A-Z]/g) || []).length;
+  if (small > large * 0.5) return text;
+  let out = text.toLowerCase().replace(/(^|[.!?…]\s*["']?)([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/\bi(?=$|[^\p{L}])/gu, 'I')
+    .replace(/\b(it|that|what|there|here|he|she|who|where)s (?=(a|an|the|not|just|so|too|all|possible|impossible|time|over|been|going|like|your|my|his|her|no)\b)/gi, "$1's ");
+  for (const name of keep) out = out.replace(new RegExp(`\\b${name}\\b`, 'gi'), name);
+  return out;
 }
-
+/** An English line made ready, with its names taken out: { text, shown, back }. */
+function readied(line, names, language, egyptian) {
+  const calm = steady(line);
+  const { text, back } = names?.size ? hideNames(calm, names, language, egyptian) : { text: calm, back: (x) => x };
+  const own = names ? [...names.values()] : [];
+  return { text: sentenceCase(text, ['Ahmad', 'Omar', 'Khaled', 'Ali', ...own]), shown: sentenceCase(calm, own), back };
+}
 const capital = (text) => text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
 export async function translate(pairs, texts) {
-  const input = pairs[0].startsWith('en-') ? texts.map(sentenceCase) : texts;
+  const input = pairs[0].startsWith('en-') ? texts.map((t) => sentenceCase(t)) : texts;
   return (await call('translate', { pairs, texts: input })).map(capital);
 }
 
@@ -137,13 +223,35 @@ async function matchWords(pair, texts) {
   });
 }
 
-/** Translates speech bubbles. Each result is { text, english, words: [[shown word, source word]] }. */
-export async function translateBubbles(pairs, texts) {
-  const last = pairs.at(-1);
+/** Raised when translations get better, so pages done before are done again. */
+export const EDITION = 3;
+/** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
+ *  Each result is { text, short, english, words: [[shown word, source word]] }. */
+export async function translateBubbles(pairs, texts, target, names) {
+  const language = languageOf(target);
+  const letter = pairs.includes(SPOKEN) ? spokenLetter(target) : '';
+  const own = pairs[0].startsWith('en-') || pairs[0] === SPOKEN;
+  const toEnglish = pairs[0].endsWith('-en');
+  await readyRules(target);
+  if (toEnglish && pairs.length === 1) {
+    const out = await translate(pairs, texts);
+    const words = typeof Intl.Segmenter === 'function' ? await matchWords(pairs[0], texts) : texts.map(() => []);
+    return out.map((text, i) => ({ text: regional(target, text), english: '', words: words[i].map(([shown, source]) => [regional(target, shown), source]) }));
+  }
   // By way of English, the English is kept: it explains the words to a learner.
-  let input = pairs[0].startsWith('en-') ? texts.map(sentenceCase) : texts;
-  if (pairs.length > 1) input = await translate(pairs.slice(0, 1), input);
-  const out = await translate([last], input);
-  const words = typeof Intl.Segmenter === 'function' ? await matchWords(last, input) : input.map(() => []);
-  return out.map((text, i) => ({ text, english: last.startsWith('en-') ? input[i] : '', words: words[i] }));
+  const english = own ? texts : await translate(pairs.slice(0, 1), texts);
+  const lines = english.map((line) => readied(line, names, language, letter === 'E'));
+  if (letter) {
+    const said = await sayIn(letter, lines.map((l) => l.text));
+    return said.map(({ text, short }, i) => ({ text: lines[i].back(text), short: lines[i].back(short), english: lines[i].shown, words: [] }));
+  }
+  const last = [pairs.at(-1)];
+  const noise = lines.map((l) => shout(l.text, language));
+  const input = lines.map((l) => l.text);
+  const out = await translate(last, input);
+  const words = typeof Intl.Segmenter === 'function' ? await matchWords(last[0], input) : input.map(() => []);
+  return out.map((text, i) => ({
+    text: noise[i] || lines[i].back(regional(target, text)), english: lines[i].shown,
+    words: words[i].map(([shown, source]) => [lines[i].back(regional(target, shown)), source]),
+  }));
 }

@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "from": "en",
+ "to": "ar-dialects",
+ "license": "MIT, guymorlan/English2Dialect",
+ "files": {
+  "encoder": {
+   "size": 35889742,
+   "parts": [
+    {
+     "path": "encoder-1.bin",
+     "size": 20000000
+    },
+    {
+     "path": "encoder-2.bin",
+     "size": 4180457
+    }
+   ]
+  },
+  "decoder": {
+   "size": 59455960,
+   "parts": [
+    {
+     "path": "decoder-1.bin",
+     "size": 20000000
+    },
+    {
+     "path": "decoder-2.bin",
+     "size": 20000000
+    },
+    {
+     "path": "decoder-3.bin",
+     "size": 616529
+    }
+   ]
+  },
+  "vocab": {
+   "size": 1204341,
+   "parts": [
+    {
+     "path": "vocab-1.bin",
+     "size": 349444
+    }
+   ]
+  }
+ }
+}

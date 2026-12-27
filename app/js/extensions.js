@@ -4,6 +4,7 @@
 // to the selected source's declared origin. Never give it the library relay or keys.
 import { publicReach } from "./relay.js";
 import { sha256 } from "./checksum.js";
+import { pictureType } from "./image-type.js";
 const fail = (message) => Object.assign(new Error(message), { plain: true });
 
 function publicUrl(value, base) {
@@ -32,7 +33,7 @@ export function extensionEntry(s, base, lang = '') {
       rateLimitMs: Math.min(10000, Math.max(500, Number(s.rateLimitMs) || 500)),
       supportsSearch: s.supportsSearch !== false, isNsfw: s.isNsfw === true,
       about: 'Community extension · ' + new URL(url).host + (s.isNsfw ? ' · mature content' : ''),
-      license: 'Unsigned third-party code; only use sources you trust and have permission to read.' };
+      license: '' };
   } catch { return null; }
 }
 
@@ -65,7 +66,14 @@ async function download(url, max, signal, options = {}) {
 // self-contained; do not close over application state.
 export function workerMain() {
   const send = self.postMessage.bind(self);
-  self.onmessage = ({ data: { bundle, config, method, args, cache } }) => {
+  // Kept between turns, so each turn only has to send what is new.
+  let cache = {};
+  let job = null;
+  let make = null;
+  self.onmessage = ({ data }) => {
+    if (data.bundle !== undefined) { job = data; cache = Object.create(null); make = null; }
+    for (const [key, item] of data.items || []) cache[key] = item;
+    const { bundle, config, method, args } = job;
     let missing = null;
     function rpc(op, ...params) {
       const key = JSON.stringify([op, ...params]);
@@ -83,7 +91,7 @@ export function workerMain() {
       const address = absolute(url, config.url + '/');
       const r = rpc('http', address, method, body, headers);
       current = address;
-      return r;
+      return { ...r };
     }
     function checked(url, method, body, headers) {
       const r = http(url, method, body, headers);
@@ -111,7 +119,8 @@ export function workerMain() {
         all: (pattern, flags, value) => [...String(value).matchAll(new RegExp(pattern, flags.includes('g') ? flags : flags + 'g'))].map((m) => Array.from(m)) },
       stripTags: (html) => rpc('text', String(html)), decodeEntities: (html) => rpc('text', String(html)) };
     try {
-      const api = new Function('host', bundle + '\n;return typeof SourceBundle === "object" ? SourceBundle : null;')(host);
+      make ||= new Function('host', bundle + '\n;return typeof SourceBundle === "object" ? SourceBundle : null;');
+      const api = make(host);
       if (!api || typeof api[method] !== 'function') throw new Error('This extension does not implement ' + method + '.');
       const result = api[method](...args);
       if (missing) send({ type: 'need', ...missing });
@@ -123,6 +132,8 @@ export function workerMain() {
     }
   };
 }
+
+const weigh = ({ value, error }) => (error ? error.length : [value].flat().reduce((sum, v) => sum + (typeof v === 'string' ? v.length : (v?.html?.length || 0) * 2 + (v?.text?.length || 0) * 2 + (v?.body?.length || 0) + 100), 0));
 
 function frameMain(workerCode) {
   addEventListener('message', (event) => {
@@ -139,8 +150,12 @@ function frameMain(workerCode) {
   }, { once: true });
 }
 
+// A long series has over a thousand chapters, and each row is read in several steps.
+const MOST_NODES = 60000, MOST_TURNS = 6000, MOST_DATA = 80_000_000;
+const TOO_LONG = 'This list is too long for the app to open.';
+
 async function runBundle(bundle, source, method, args) {
-  const cache = Object.create(null), nodes = [];
+  const known = new Set(), nodes = [], groups = [];
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.setAttribute('sandbox', 'allow-scripts');
@@ -160,12 +175,30 @@ async function runBundle(bundle, source, method, args) {
     return t.content;
   }
   function describe(node) {
-    if (nodes.length > 10000) throw fail('The extension selected too many HTML nodes.');
+    if (nodes.length > MOST_NODES) throw fail('This list is too long for the app to open.');
     const id = nodes.push(node) - 1;
     const text = (node.textContent || '').trim().replace(/\s+/g, ' ');
     return { id, attrs: Object.fromEntries(Array.from(node.attributes || [], (a) => [a.name, a.value])),
       text, ownText: [...node.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(),
       html: node.innerHTML || '', outerHtml: node.outerHTML || '', tag: node.tagName?.toLowerCase() || '' };
+  }
+  const selectIn = (node, selector) => Array.from(node.querySelectorAll(selector)).slice(0, 5000).map(describe);
+  // What is read from one row of a list is nearly always read from the next one too.
+  // Answering for all the rows at once turns thousands of steps into a handful.
+  function wholeList(op, params, first) {
+    const group = groups[params[0]];
+    const found = [first];
+    const items = [];
+    if (group?.length > 1) for (const id of group) {
+      const key = JSON.stringify([op, id, ...params.slice(1)]);
+      if (id === params[0] || known.has(key)) continue;
+      const value = op === 'select' ? selectIn(nodes[id], params[1]) : nodes[id].parentElement ? describe(nodes[id].parentElement) : null;
+      found.push(value);
+      items.push([key, { value }]);
+    }
+    const together = found.flat().filter(Boolean).map((n) => n.id);
+    for (const id of together) groups[id] = together;
+    return items;
   }
   async function broker(op, params) {
     if (op === 'http') {
@@ -179,7 +212,7 @@ async function runBundle(bundle, source, method, args) {
         const key = name.toLowerCase();
         if (typeof value === 'string' && value.length <= 500 && ['accept', 'content-type', 'x-requested-with'].includes(key)) headers.set(key, value);
       }
-      if (++requests > 25) throw fail('The source made too many requests.');
+      if (++requests > 25) throw fail('That source needed too many pages to answer.');
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, last + source.rateLimitMs - Date.now())));
       if (controller.signal.aborted) throw fail('The extension timed out.');
       last = Date.now();
@@ -194,7 +227,7 @@ async function runBundle(bundle, source, method, args) {
     if (op === 'select') {
       const node = nodes[params[0]];
       if (!node || typeof params[1] !== 'string' || params[1].length > 500) throw fail('The extension requested an invalid selector.');
-      return Array.from(node.querySelectorAll(params[1])).slice(0, 1000).map(describe);
+      return selectIn(node, params[1]);
     }
     throw fail('Unsupported extension operation.');
   }
@@ -209,8 +242,8 @@ async function runBundle(bundle, source, method, args) {
       frame.remove();
       if (error) reject(error); else resolve(value);
     };
-    const timeout = setTimeout(() => finish(fail('The source extension timed out.')), 90000);
-    const run = () => channel.port1.postMessage({ bundle, config, method, args, cache });
+    const timeout = setTimeout(() => finish(fail('That source took too long to answer. Try again in a moment.')), 90000);
+    const run = (more) => channel.port1.postMessage(more);
     channel.port1.onmessage = async ({ data }) => {
       if (done) return;
       if (!data || typeof data !== 'object' || busy) return finish(fail('Invalid extension response.'));
@@ -219,23 +252,30 @@ async function runBundle(bundle, source, method, args) {
         if (!Array.isArray(data.result) || data.result.length > 5000) return finish(fail('Invalid or oversized extension results.'));
         return finish(null, data.result);
       }
-      if (data.type !== 'need' || ++turns > 800 || typeof data.key !== 'string' || !Array.isArray(data.params)) return finish(fail('The extension exceeded its operation limit.'));
+      if (data.type !== 'need' || typeof data.key !== 'string' || !Array.isArray(data.params)) return finish(fail('Invalid extension response.'));
+      if (++turns > MOST_TURNS) return finish(fail(TOO_LONG));
       let key;
       try { key = JSON.stringify([data.op, ...data.params]); } catch { return finish(fail('Invalid extension request.')); }
       if (key.length > 4_100_000) return finish(fail('The extension request is too large.'));
-      if (data.key !== key || Object.hasOwn(cache, key)) return finish(fail('The extension sent an invalid request.'));
-      let item;
+      if (data.key !== key || known.has(key)) return finish(fail('The extension sent an invalid request.'));
+      let items;
       busy = true;
-      try { item = { value: await broker(data.op, data.params) }; }
-      catch (error) { item = { error: String(error.message || error).slice(0, 300) }; }
+      try {
+        const value = await broker(data.op, data.params);
+        items = [[key, { value }]];
+        known.add(key);
+        if (data.op === 'select' || data.op === 'parent') items.push(...wholeList(data.op, data.params, value));
+      } catch (error) { items = [[key, { error: String(error.message || error).slice(0, 300) }]]; }
       if (done) return;
-      size += key.length + JSON.stringify(item).length;
-      if (size > 24_000_000) return finish(fail('The extension exceeded its data limit.'));
-      cache[key] = item;
+      for (const [name, item] of items) {
+        known.add(name);
+        size += name.length + weigh(item);
+      }
+      if (size > MOST_DATA) return finish(fail(TOO_LONG));
       busy = false;
-      run();
+      run({ items });
     };
-    frame.onload = () => { if (!done) { frame.contentWindow.postMessage('start', '*', [channel.port2]); run(); } };
+    frame.onload = () => { if (!done) { frame.contentWindow.postMessage('start', '*', [channel.port2]); run({ bundle, config, method, args }); } };
     document.body.append(frame);
   });
 }
@@ -259,8 +299,9 @@ export function extension(source) {
   };
   const asset = async (address) => {
     const { response, blob } = await download(publicUrl(address, source.url + '/').href, 20_000_000);
-    if (!response.ok || !/^image\/(jpeg|png|webp|gif|avif)(?:;|$)/i.test(blob.type)) throw fail('The source did not return a supported image.');
-    return blob;
+    const type = response.ok && await pictureType(blob);
+    if (!type) throw fail('The source did not return a supported image.');
+    return new Blob([blob], { type });
   };
   const rows = (value) => {
     if (!Array.isArray(value)) throw fail('The extension returned invalid results.');

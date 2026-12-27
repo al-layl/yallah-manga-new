@@ -3,6 +3,9 @@
 // it takes a canvas with black text on white and returns { blocks, confidence },
 // where blocks go down to symbols, each with its text and its place on the canvas.
 
+import { findLettering, letterHeight } from './text-finder.js';
+import { mendEnglish } from './read-fix.js';
+
 export const LANGUAGES = {
   ja: { name: 'Japanese', data: 'jpn', vertical: 'jpn_vert', spaces: false, script: /[\u3040-\u30ff\u4e00-\u9fff]/ },
   ko: { name: 'Korean', data: 'kor', spaces: true, script: /[\uac00-\ud7af]/ },
@@ -39,9 +42,9 @@ function loadWorker(code) {
   return workers.get(code);
 }
 
-async function recognize(canvas, code, vertical) {
+async function recognize(canvas, code, vertical, line = false) {
   const worker = await loadWorker(code);
-  await worker.setParameters({ tessedit_pageseg_mode: vertical ? '5' : '6', preserve_interword_spaces: '0' });
+  await worker.setParameters({ tessedit_pageseg_mode: vertical ? '5' : line ? '7' : '6', preserve_interword_spaces: '0' });
   const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
   return { blocks: data.blocks || [], confidence: data.confidence };
 }
@@ -133,19 +136,21 @@ export function findBubbles(image) {
     const solid = (members.length + ink) / (w * h);
     const inkShare = ink / (members.length + ink);
     if (solid < 0.5 || marks < 2 || marks > 400 || inkShare < 0.015 || inkShare > 0.5) continue;
-    bubbles.push({ x: x0 / W, y: y0 / H, w: (x1 - x0 + 1) / W, h: (y1 - y0 + 1) / H, mask: { cell, w, h },
+    bubbles.push({ solid, x: x0 / W, y: y0 / H, w: (x1 - x0 + 1) / W, h: (y1 - y0 + 1) / H, mask: { cell, w, h },
       ink: { x: (x0 + ix0 - 1) / W, y: (y0 + iy0 - 1) / H, w: (ix1 - ix0 + 1) / W, h: (iy1 - iy0 + 1) / H } });
   }
   return bubbles;
 }
 
 // Cuts one area out, whitens everything outside the bubble, and enlarges small text.
-function crop(image, area) {
+function crop(image, area, more = 1) {
   const sx = area.x * image.width;
   const sy = area.y * image.height;
   const sw = area.w * image.width;
   const sh = area.h * image.height;
-  const scale = Math.min(4, Math.max(1, 1700 / image.width), 1800 / Math.max(sw, sh));
+  // Letters are read best at about 38 pixels tall.
+  const wanted = area.letter ? 38 / (area.letter * image.height) : 1700 / image.width;
+  const scale = Math.min(5, Math.max(1, wanted * more), 1900 / Math.max(sw, sh));
   const pad = 24;
   const canvas = canvasOf(sw * scale + pad * 2, sh * scale + pad * 2);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -153,6 +158,11 @@ function crop(image, area) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, sx, sy, sw, sh, pad, pad, sw * scale, sh * scale);
+  if (area.dark) {
+    const shot = ctx.getImageData(pad, pad, Math.round(sw * scale), Math.round(sh * scale));
+    for (let i = 0; i < shot.data.length; i += 4) for (let c = 0; c < 3; c++) shot.data[i + c] = 255 - shot.data[i + c];
+    ctx.putImageData(shot, pad, pad);
+  }
   if (area.mask) {
     const { cell, w, h } = area.mask;
     const shot = ctx.getImageData(pad, pad, Math.round(sw * scale), Math.round(sh * scale));
@@ -282,47 +292,112 @@ function verticalBoxes(canvas, text, rows) {
   });
 }
 
+/** Lays the lines of a bubble side by side, since a short last line is easily missed when they are stacked.
+ *  Gives the long line and how to get back: [{ from, to, dx, dy }]. Null when there is one line or it is not clear. */
+function unrolled(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const { width, height } = canvas;
+  const px = ctx.getImageData(0, 0, width, height).data;
+  const counts = new Uint32Array(height);
+  const lefts = new Int32Array(height).fill(width);
+  const rights = new Int32Array(height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (px[(y * width + x) * 4] < 128) { counts[y]++; if (x < lefts[y]) lefts[y] = x; if (x > rights[y]) rights[y] = x; }
+  let rows = runs(counts);
+  const tall = Math.max(0, ...rows.map((l) => l.size));
+  if (tall < 12) return null;
+  // Dots and dashes can stand apart from their line.
+  rows = rows.reduce((out, l) => {
+    const last = out.at(-1);
+    if (last && (l.size < tall * 0.45 || last.size < tall * 0.45) && l.from - last.to < tall * 0.4) { last.to = l.to; last.size = last.to - last.from; } else out.push({ ...l });
+    return out;
+  }, []).filter((l) => l.size > tall * 0.45);
+  if (rows.length < 2 || rows.length > 12 || tall > middle(rows.map((l) => l.size)) * 1.7) return null;
+  for (const l of rows) { l.left = width; l.right = 0; for (let y = l.from; y < l.to; y++) { l.left = Math.min(l.left, lefts[y]); l.right = Math.max(l.right, rights[y] + 1); } }
+  const gap = Math.round(tall * 0.62);
+  const pad = 24;
+  const long = canvasOf(rows.reduce((sum, l) => sum + l.right - l.left + gap, 0) + pad * 2, tall + pad * 2);
+  const out = long.getContext('2d', { willReadFrequently: true });
+  out.fillStyle = '#fff';
+  out.fillRect(0, 0, long.width, long.height);
+  let x = pad;
+  const back = rows.map((l) => {
+    const y = pad + Math.round((tall - l.size) / 2);
+    out.drawImage(canvas, l.left, l.from, l.right - l.left, l.size, x, y, l.right - l.left, l.size);
+    const piece = { from: x - gap / 2, to: x + l.right - l.left + gap / 2, dx: l.left - x, dy: l.from - y };
+    x += l.right - l.left + gap;
+    return piece;
+  });
+  return { canvas: long, back };
+}
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+
 export async function readArea(image, area, code) {
   const lang = LANGUAGES[code];
-  const { canvas: upright, scale, pad, sx, sy } = crop(image, area);
   let best = null;
-  const attempt = async (data, vertical) => {
-    let source = upright;
+  const attempt = async (cut, data, vertical) => {
+    let source = cut.canvas;
     if (vertical) {
-      source = canvasOf(upright.width, upright.height);
-      source.getContext('2d', { willReadFrequently: true }).drawImage(upright, 0, 0);
+      source = canvasOf(cut.canvas.width, cut.canvas.height);
+      source.getContext('2d', { willReadFrequently: true }).drawImage(cut.canvas, 0, 0);
       dropFurigana(source);
     }
-    const found = await recognize(source, data, vertical);
-    const { text, boxes: given, rows } = compose(found.blocks, lang);
-    const boxes = vertical ? verticalBoxes(source, text, rows) : given;
-    const confidence = lang.script.test(text) ? found.confidence : 0;
-    if (!best || confidence > best.confidence) best = { text, boxes, confidence };
+    const long = !vertical && lang.spaces && unrolled(source);
+    const found = await recognize(long ? long.canvas : source, data, vertical, !!long);
+    const { text: raw, boxes: given, rows } = compose(found.blocks, lang);
+    // A word cut at the end of a line: TREA- SURE.
+    const text = long ? raw.replace(/(?<=\p{L}{2})- (?=\p{L}{2})/gu, (cut) => '\u0000'.repeat(cut.length)) : raw;
+    if (long) given.forEach((b, i) => { const p = b && long.back.find((q) => b.x0 < q.to); if (p) given[i] = { x0: b.x0 + p.dx, x1: b.x1 + p.dx, y0: b.y0 + p.dy, y1: b.y1 + p.dy }; });
+    const boxes = vertical ? verticalBoxes(source, text, rows) : given.filter((_, i) => text[i] !== '\u0000');
+    let confidence = lang.script.test(text) ? found.confidence : 0;
+    let clean = null;
+    if (code === 'en' && confidence) {
+      clean = await mendEnglish(text.replaceAll('\u0000', ''));
+      // Real words count for more than how sure the reader says it is.
+      confidence = confidence * 0.45 + clean.good * 55;
+    }
+    if (!best || confidence > best.confidence) best = { text: clean?.text ?? text.replaceAll('\u0000', ''), boxes: clean && clean.text !== text.replaceAll('\u0000', '') ? [] : boxes, confidence, cut };
   };
+  const first = crop(image, area);
+  const letter = area.letter || letterHeight(first.canvas, first.scale, image.height);
   if (lang.vertical) {
-    await attempt(lang.vertical, true);
-    if (best.confidence < 60) await attempt(lang.data, false);
+    await attempt(first, lang.vertical, true);
+    if (best.confidence < 60) await attempt(first, lang.data, false);
   } else {
-    await attempt(lang.data, false);
+    // The letters' own height decides how much they are enlarged.
+    const cut = area.letter || !letter ? first : crop(image, { ...area, letter });
+    await attempt(cut, lang.data, false);
+    // Scenery reads as nonsense at any size, so only what is nearly words gets another look.
+    if (best.confidence < 84 && best.confidence > 30) await attempt(crop(image, { ...area, letter }, 1.45), lang.data, false);
+    if (best.confidence < 72 && best.confidence > 40) await attempt(crop(image, { ...area, letter }, 0.72), lang.data, false);
   }
+  const { scale, pad, sx, sy } = best.cut;
   // From the enlarged cut-out back to shares of the page.
   const back = (b) => b && [(b.x0 - pad) / scale + sx, (b.y0 - pad) / scale + sy, (b.x1 - b.x0) / scale, (b.y1 - b.y0) / scale]
     .map((v, i) => Number((v / (i % 2 ? image.height : image.width)).toFixed(5)));
-  return { ...best, boxes: best.boxes.map(back) };
+  return { text: best.text, confidence: best.confidence, letter, boxes: best.boxes.map(back) };
 }
 
 // Below this it is usually a face or scenery, not writing.
 const MIN_CONFIDENCE = 62;
+const MIN_LOOSE = 72;
+// A line or two in the drawing can look like letters. Two of them alone have to be something people say.
+const says = (text) => { const letters = text.replace(/[^\p{L}]/gu, ''); return letters.length > 2 || /^(no|oh|ah|ow|oi|ha|he|hi|eh|uh|um|hm|go|ok|me|my|we|us|so|yo)$/i.test(letters); };
 
 // Reads a whole page. `onStep(done, total)` reports real progress.
 export async function readPage(image, code, rtl, onStep) {
   const areas = findBubbles(image);
   const found = [];
+  const keep = (area, { text, boxes, confidence, letter }) => found.push({ x: area.x, y: area.y, w: area.w, h: area.h, ink: area.ink, text, boxes, confidence, letter, ...(area.loose && { loose: true }), ...(area.dark && { dark: true }), ...(area.solid > 0.86 && { square: true }) });
   onStep(0, areas.length);
   for (const [i, area] of areas.entries()) {
-    const { text, boxes, confidence } = await readArea(image, area, code);
-    if (text && confidence >= MIN_CONFIDENCE) found.push({ x: area.x, y: area.y, w: area.w, h: area.h, ink: area.ink, text, boxes, confidence });
+    const read = await readArea(image, area, code);
+    if (read.text && read.confidence >= MIN_CONFIDENCE) keep(area, read);
     onStep(i + 1, areas.length);
+  }
+  // Then whatever is lettered outside a closed bubble. It has to look more like words to count.
+  if (LANGUAGES[code].spaces) for (const area of findLettering(image, found).slice(0, 40)) {
+    const read = await readArea(image, { ...area.ink, letter: area.letter, dark: area.dark }, code);
+    if (read.text && read.confidence >= MIN_LOOSE && says(read.text)) keep(area, read);
   }
   // Reading order: rows from the top, then the book's own direction.
   return found.sort((a, b) => {

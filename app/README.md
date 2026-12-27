@@ -1,6 +1,6 @@
 # YallaManga reader
 
-A manga and book reader for language learners. OCR, the dictionary and standard translation run on the device, with no API keys. Dialects use Claude when the app is open inside Claude.
+A manga and book reader for language learners. OCR, the dictionary and standard translation run on the device, with no API keys. Nothing uses Claude.
 
 - `index.html`, `css/app.css`: screens
 - `js/app.js`: library, import, vocab, study and settings screens
@@ -10,7 +10,12 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `js/deck-file.js`: makes an .apkg deck with sql.js
 - `js/lists.js`: reading lists from MyAnimeList (export file), AniList, Kitsu and Bangumi (public lists by user name)
 - `js/sources.js`: Komga, Kavita, Calibre and other OPDS catalogs (optional sign-in), and manga lists added by link
-- `js/discover.js`, `js/covers.js`: Discover by learning level, with sample titles and covers
+- `js/catalog.js`: titles, rankings, genres and characters from AniList, kept for a day
+- `js/discover.js`: Discover rows, search and filters. `js/covers.js` draws the samples shown inside Claude
+- `js/title.js`: the page of one title. `js/finder.js` looks for it in every source, `js/shelves.js` keeps what was added and read
+- `js/level.js`: works out a reading level from the words on a few pages
+- `js/own-dictionary.js`: dictionaries the reader imports (Yomitan ZIP)
+- `js/image-type.js`: tells a picture's real type from its first bytes
 - `js/reader.js`: full-screen reader, reading ahead, hold-to-look-up window
 - `js/words.js`, `js/affixes.js`, `js/parts.js`: traces a word to its dictionary form and explains each ending
 - `js/gloss.js`: what a translated word means, from the sentence it came from
@@ -18,12 +23,14 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `js/ocr.js`: bubble finding and text reading. Replace `recognize` to use another engine
 - `js/dict.js`: Japanese dictionary lookups and verb endings
 - `js/translate.js`, `js/translate-worker.js`: offline page translation
-- `js/dialects.js`: target languages, and regional dialects through Claude
+- `js/dialects.js`: target languages and how each dialect is made. `js/dialect-rules.js`: word and ending swaps. `js/dialect-worker.js`: spoken Arabic model
 - `js/study.js`: flashcard scheduling (FSRS)
 - `js/db.js`: on-device storage
 - `lang/`: Tesseract language data as base64 JSON
 - `dict/`: built by `tools/make-dict.py` and `tools/make-words.py` from JMdict and Wiktionary data (CC BY-SA 4.0, abridged)
-- `models/`: Mozilla Firefox Translations models (MPL-2.0), from the `@langle/mt-*` npm packages
+- `models/`: Mozilla Firefox Translations models (MPL-2.0), from the `@langle/mt-*` npm packages. German, Japanese, Korean and Chinese output, and books in Spanish, French, Portuguese, German and Arabic, download theirs from jsDelivr at a fixed version
+- `models/en-ar-dialects/`: English2Dialect by Guy Mor-Lan (MIT), vocabulary trimmed and made 8-bit. Palestinian/Jordanian, Syrian, Lebanese, Egyptian
+- `dict/common.bin`: 9,000 most common words each for English, Japanese, Korean and Chinese, from wordfreq (CC BY-SA 4.0)
 - `vendor/`: Tesseract.js (Apache-2.0), JSZip (MIT), Bergamot (MPL-2.0), ts-fsrs (MIT)
 
 There is no build step. Serve the folder with `python3 -m http.server` and open it.

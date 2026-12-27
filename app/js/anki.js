@@ -150,7 +150,9 @@ export async function pageOf(card, side) {
     else img.remove();
   }
   const css = String(card.css || '').replace(/<\/style/gi, '');
-  return `<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0;min-height:100%}img{max-width:100%}</style><style>${css}</style><body class="card nightMode night_mode">${doc.body.innerHTML}`;
+  // Anki tells a card when it is dark, so a card that has a dark side shows it here too.
+  const dark = document.documentElement.dataset.look === 'dark';
+  return `<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0;min-height:100%}img{max-width:100%}body{background:${dark ? '#1b1916' : '#fffbf2'};color:${dark ? '#f8f3e4' : '#1d1a17'}}</style><style>${css}</style><body class="card${dark ? ' nightMode night_mode' : ''}">${doc.body.innerHTML}`;
 }
 
 /* ---------- Anki on an iPhone or iPad ---------- */

@@ -25,7 +25,7 @@ export const PRESETS = {
 function clean(given) {
   const seen = new Set();
   const list = (names) => (Array.isArray(names) ? names : []).filter((n) => NAMES.includes(n) && !seen.has(n) && seen.add(n));
-  const design = { front: list(given?.front), back: list(given?.back), look: given?.look === 'ink' ? 'ink' : 'paper', size: ['s', 'm', 'l'].includes(given?.size) ? given.size : 'm' };
+  const design = { front: list(given?.front), back: list(given?.back), look: ['ink', 'light'].includes(given?.look) ? given.look : 'auto', size: ['s', 'm', 'l'].includes(given?.size) ? given.size : 'm' };
   return design.front.length ? design : { ...design, front: ['word'], back: design.back.filter((n) => n !== 'word') };
 }
 export function design() {
@@ -72,31 +72,39 @@ export function templatesOf(d = design()) {
 
 const LOOKS = {
   ink: { bg: '#191715', ink: '#f8f3e4', soft: '#a9a192', mid: '#d8d1bf', accent: '#ff5a43', line: '#37332d', kinds: { time: '#ff8a5c', who: '#8ec5c0', not: '#ff6f6f', mood: '#d9a5c9', join: '#f0c25a', form: '#a9c77f' } },
-  paper: { bg: '#fffbf2', ink: '#1d1a17', soft: '#665e4c', mid: '#3a352b', accent: '#c2331f', line: '#d9d0b4', kinds: { time: '#a8420f', who: '#1f6660', not: '#b3212b', mood: '#843a72', join: '#755400', form: '#476319' } },
+  light: { bg: '#fffbf2', ink: '#1d1a17', soft: '#665e4c', mid: '#3a352b', accent: '#c2331f', line: '#d9d0b4', kinds: { time: '#a8420f', who: '#1f6660', not: '#b3212b', mood: '#843a72', join: '#755400', form: '#476319' } },
 };
 const SIZES = { s: 0.84, m: 1, l: 1.2 };
 
-/** The style of a card. `card` is the element around it: .card in Anki, .flash here. */
+const paint = (c, card, on) => `${card}{background:${c.bg};color:${c.ink}}
+${on}.yalla .f-reading,${on}.yalla mark{color:${c.accent}}
+${on}.yalla .f-sentence{color:${c.mid}}
+${on}.yalla .f-translation,${on}.yalla .f-source{color:${c.soft}}
+${on}.yalla .k-core{color:${c.ink}}${Object.entries(c.kinds).map(([k, v]) => `${on}.yalla .k-${k}{color:${v}}`).join('')}
+${on}hr{background:${c.line}}
+`;
+/** The style of a card. `card` is the element around it: .card in Anki, .flash here.
+ *  A card that matches the app is light, and dark wherever the app or Anki is dark. */
 export function cssOf(card, d = design()) {
-  const c = LOOKS[d.look];
   const px = (n) => `${Math.round(n * SIZES[d.size])}px`;
-  return `${card}{background:${c.bg};color:${c.ink};font-family:-apple-system,BlinkMacSystemFont,'Inter','Hiragino Sans','Noto Sans JP',system-ui,sans-serif;font-size:${px(18)};line-height:1.5;text-align:center;padding:20px}
+  const dark = card === '.card' ? [`${card}.nightMode,.nightMode ${card}`, '.nightMode '] : [`:root[data-look=dark] ${card}`, `:root[data-look=dark] ${card} `];
+  return `${card}{font-family:-apple-system,BlinkMacSystemFont,'Inter','Hiragino Sans','Noto Sans JP',system-ui,sans-serif;font-size:${px(18)};line-height:1.5;text-align:center;padding:20px}
 .yalla{display:block;max-width:560px;margin:0 auto}
 .yalla>div{margin:0 0 ${px(12)}}
 .yalla>div:last-child{margin-bottom:0}
 .yalla .f-word{font-size:${px(44)};line-height:1.25;font-weight:700;overflow-wrap:anywhere}
-.yalla .f-reading{color:${c.accent};font-size:${px(20)}}
-.yalla .f-sentence{color:${c.mid};font-size:${px(21)};font-weight:500}
-.yalla .f-translation{color:${c.soft};font-size:${px(16)}}
-.yalla .f-source{color:${c.soft};font-size:${px(14)}}
-.yalla mark{background:none;color:${c.accent}}
+.yalla .f-reading{font-size:${px(20)}}
+.yalla .f-sentence{font-size:${px(21)};font-weight:500}
+.yalla .f-translation{font-size:${px(16)}}
+.yalla .f-source{font-size:${px(14)}}
+.yalla mark{background:none}
 .yalla ol{display:inline-block;margin:0;padding-inline-start:24px;text-align:start}
 .yalla .pieces{font-size:${px(26)};line-height:1.4}
 .yalla .pieces b,.yalla .piece b{font-weight:700}
 .yalla .piece{font-size:${px(15)}}
-.yalla .k-core{color:${c.ink}}${Object.entries(c.kinds).map(([k, v]) => `.yalla .k-${k}{color:${v}}`).join('')}
 .yalla img{max-width:100%;max-height:300px;border-radius:12px}
-${card} hr{width:100%;height:1px;border:0;margin:${px(18)} auto;max-width:560px;background:${c.line}}`;
+${card} hr{width:100%;height:1px;border:0;margin:${px(18)} auto;max-width:560px}
+${paint(LOOKS[d.look === 'ink' ? 'ink' : 'light'], card, `${card} `)}${d.look === 'auto' ? paint(LOOKS.ink, dark[0], dark[1]) : ''}`;
 }
 
 const styles = document.head.appendChild(el('style'));

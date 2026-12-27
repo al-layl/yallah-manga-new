@@ -30,13 +30,11 @@ const bundle = `var SourceBundle = {
 };`;
 const config = { url: 'https://catalog.example.com', options: {} };
 function invoke(method, args, value) {
-  const cache = {};
-  self.onmessage({data:{bundle,config,method,args,cache}});
+  self.onmessage({data:{bundle,config,method,args}});
   const need = events.pop();
   assert.equal(need.type, 'need');
   assert.equal(need.op, 'http');
-  cache[need.key] = {value:{ok:true,status:200,body:JSON.stringify(value)}};
-  self.onmessage({data:{bundle,config,method,args,cache}});
+  self.onmessage({data:{items:[[need.key,{value:{ok:true,status:200,body:JSON.stringify(value)}}]]}});
   const done = events.pop();
   assert.equal(done.type, 'done');
   return JSON.parse(JSON.stringify(done.result));
@@ -50,13 +48,12 @@ console.log('PASS: manifest safety, synchronous SourceBundle ABI, HTTP replay, b
 
 // Verify the generic host request ABI, including POST form data and page URLs.
 const formBundle = 'var SourceBundle = { fetchSearch: q => JSON.parse(host.http.postForm(host.baseUrl + "/search", { q })) };';
-self.onmessage({data:{bundle:formBundle,config,method:'fetchSearch',args:['a b'],cache:{}}});
+self.onmessage({data:{bundle:formBundle,config,method:'fetchSearch',args:['a b']}});
 const form = events.pop();
 assert.equal(form.op, 'http');
 assert.equal(form.params[1], 'POST');
 assert.equal(form.params[2], 'q=a+b');
-const formCache = {[form.key]:{value:{ok:true,status:200,body:JSON.stringify(titles)}}};
-self.onmessage({data:{bundle:formBundle,config,method:'fetchSearch',args:['a b'],cache:formCache}});
+self.onmessage({data:{items:[[form.key,{value:{ok:true,status:200,body:JSON.stringify(titles)}}]]}});
 assert.equal(events.pop().type,'done');
 console.log('PASS: SHA-256 native and fallback, POST form source adapter');
 

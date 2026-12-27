@@ -3,8 +3,8 @@
 // { chapters: [{ title, paragraphs: [{ text, head }] }], title, lang, cover } for text.
 import { el } from './ui.js';
 
-const PICTURE = /\.(jpe?g|png|webp|gif)$/i;
-const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+const PICTURE = /\.(jpe?g|png|webp|gif|avif)$/i;
+const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' };
 export const byName = new Intl.Collator('en', { numeric: true }).compare;
 export const BOOK_FILE = /\.(epub|pdf|txt)$/i;
 

@@ -30,6 +30,25 @@ public static class YallaStarter
         } catch { return "127.0.0.1"; }
     }
 
+    const string Version = "2026-12-27";
+
+    /// What is already answering on a port: "" for nothing of ours, "same" for this version, "old" for another YallaManga.
+    public static string Running(int port)
+    {
+        try {
+            var ask = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/starter");
+            ask.Timeout = 2500; ask.Proxy = null;
+            string says;
+            try { using (var answer = ask.GetResponse()) using (var read = new StreamReader(answer.GetResponseStream())) says = read.ReadToEnd(); }
+            catch (WebException error) { if (error.Response == null) return ""; says = ""; }
+            if (says.StartsWith("YallaManga ")) return says == "YallaManga " + Version ? "same" : "old";
+            // Starters from before this check have no such address, but their first page has the app's name.
+            ask = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/");
+            ask.Timeout = 2500; ask.Proxy = null;
+            using (var answer = ask.GetResponse()) using (var read = new StreamReader(answer.GetResponseStream())) return read.ReadToEnd().Contains("<title>YallaManga</title>") ? "old" : "";
+        } catch { return ""; }
+    }
+
     public static int Start(string folder, int port)
     {
         root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -90,6 +109,7 @@ public static class YallaStarter
                 var path = Uri.UnescapeDataString(q < 0 ? target : target.Substring(0, q));
                 if (path == "/relay") Relay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
                 else if (path == "/public-relay") PublicRelay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
+                else if (path == "/starter") Reply(stream, 200, "text/plain", Encoding.ASCII.GetBytes("YallaManga " + Version), null);
                 else if (first[0] == "GET" || first[0] == "HEAD") File_(stream, path, first[0] == "HEAD");
                 else Reply(stream, 405, "text/plain", new byte[0], null);
             } catch { }

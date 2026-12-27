@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="YallaManga">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/app.css">
-<script>try{const l=localStorage.getItem('look');if(l==='dark'||l==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.look='dark'}catch{}</script>
+<script>try{const l=localStorage.getItem('look');if(l==='dark'||l!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.look='dark'}catch{}</script>
 </head>
 <body>
 <div id="app">
@@ -21,6 +21,7 @@
     <header><h1 id="hello">Home</h1><button id="add" class="icon" aria-label="Import manga"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
     <button id="today" hidden></button>
     <div id="ways" class="tiles"><button data-way="add-files"><i data-doodle="file"></i>From this device</button><button data-way="add-link"><i data-doodle="link"></i>From a link</button><button data-way="add-library"><i data-doodle="shelf"></i>My library</button></div>
+    <div id="mine" class="shelf" hidden><div class="shelf-head"><h2>Your titles</h2></div><div id="mine-row" class="row-scroll"></div></div>
     <div id="continue" class="shelf" hidden><div class="shelf-head"><h2>Also reading</h2></div><div id="continue-row" class="row-scroll"></div></div>
     <div class="shelf">
       <div class="shelf-head line"><h2>Your library</h2><button id="delete-picked" class="danger" hidden></button><button id="pick" class="plain">Select</button></div>
@@ -33,9 +34,10 @@
   <section id="discover" class="screen" hidden>
     <header><h1>Discover</h1><button id="discover-language" class="pill" aria-label="Change the language you’re learning"></button></header>
     <input id="find-title" type="search" placeholder="Search titles and genres" aria-label="Search titles and genres">
+    <div id="discover-filters"><select id="filter-genre" aria-label="Genre"></select><select id="filter-country" aria-label="Kind"></select><select id="filter-status" aria-label="Status"></select><select id="filter-sort" aria-label="Order"></select></div>
+    <div id="discover-intro"></div>
     <div id="discover-lists"></div>
     <div id="discover-body"></div>
-    <div id="discover-intro"></div>
   </section>
 
   <section id="vocab" class="screen" hidden>
@@ -57,11 +59,11 @@
   <section id="you" class="screen" hidden>
     <header><h1>You</h1></header>
     <div id="loot"></div>
+    <div id="look" class="switch" role="group" aria-label="Look"></div>
     <section class="group"><h2>Reading</h2><div class="rows">
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><label for="language">I’m learning</label><select id="language"></select></div>
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><label for="dialect">Dialect</label><select id="dialect"></select></div>
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16"/></svg><label for="swipe">Turn pages</label><select id="swipe" class="swipe"></select></div>
-      <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg><label for="look">Look</label><select id="look"><option value="light">Light</option><option value="dark">Dark</option><option value="auto">Same as my phone</option></select></div>
     </div><p id="target-note" class="note"></p></section>
     <section class="group"><h2>Flashcards</h2><div class="rows">
       <button class="set" id="you-anki"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span>Anki<small id="you-anki-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -73,11 +75,14 @@
       <button class="set" id="you-library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M14.500 5l4.500 15"/></svg><span>Connect a library<small>Komga, Kavita, Calibre and more</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="set" id="you-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/></svg><span>Add from a link<small>A file, a catalog or a list of sources</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div></section>
+    <section class="group"><h2>Dictionaries</h2><div class="rows"><ul id="dictionaries"></ul>
+      <label class="set" for="add-dictionary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add your own dictionary<small id="dictionary-note">A Yomitan dictionary, as a ZIP file</small></span></label><input type="file" id="add-dictionary" accept=".zip,application/zip" hidden>
+    </div></section>
     <section class="group"><h2>Progress</h2><div class="rows">
       <button class="set" id="you-tracking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tracking<small id="tracking-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div></section>
     <section class="group"><h2>Downloaded translators</h2><div class="rows"><ul id="models"></ul></div></section>
-    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Text reading: Tesseract, Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
+    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words for reading levels: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: Tesseract, Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
   </section>
 
   <section id="tracking" class="screen" hidden>
@@ -97,6 +102,24 @@
     <button data-tab="you"><svg viewBox="0 0 24 24"><path d="M6 8.500C5 6 5 4 6 3.500c1.500 0 2.700 1 3.300 2 1.800-.4 3.600-.4 5.400 0 .6-1 1.800-2 3.300-2 1 .5 1 2.500 0 5 .8 1.500 1.500 3 3 4.500-1.800 4-5 6.500-9 6.500S4.800 17 3 13c1.500-1.500 2.200-3 3-4.500zM11 15.500h2"/><path d="M10.300 10.500c-2-1-4 0-5 2.700 2 .6 4.500.3 5.200-1.200zM13.700 10.500c2-1 4 0 5 2.700-2 .6-4.500.3-5.200-1.200z" fill="currentColor" stroke-width="1"/></svg>You</button>
   </nav>
 </div>
+
+<section id="title-page" hidden aria-label="Title">
+  <header id="t-bar"><button id="t-back" class="round" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="t-bar-name"></h2></header>
+  <div id="t-scroll">
+    <div id="t-backdrop" aria-hidden="true"></div>
+    <div id="t-head">
+      <div id="t-cover"></div>
+      <div id="t-about"><p id="t-genres"></p><h1 id="t-name"></h1><p id="t-author"></p>
+        <button id="t-source" aria-label="Change source" hidden><span id="t-source-mark" aria-hidden="true"></span><span id="t-source-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg></button>
+        <div id="t-facts"></div></div>
+    </div>
+    <div id="t-actions"><button id="t-read"></button><button id="t-add"></button></div>
+    <div id="t-tabs" role="tablist"></div>
+    <div id="t-body"></div>
+  </div>
+  <div id="t-pick" hidden></div>
+  <p id="t-say" role="status" hidden></p>
+</section>
 
 <section id="reader" hidden aria-label="Reader">
   <div id="stage"><div id="page"><img id="page-image" alt="" draggable="false"><div id="covers"></div><div id="marks"></div><div id="bubbles"></div><div id="marquee" hidden></div></div><article id="text-page"></article></div>
@@ -119,7 +142,7 @@
     <button class="wide go" id="save-word">Add to deck</button>
     <div id="line"></div>
     <p id="line-translation" class="note" hidden></p>
-    <div id="extras"><button type="button" id="other-side" class="plain"></button><button type="button" id="ask-claude" class="plain" hidden>Ask Claude</button></div>
+    <div id="extras"><button type="button" id="other-side" class="plain"></button></div>
     <details id="more"><summary>More</summary>
       <div id="matches" role="group" aria-label="Dictionary matches"></div>
       <div class="stretch"><label for="word">Word</label><span><button type="button" id="shorter">Shorter</button><button type="button" id="longer">Longer</button></span></div>
@@ -142,13 +165,10 @@
   <button id="reread" class="row">Read this page again</button>
 </dialog>
 
-<dialog id="title-sheet" class="sheet" aria-label="Title">
-  <div class="top"><div><h2 id="title-name"></h2><p id="title-facts" class="note"></p></div><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div id="title-body"><div id="title-cover"></div><div><p id="title-level"></p><p id="title-note" class="note"></p></div></div>
-  <div id="title-rate" hidden><p class="small">What level is it?</p><div id="title-levels" class="steps" role="group" aria-label="Level"></div></div>
-  <p id="title-status" class="problem" role="status"></p>
-  <div id="title-chapters"></div>
-  <button id="title-import" class="wide go">Add my own</button>
+<dialog id="copies-sheet" class="sheet" aria-label="Change source">
+  <div class="top"><h2>Change source</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="copies-note" class="note" role="status"></p>
+  <div id="copies-list"></div>
 </dialog>
 
 <dialog id="add-sheet" class="sheet" aria-label="Add something to read">
@@ -187,7 +207,7 @@
 <dialog id="import-sheet" class="sheet" aria-label="Import a file">
   <form id="import-form">
     <div class="top"><h2>From this device</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <label for="files">Manga (CBZ, ZIP, images) or a book (EPUB, PDF, TXT)</label><input id="files" type="file" multiple accept=".cbz,.zip,.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain,image/jpeg,image/png,image/webp">
+    <label for="files">Manga (CBZ, ZIP, images) or a book (EPUB, PDF, TXT)</label><input id="files" type="file" multiple accept=".cbz,.zip,.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain,image/jpeg,image/png,image/webp,image/gif,image/avif">
     <label for="title">Title</label><input id="title" autocomplete="off" required>
     <label for="lang">Language it’s written in</label><select id="lang"><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese (simplified)</option><option value="en">English</option></select>
     <label for="dir" id="dir-label">Reading direction</label><select id="dir"><option value="rtl">Right to left</option><option value="ltr">Left to right</option></select>
@@ -210,6 +230,8 @@
 </dialog>
 <dialog id="sources-sheet" class="sheet" aria-label="Places to read from">
   <div class="top"><h2 id="sources-title"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <button id="sources-all" class="wide go" hidden></button>
+  <p id="sources-more" class="note" hidden></p>
   <ul id="sources-list"></ul>
   <p id="sources-status" class="problem" role="status"></p>
 </dialog>
