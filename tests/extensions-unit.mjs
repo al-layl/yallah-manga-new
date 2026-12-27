@@ -59,7 +59,7 @@ console.log('PASS: SHA-256 native and fallback, POST form source adapter');
 
 // Test the same manifest structure from unrelated HTTPS hosts and filenames.
 const elements = new Map();
-function element() { return {value:'',options:[],append(...nodes){this.options.push(...nodes)},replaceChildren(...nodes){this.options=nodes;}}; }
+function element() { return {value:'',options:[],dataset:{},append(...nodes){this.options.push(...nodes)},replaceChildren(...nodes){this.options=nodes;}}; }
 Object.assign(globalThis.document, {getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},createElement:element});
 globalThis.window = {};
 globalThis.location = new URL('http://localhost:8123/');
