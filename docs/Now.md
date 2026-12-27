@@ -4,7 +4,8 @@ Updated 2026-12-27
 ## Built
 - Manga (CBZ, ZIP, images) and books (EPUB, PDF, TXT), read and translated on the device
 - Full-screen reader, swipe direction, hold a word for its core and colored endings
-- Vocab, FSRS flashcards, card designer with preview, Anki deck file, AnkiConnect
+- Vocab, FSRS flashcards, card designer with preview, Anki deck file, full AnkiConnect support: own note types, two-way changes, studying any deck. See [[Anki]]
+- Every dialect labelled ready, beta or wait for release
 - Discover: Top 10, Hot, Most read and Best in each genre, from AniList. No rows by source, no title twice. Search with filters
 - Title page: synopsis, chapters, characters, similar titles, tracking, change source, downloads, read marks, level worked out from the words
 - Every dialect without Claude: spoken Arabic model for four dialects, rules for the rest. Gulf, Iraqi, Moroccan and Tunisian show standard Arabic for now
@@ -20,7 +21,7 @@ Updated 2026-12-27
 
 ## Never tried for real
 - An iPhone with the new version. The new starter runs on the owner's Windows PC.
-- Real real tracking accounts, real AnkiConnect, real Komga or Kavita
+- Real real tracking accounts, real Komga or Kavita
 - Real scanned manga. Korean and Chinese text reading. Live third-party extension catalogs have not been verified; format compatibility and the synthetic runtime tests are checked.
 - Free sources: Pepper&Carrot was opened for real. The Black Jack files are probably very large
 - Calibre was tested with a real server

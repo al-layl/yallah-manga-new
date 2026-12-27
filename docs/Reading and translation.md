@@ -19,5 +19,8 @@ updated: 2026-12-27
 - No offline route (Spanish to English, for example): the original is shown, and words can still be looked up.
 - German, Japanese, Korean and Chinese output: the same kind of model, fetched from jsDelivr the first time.
 - Spoken Arabic: English2Dialect (MIT), run by ONNX Runtime. Letters P, S, L, E pick the dialect. Asked one sentence at a time, following the 4 likeliest wordings.
+- Short lines said all the time (*damn it*, *shut up*) are fixed phrases in every language: `setPhrase` in `plain-words.js`.
+- Names in Japanese, Korean and Chinese: stand-ins such as Tom go through the translator and are swapped back, with the Korean ending that fits.
+- Stages: `stageOf` in `dialects.js`. No label is ready, beta reads well but nobody who speaks it has judged it, wait is not good enough. Translating into Japanese, Korean and Chinese is beta as a whole.
 - Other dialects: `dialect-rules.js`, swaps after the standard translation.
 - Dictionaries: JMdict and Langle word data, CC BY-SA. Keep the credits.

@@ -1,6 +1,7 @@
 // Comics are full of idioms, and small translators take them word for word: “you chicken” becomes poultry.
 // Each is said here in plainer English before it is translated. The reader still sees the original line.
 const PLAIN = [
+  [/\b(?:getting|being|got|get) picked on\b/gi, 'being insulted'], [/^yo,/i, 'hey,'],
   [/\bhot head(?:ed)?\b/gi, 'quick to get angry'], [/\bunlucky day\b/gi, 'bad day'], [/\bsun god\b/gi, 'god of the sun'],
   [/\bdamn ?it\b|\bdammit\b/gi, 'damn it'], [/\b(?:just |only )?takes (me|him|us|them) for (an? \w+|\w+s)\b/gi, 'thinks that $1 is $2'], [/\bthinks that me is\b/gi, 'thinks I am'], [/\bthinks that him is\b/gi, 'thinks he is'], [/\bthinks that (?:us|them) is\b/gi, 'thinks we are'], [/\btake me for (an? \w+)\b/gi, 'think I am $1'], [/\bwill be sorry for (this|that)\b/gi, 'will regret $1'], [/\byou'll be sorry for (this|that)\b/gi, 'you will regret $1'], 
   [/\bin a (?:really |very )?(?:good|great) mood\b/gi, 'happy'], [/\bin a (?:really |very )?bad mood\b/gi, 'angry'],
@@ -37,7 +38,7 @@ export function plainer(line, dialect = true) {
   return small * 2 > (line.match(/[A-Z]/g) || []).length ? out : out.toUpperCase();
 }
 /** For translators other than the dialect one, which knows this line already. */
-const plainest = (line) => line.replace(/\blet me deal with (this|that|it|him|her|them)\b/gi, 'leave $1 to me').replace(/\b(this|that|it)(?:'s| is) none of your business\b/gi, '$1 does not concern you').replace(/\bnone of your business\b/gi, 'it does not concern you');
+const plainest = (line) => line.replace(/\bnot a man\b/gi, 'not a real man').replace(/\blet me deal with (this|that|it|him|her|them)\b/gi, 'leave $1 to me').replace(/\b(this|that|it)(?:'s| is) none of your business\b/gi, '$1 does not concern you').replace(/\bnone of your business\b/gi, 'it does not concern you');
 
 // Said so often, and so differently in each dialect, that they are better known than worked out.
 const SAID = [
@@ -53,6 +54,55 @@ export function known(line, letter) {
   const low = line.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const found = low && SAID.find(([is]) => is.test(low));
   return found ? (letter === 'E' ? found[2] : found[1]) : '';
+}
+
+// The same for the other languages, where a small model says a short line differently every time.
+const CODES = ['es', 'fr', 'pt', 'de', 'ja', 'ko', 'zh'];
+const SET = [
+  [/^(?:damn it|damn|dammit|damnit)$/, 'Maldita sea', 'Bon sang', 'Droga', 'Verdammt', 'くそっ', '젠장', '可恶'],
+  [/^(?:shut up)$/, 'Cállate', 'Tais-toi', 'Cala a boca', 'Halt die Klappe', 'うるさい', '닥쳐', '闭嘴'],
+  [/^(?:help( me)?)$/, 'Ayuda', 'À l’aide', 'Socorro', 'Hilfe', '助けて', '도와줘', '救命'],
+  [/^(?:please)$/, 'Por favor', 'S’il te plaît', 'Por favor', 'Bitte', 'お願い', '제발', '求你了'],
+  [/^(?:go to hell)$/, 'Vete al infierno', 'Va au diable', 'Vá pro inferno', 'Fahr zur Hölle', 'くたばれ', '지옥에나 가', '去死吧'],
+  [/^(?:stop( it)?)$/, 'Basta', 'Arrête', 'Para', 'Hör auf', 'やめろ', '그만해', '住手'],
+  [/^(?:wait)$/, 'Espera', 'Attends', 'Espera', 'Warte', '待て', '기다려', '等等'],
+  [/^(?:wait a (minute|second|moment)|hold on|hold up)$/, 'Espera un momento', 'Attends une minute', 'Espera um pouco', 'Warte mal', 'ちょっと待て', '잠깐만', '等一下'],
+  [/^(?:what)$/, 'Qué', 'Quoi', 'O quê', 'Was', '何', '뭐', '什么'],
+  [/^(?:why)$/, 'Por qué', 'Pourquoi', 'Por quê', 'Warum', 'なんで', '왜', '为什么'],
+  [/^(?:really|for real|seriously)$/, 'En serio', 'Vraiment', 'Sério', 'Wirklich', '本当か', '정말', '真的吗'],
+  [/^(?:hurry( up)?)$/, 'Date prisa', 'Dépêche-toi', 'Anda logo', 'Beeil dich', '急げ', '서둘러', '快点'],
+  [/^(?:let('s| us) go)$/, 'Vamos', 'Allons-y', 'Vamos', 'Los geht’s', '行くぞ', '가자', '走吧'],
+  [/^(?:come on)$/, 'Vamos', 'Allez', 'Vamos', 'Komm schon', 'さあ', '어서', '快来'],
+  [/^(?:understood|got it|roger)$/, 'Entendido', 'Compris', 'Entendido', 'Verstanden', 'わかった', '알았어', '明白'],
+  [/^(?:i'm sorry|sorry)$/, 'Lo siento', 'Désolé', 'Desculpa', 'Tut mir leid', 'ごめん', '미안해', '对不起'],
+  [/^(?:excuse me)$/, 'Disculpa', 'Excusez-moi', 'Com licença', 'Entschuldigung', 'すみません', '실례합니다', '不好意思'],
+  [/^(?:thank you|thanks)$/, 'Gracias', 'Merci', 'Obrigado', 'Danke', 'ありがとう', '고마워', '谢谢'],
+  [/^(?:no way)$/, 'Ni hablar', 'Pas question', 'De jeito nenhum', 'Auf keinen Fall', 'まさか', '말도 안 돼', '不可能'],
+  [/^(?:you bastard|bastard)$/, 'Maldito', 'Enfoiré', 'Desgraçado', 'Du Mistkerl', 'この野郎', '이 자식', '混蛋'],
+  [/^(?:you idiot|idiot|you fool|fool)$/, 'Idiota', 'Idiot', 'Idiota', 'Du Idiot', 'バカ', '바보야', '笨蛋'],
+  [/^(?:coward|you coward)$/, 'Cobarde', 'Lâche', 'Covarde', 'Feigling', '臆病者', '겁쟁이', '胆小鬼'],
+  [/^(?:annoying kid|brat|you brat)$/, 'Mocoso', 'Sale gosse', 'Pirralho', 'Du Göre', 'ガキめ', '꼬맹이', '臭小子'],
+  [/^(?:get out)$/, 'Fuera', 'Dehors', 'Fora', 'Raus', '出ていけ', '나가', '出去'],
+  [/^(?:go away|get lost)$/, 'Lárgate', 'Va-t’en', 'Some daqui', 'Verschwinde', '消えろ', '꺼져', '滚开'],
+  [/^(?:let (him|her) go)$/, 'Suéltalo', 'Lâche-le', 'Solta ele', 'Lass ihn los', '放せ', '놔줘', '放开他'],
+  [/^(?:of course)$/, 'Por supuesto', 'Bien sûr', 'Claro', 'Natürlich', 'もちろん', '물론이지', '当然'],
+  [/^(?:chief|boss)$/, 'Jefe', 'Chef', 'Chefe', 'Boss', '親分', '두목', '老大'],
+  [/^(?:captain)$/, 'Capitán', 'Capitaine', 'Capitão', 'Käpt’n', '船長', '선장', '船长'],
+  [/^(?:look)$/, 'Mira', 'Regarde', 'Olha', 'Schau', '見ろ', '봐', '看'],
+  [/^(?:yes)$/, 'Sí', 'Oui', 'Sim', 'Ja', 'はい', '그래', '是'],
+  [/^(?:no|nope)$/, 'No', 'Non', 'Não', 'Nein', 'いや', '아니', '不'],
+  [/^(?:do you understand|understand)$/, 'Entiendes', 'Tu comprends', 'Você entendeu', 'Verstehst du', 'わかったか', '알겠어', '明白吗'],
+];
+/** A short line everybody says, in one of the other languages, or ''. */
+export function setPhrase(line, language) {
+  const at = CODES.indexOf(language);
+  const low = line.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const found = at >= 0 && low && SET.find(([is]) => is.test(low));
+  if (!found) return '';
+  const wide = language === 'ja' || language === 'zh';
+  let end = (line.match(/[!?]+\W*$/)?.[0].replace(/[^!?]/g, '') || (/\.{2,}\W*$/.test(line) ? '…' : ''));
+  if (wide) end = end.replaceAll('!', '！').replaceAll('?', '？');
+  return found[at + 1] + (language === 'fr' && /^[!?]/.test(end) ? ' ' : '') + end;
 }
 
 const ONES = ['', 'واحد', '[اإ]?تن|ثن|طن', '[تث]لا?[تث]', '[أا]رب', 'خمس', 'ست', 'سبع', '[تث]م[اا]?ن', 'تسع'];

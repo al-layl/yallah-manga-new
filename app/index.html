@@ -46,6 +46,7 @@
       <i id="study-art"></i>
       <h2 id="study-title"></h2>
       <p id="study-note"></p>
+      <div id="study-deck-row" hidden><select id="study-deck" aria-label="Deck to study"></select></div>
       <ol id="week" aria-label="Days you studied this week"></ol>
       <button id="study-go" class="wide go">Study</button>
       <button id="study-here" class="wide" hidden>Study here instead</button>
@@ -65,7 +66,7 @@
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><label for="dialect">Dialect</label><select id="dialect"></select></div>
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16"/></svg><label for="swipe">Turn pages</label><select id="swipe" class="swipe"></select></div>
       <div class="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h9M3 7h5M3 17h5M13 6l6 6-6 6"/></svg><label for="motion">Animations</label><select id="motion"><option value="auto">Match this device</option><option value="on">On</option><option value="off">Only fades</option></select></div>
-    </div><p id="target-note" class="note"></p></section>
+    </div><p id="target-warning" class="warn" role="status" hidden></p><p id="target-note" class="note"></p></section>
     <section class="group"><h2>Flashcards</h2><div class="rows">
       <button class="set" id="you-anki"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span>Anki<small id="you-anki-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="set" id="you-design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg><span>Card design<small>What shows on each side</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -248,18 +249,35 @@
     <div id="anki-ways" class="kinds three" role="group" aria-label="Where your Anki is"></div>
     <p id="anki-about" class="note"></p>
     <div id="anki-computer">
-      <ol class="how"><li>In Anki, open Tools, Add-ons, Get Add-ons and enter <b>2055492159</b>.</li><li>Restart Anki and leave it open.</li><li>Press Connect here, then Yes in Anki.</li></ol>
+      <ol class="how" id="anki-steps"><li>In Anki, open Tools, Add-ons, Get Add-ons and enter <b>2055492159</b>.</li><li>Restart Anki and leave it open.</li><li>Press Connect here, then Yes in Anki.</li></ol>
       <details><summary>Address and key</summary><label for="anki-address">Address</label><input id="anki-address" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="anki-key">API key, if you set one in the add-on</label><input id="anki-key" type="password" autocomplete="off"></details>
+      <div id="anki-profile-row" hidden><label for="anki-profile">Anki profile</label><select id="anki-profile"></select></div>
     </div>
     <div id="anki-phone">
       <details><summary>Note type</summary><p class="note">Change these if your Anki is in another language.</p><label for="anki-type">Note type</label><input id="anki-type" autocomplete="off"><label for="anki-front">Front field</label><input id="anki-front" autocomplete="off"><label for="anki-back">Back field</label><input id="anki-back" autocomplete="off"></details>
     </div>
     <label for="anki-deck">Deck</label><input id="anki-deck" list="anki-decks" autocomplete="off"><datalist id="anki-decks"></datalist>
+    <div id="anki-extra" hidden>
+      <label class="tick"><input id="anki-split" type="checkbox"><span>A deck inside it for each language</span></label>
+      <label for="anki-model">Note type</label><select id="anki-model"></select>
+      <p id="anki-model-note" class="note"></p>
+      <div id="anki-map"></div>
+      <label for="anki-twice">If Anki already has the word</label><select id="anki-twice"><option value="add">Add another card</option><option value="leave">Leave the old card alone</option><option value="update">Update the old card</option></select>
+      <label for="anki-tags">Extra tags</label><input id="anki-tags" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="manga palestinian">
+      <div class="pair tight" id="anki-limits"><div><label for="anki-fresh">New cards a day</label><input id="anki-fresh" type="number" inputmode="numeric" min="0" max="9999"></div><div><label for="anki-reviews">Reviews a day</label><input id="anki-reviews" type="number" inputmode="numeric" min="0" max="9999"></div></div>
+      <label class="tick"><input id="anki-sync-after" type="checkbox"><span>Sync to AnkiWeb after sending or studying</span></label>
+    </div>
     <label class="tick" id="anki-auto-row"><input id="anki-auto" type="checkbox"><span>Send each word as soon as I add it</span></label>
     <p id="anki-note" class="problem" role="status"></p>
     <button class="wide go" id="anki-go">Connect</button>
     <div class="pair tight" id="anki-more"><button type="button" id="anki-sync">Sync to AnkiWeb</button><button type="button" id="anki-off">Disconnect</button></div>
+    <button type="button" class="wide" id="anki-restore">Get my words back from Anki</button>
   </form>
+</dialog>
+
+<dialog id="card-sheet" class="sheet" aria-label="This card in Anki">
+  <div class="top"><h2>This card</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="card-choices"></div>
 </dialog>
 
 <dialog id="send-sheet" class="sheet" aria-label="Send to Anki">
@@ -286,11 +304,12 @@
   <div id="word-card"></div>
   <label for="edit-meaning">Meaning</label><textarea id="edit-meaning" rows="2" placeholder="Add a meaning to study this word"></textarea>
   <label for="edit-reading">Reading</label><input id="edit-reading" autocomplete="off">
+  <details id="word-anki" hidden><summary>In Anki</summary><p id="word-anki-facts" class="note"></p><div id="word-anki-choices"></div></details>
   <div class="pair"><button id="word-delete" class="remove">Delete</button><button id="word-save" class="go">Save</button></div>
 </dialog>
 
 <section id="study" hidden aria-label="Study">
-  <header><button id="study-close" class="icon" aria-label="Stop studying"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="study-bar" role="progressbar" aria-label="Cards done"><i></i></div><p id="study-count"></p><button id="study-undo" disabled>Undo</button></header>
+  <header><button id="study-close" class="icon" aria-label="Stop studying"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="study-bar" role="progressbar" aria-label="Cards done"><i></i></div><p id="study-count"></p><button id="study-undo" disabled>Undo</button><button id="study-more" class="icon" aria-label="More for this card" hidden><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.600" fill="currentColor"/><circle cx="12" cy="12" r="1.600" fill="currentColor"/><circle cx="19" cy="12" r="1.600" fill="currentColor"/></svg></button></header>
   <div id="deck"><i></i><i></i><div id="card" aria-live="polite"></div></div>
   <footer id="study-actions"></footer>
 </section>

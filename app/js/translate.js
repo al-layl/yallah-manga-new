@@ -3,10 +3,10 @@
 import { get, put, all, remove } from './db.js';
 import { spokenLetter, languageOf } from './dialects.js';
 import { readyRules, regional } from './dialect-rules.js';
-import { hideNames } from './names.js';
+import { hideNames, standIns } from './names.js';
 import { steady, shout, toOne } from './speech.js';
-import { plainer, known, countsRight } from './plain-words.js';
-import { loadSpelling } from './read-fix.js';
+import { plainer, known, setPhrase, countsRight } from './plain-words.js';
+import { loadSpelling, isKnown } from './read-fix.js';
 import { spoken } from './spoken-words.js';
 
 const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39, // MB to download
@@ -198,7 +198,9 @@ function readied(line, names, language, egyptian) {
   const simple = plainer(calm.replace(/(?<!\bfor [^.!?]{0,24})\bsake\b/gi, 'wine'), egyptian !== null);
   const { text, back } = names ? hideNames(simple, names, language, egyptian) : { text: simple, back: (x) => x };
   const own = names ? [...names.values()] : [];
-  return { text: sentenceCase(text, ['Ahmad', 'Omar', 'Khaled', 'Mahmoud', 'Martin', 'Oscar', 'Victor', 'Hugo', ...own], calm), shown: sentenceCase(calm, own), back };
+  // A word nobody spells is a place or a person: Elbaf keeps its capital.
+  if (names?.spelling && language !== 'ar') for (const [w] of text.matchAll(/(?<![A-Za-z'’])[A-Z]{4,}(?![A-Za-z'’])/g)) if (/[AEIOU]/.test(w) && !/(.)\1\1/.test(w) && !isKnown(names.spelling, w)) own.push(w[0] + w.slice(1).toLowerCase());
+  return { text: sentenceCase(text, [...standIns(), ...own], calm), shown: sentenceCase(calm, own), back };
 }
 const capital = (text) => text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
@@ -235,7 +237,7 @@ async function matchWords(pair, texts) {
 /** Small faults of one language's translator put right. */
 function neat(text, language) {
   // Now and then Korean comes with the English in front of it: “Hey (이봐)”.
-  if (/^(ko|ja|zh)$/.test(language)) return text.replace(/^[A-Za-z][^()（）]*[(（]([^()（）]*[^\x00-\x7F][^()（）]*)[)）]$/, '$1');
+  if (/^(ko|ja|zh)$/.test(language)) return text.replace(/([!?！？]) (?=[!?！？])/g, '$1').replace(/^[A-Za-z][^()（）]*[(（]([^()（）]*[^\x00-\x7F][^()（）]*)[)）]$/, '$1').replace(/^(?:[A-Za-z'’,.]+ ){3,}(?=[^\x00-\x7F]{2})/, '');
   if (language === 'ar') return text.replace(/\bhmph\b/gi, 'همف').replace(/\s+(?=[!؟])/g, '');
   if (language !== 'es') return text;
   // Spanish opens what it closes: ¡¡…!! and ¿…?
@@ -246,7 +248,7 @@ function neat(text, language) {
   }).replace(/^¡([^!]*)$/, '$1').replace(/^¿([^?]*)$/, '$1').replace(/ {2,}/g, ' ').trim();
 }
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 9;
+export const EDITION = 11;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {
@@ -269,12 +271,14 @@ export async function translateBubbles(pairs, texts, target, names) {
     return said.map(({ text, short }, i) => ({ text: lines[i].back(text), short: lines[i].back(short), english: lines[i].shown, words: [] }));
   }
   const last = [pairs.at(-1)];
-  const noise = lines.map((l) => shout(l.text, language));
+  // Names are in simplified letters, so for Chinese they go in before the letters are changed.
+  const placed = (line, text) => (language === 'zh' ? regional(target, line.back(text)) : line.back(regional(target, text)));
+  const noise = lines.map((l) => shout(l.text, language) || setPhrase(l.text, language));
   const input = lines.map((l) => l.text);
   const out = await translate(last, input);
   const words = typeof Intl.Segmenter === 'function' ? await matchWords(last[0], input) : input.map(() => []);
   return out.map((text, i) => ({
-    text: noise[i] || neat(lines[i].back(regional(target, language === 'ar' ? toOne(text, lines[i].text, () => null) : text)), language), english: lines[i].shown,
-    words: words[i].map(([shown, source]) => [lines[i].back(regional(target, shown)), source]),
+    text: noise[i] ? neat(language === 'zh' ? regional(target, noise[i]) : noise[i], language) : neat(placed(lines[i], language === 'ar' ? toOne(text, lines[i].text, () => null) : text), language), english: lines[i].shown,
+    words: words[i].map(([shown, source]) => [placed(lines[i], shown), source]),
   }));
 }

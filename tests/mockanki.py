@@ -1,9 +1,37 @@
-# stand-in for AnkiConnect, shaped from its published docs
+# stand-in for an older AnkiConnect: cardsInfo takes no `fields`. The current one is tested for real, see anki-real.py
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import json,re
 S={'decks':['Default'],'models':{},'notes':{},'cards':{},'media':{},'log':[],'n':1000}
+def info(n):
+    v=S['notes'].get(n)
+    if not v: return {}
+    return {'noteId':n,'modelName':v['modelName'],'tags':v['tags'],'fields':{k:{'value':x,'order':i} for i,(k,x) in enumerate(v['fields'].items())},'cards':[c for c,q in S['cards'].items() if q['note']==n]}
 def do(a,p):
+    if a=='multi':
+        out=[]
+        for one in p['actions']:
+            try: out.append({'result':do(one['action'],one.get('params',{})),'error':None})
+            except Exception as e: out.append({'result':None,'error':repr(e)})
+        return out
     S['log'].append(a)
+    if a=='version': return 6
+    if a=='getProfiles': return ['User 1']
+    if a=='getActiveProfile': return 'User 1'
+    if a=='notesInfo': return [info(n) for n in p['notes']]
+    if a=='addTags':
+        for n in p['notes']: S['notes'][n]['tags']=sorted(set(S['notes'][n]['tags'])|set(p['tags'].split()))
+        return None
+    if a=='addNotes': return [do('addNote',{'note':n}) for n in p['notes']]
+    if a=='canAddNotes': return [True]*len(p['notes'])
+    if a=='areDue': return [S['cards'][c]['state']!='done' for c in p['cards']]
+    if a=='changeDeck': return None
+    if a=='deleteNotes':
+        for n in p['notes']: S['notes'].pop(n,None)
+        return None
+    if a=='getNumCardsReviewedToday': return 0
+    if a=='getNumCardsReviewedByDay': return []
+    if a=='getDeckConfig': return {'id':1,'name':'Default','new':{'perDay':20},'rev':{'perDay':200}}
+    if a=='guiUndo': return True
     if a=='requestPermission': return {'permission':'granted','requireApiKey':False,'version':6}
     if a=='createDeck':
         if p['deck'] not in S['decks']: S['decks'].append(p['deck'])
@@ -26,6 +54,7 @@ def do(a,p):
     if a=='findCards':
         q=p['query']; return [c for c,v in S['cards'].items() if ('is:new' in q and v['state']=='new') or ('is:learn is:due' in q and '-is:learn' not in q and v['state']=='learn')]
     if a=='cardsInfo':
+        if 'fields' in p: raise Exception("cardsInfo() got an unexpected keyword argument 'fields'")
         out=[]
         for c in p['cards']:
             v=S['cards'][c]; f=S['notes'][v['note']]['fields']; m=S['models']['YallaManga']; t=list(m['t'].values())[0]
@@ -33,7 +62,7 @@ def do(a,p):
                 for _ in range(8):
                     x=re.sub(r'\{\{#(\w+)\}\}((?:(?!\{\{[#^]).)*?)\{\{/\1\}\}',lambda k:k[2] if f[k[1]] else '',x,flags=re.S); x=re.sub(r'\{\{\^(\w+)\}\}((?:(?!\{\{[#^]).)*?)\{\{/\1\}\}',lambda k:'' if f[k[1]] else k[2],x,flags=re.S)
                 return re.sub(r'\{\{(\w+)\}\}',lambda k:q if k[1]=='FrontSide' else f[k[1]],x)
-            q=''; q=r(t['Front']); out.append({'cardId':c,'question':q,'answer':r(t['Back']),'css':m['css'],'nextReviews':['<\u20681\u2069m','<6m','<10m','4d'],'interval':0})
+            q=''; q=r(t['Front']); out.append({'cardId':c,'question':q,'answer':r(t['Back']),'css':m['css'],'nextReviews':['<\u20681\u2069m','<6m','<10m','4d'],'interval':0,'type':0 if v['state']=='new' else 1,'queue':0,'reps':0,'lapses':0,'deckName':S['notes'][v['note']]['deckName'],'note':v['note']})
         return out
     if a=='answerCards':
         for x in p['answers']: S['cards'][x['cardId']]['state']='learn' if x['ease']==1 else 'done'

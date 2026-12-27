@@ -21,7 +21,7 @@ updated: 2026-12-27
 | `js/text-finder.js`, `read-fix.js`, `letterer.js`, `names.js`, `speech.js`, `spoken-words.js`, `everyday-words.js`, `plain-words.js`, `line-reader.js`, `reading-worker.js` | See [[Reading and translation]] |
 | `js/motion.js` | Moving between screens |
 | `js/words.js`, `affixes.js`, `parts.js`, `dict.js`, `own-dictionary.js` | Dictionary form, colored parts, imported dictionaries |
-| `js/cards.js`, `anki.js`, `deck-file.js` | See [[Anki]] |
+| `js/cards.js`, `anki.js`, `anki-screen.js`, `deck-file.js` | See [[Anki]] |
 | `js/sources.js`, `lists.js`, `progress.js` | See [[Libraries and reading lists]] |
 | `js/db.js` | IndexedDB, version 5 |
 | `pc/parts/Starter.cs` | Windows starter: serves the app, two relays, tells an old copy from a new one. C# 5 only |

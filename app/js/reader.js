@@ -5,7 +5,7 @@ import { showBlob, decode } from './picture.js';
 import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
 import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
-import { languageOf, nameOf, sameLanguage, spokenLetter } from './dialects.js';
+import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
 import { spoken } from './spoken-words.js';
 import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate, EDITION } from './translate.js';
 import { glossFor } from './gloss.js';
@@ -84,6 +84,7 @@ export async function openBook(book) {
     translated = false;
     say('Showing the original. You can translate it from the options.');
   } else if (!readable() && !possible) say(`There is no offline ${LANGUAGES[book.lang].name} translator yet, so this is the original.`);
+  else if (translated && warningFor(target()) && recall('warned') !== target()) { say(warningFor(target())); remember('warned', target()); }
   else if (!recall('held')) say('Hold a word to look it up. Tap the middle for controls.');
   keepReady();
 }

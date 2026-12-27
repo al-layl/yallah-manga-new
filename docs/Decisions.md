@@ -35,3 +35,5 @@ updated: 2026-12-27
 | Finishing a chapter updates tracking sites | It should push progress, not only read lists |
 | Code lives on GitHub in `yallah-manga-new`. It was meant to be private but GitHub lists it as public | So any chat can pick it up |
 | English pages are read by PP-OCRv6 instead of Tesseract | Asked for near 100%: 98% of lines usable, against 78%. Apache 2.0, so it may be sold |
+| Each dialect says if it is ready, in beta, or to wait for the release | Asked for. Ready: Palestinian, Egyptian, Mexican, Spain, France, Brazilian, Germany, American, British. All stay selectable |
+| Anki goes through version 6 of AnkiConnect, not its new v1 API | Every installed copy answers it, old or new |

@@ -23,6 +23,7 @@ import { LOGOS } from './logos.js';
 import { languageOf } from './dialects.js';
 import { FIELDS, PRESETS, design, saveDesign, drawCard, example } from './cards.js';
 import * as anki from './anki.js';
+import { openMore, readMore } from './anki-screen.js';
 import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
@@ -483,10 +484,31 @@ function drawSources() {
 
 /* ---------- Vocab ---------- */
 
-const stageOf = (w) => (!w.started ? 'new' : w.card.scheduled_days < 21 ? 'learning' : 'known');
+const stageOf = (w) => (ankiLeads() ? inAnki.get(w.id)?.stage || 'new' : !w.started ? 'new' : w.card.scheduled_days < 21 ? 'learning' : 'known');
 const STAGES = { all: 'All', new: 'New', learning: 'Learning', known: 'Known' };
 let stage = 'all';
 /** Whether the Anki deck on a computer does the scheduling, instead of the app. */
+let inAnki = new Map(); // word id -> how it is doing there
+let ankiNumbers = null;
+let askedAnki = 0;
+/** Brings Vocab up to date with Anki. Quiet when Anki is shut. */
+async function askAnki(now = false) {
+  if (!ankiLeads() || (!now && Date.now() - askedAnki < 20000)) return;
+  askedAnki = Date.now();
+  try {
+    ankiNumbers = await anki.numbers();
+    inAnki = await anki.states(words);
+    const edits = await anki.takeEdits(words, inAnki);
+    if (edits.length) tellAnki(`${many(edits.length, 'word')} changed in Anki, and here too.`);
+    const decks = (await anki.about()).decks;
+    const own = anki.studied();
+    $('study-deck').replaceChildren(...(decks.includes(own) ? decks : [own, ...decks]).map((d) => el('option', { value: d, textContent: d.replaceAll('::', ' › ') })));
+    $('study-deck').value = own;
+    $('study-deck-row').hidden = decks.length < 2;
+    if (!$('vocab').hidden && ankiLeads()) drawWords();
+  } catch (error) { ankiNumbers = null; console.warn(error); }
+}
+$('study-deck').onchange = () => { const { deck } = anki.settings(); anki.saveSettings({ study: $('study-deck').value === deck ? '' : $('study-deck').value }); ankiNumbers = null; drawWords(); askAnki(true); };
 const ankiLeads = () => anki.settings().way === 'computer' && !shutIn();
 const many = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -495,7 +517,7 @@ const dayKey = (time) => { const d = new Date(time); return `${d.getFullYear()}-
 const studied = () => { try { return JSON.parse(recall('study-days')) || []; } catch { return []; } };
 const stampToday = () => remember('study-days', JSON.stringify([...new Set([...studied(), dayKey(Date.now())])].slice(-60)));
 function drawWeek() {
-  const days = new Set([...studied(), ...words.filter((w) => w.card?.last_review).map((w) => dayKey(w.card.last_review))]);
+  const days = new Set([...studied(), ...words.filter((w) => w.card?.last_review).map((w) => dayKey(w.card.last_review)), ...(ankiLeads() && ankiNumbers ? ankiNumbers.days.slice(0, 14).map(([day]) => dayKey(new Date(`${day}T12:00`).getTime())) : [])]);
   const now = new Date();
   $('week').replaceChildren(...Array.from({ length: 7 }, (_, i) => {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + i);
@@ -509,13 +531,18 @@ function drawWeek() {
 
 function dueText(w) {
   if (!w.meaning && !w.reading) return '';
-  if (ankiLeads()) return anki.isSent(w) ? 'In Anki' : 'Not sent';
+  if (ankiLeads()) {
+    if (!anki.isSent(w)) return 'Not sent';
+    const s = inAnki.get(w.id);
+    return !s ? 'In Anki' : s.paused ? 'Paused' : s.due ? 'Due now' : s.stage === 'new' ? 'New' : s.every ? `Every ${many(s.every, 'day')}` : 'Learning';
+  }
   if (!w.started) return 'New';
   const left = new Date(w.card.due) - Date.now();
   return left <= 0 ? 'Due now' : `In ${wait(left)}`;
 }
 
 function drawWords() {
+  askAnki();
   drawAnki();
   updateBadge();
   const { cards, waiting } = queue(words);
@@ -526,18 +553,21 @@ function drawWords() {
   $('study-go').hidden = !ankiLeads() && !waiting;
   $('study-go').textContent = anki.settings().way && !shutIn() ? 'Study in Anki' : 'Study';
   if (ankiLeads()) {
-    $('study-title').textContent = 'Your Anki deck';
-    $('study-note').textContent = `Cards and answers go through ${anki.settings().deck}, with the limits you set in Anki.`;
+    const n = ankiNumbers;
+    const left = n ? n.fresh + n.learning + n.due : 0;
+    $('study-title').textContent = !n ? 'Your Anki deck' : left ? `${many(left, 'card')} ready` : 'All caught up';
+    $('study-note').textContent = !n ? `Cards and answers go through ${anki.studied()}, with the limits you set in Anki.` : [n.fresh && `${n.fresh} new`, n.learning && `${n.learning} learning`, n.due && `${n.due} to review`, n.today && `${n.today} answered today`].filter(Boolean).join(', ') || 'Nothing is due in this deck.';
   } else {
     $('study-title').textContent = waiting ? `${many(waiting, 'card')} ready` : 'All caught up';
     $('study-note').textContent = waiting ? [fresh && `${fresh} new`, waiting - fresh && `${waiting - fresh} to review`].filter(Boolean).join(', ')
       : next ? `Your next card comes back in ${wait(Math.max(0, next - Date.now()))}.` : 'Add a meaning to a word to study it.';
   }
   $('study-art').innerHTML = waiting || ankiLeads() ? DOODLES.reading : DOODLES.asleep;
+  $('study-deck-row').hidden = !ankiLeads() || $('study-deck').options.length < 2;
   drawWeek();
   const by = (name) => words.filter((w) => name === 'all' || stageOf(w) === name);
-  $('word-chips').hidden = ankiLeads();
-  if (ankiLeads()) stage = 'all';
+  $('word-chips').hidden = ankiLeads() && !inAnki.size;
+  if (ankiLeads() && !inAnki.size) stage = 'all';
   $('word-chips').replaceChildren(...Object.entries(STAGES).map(([name, text]) => {
     const b = el('button', { className: 'chip', textContent: name === 'all' ? text : `${text} ${by(name).length}`, onclick: () => { stage = name; drawWords(); } });
     b.setAttribute('aria-pressed', name === stage);
@@ -555,12 +585,38 @@ function drawWords() {
       el('button', { className: 'go', textContent: 'Find something to read', onclick: () => showTab('library') })));
 }
 
+/** What can be done with one card in Anki. `done` runs after a change. */
+function cardChoices({ card, note, paused, flag }, done) {
+  const row = (text, small, work, quiet = false) => {
+    const b = el('button', { type: 'button', className: 'row' }, text, el('small', { textContent: small }));
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await work(); if (!quiet) done(); } catch (error) { b.lastChild.textContent = plainly(error); }
+      b.disabled = false;
+    };
+    return b;
+  };
+  return [
+    row(paused ? 'Bring it back' : 'Pause it', paused ? 'It comes up again when it’s due.' : 'It won’t come up until you bring it back.', () => anki.pause(card, !paused)),
+    row(flag ? 'Remove the flag' : 'Flag it', flag ? 'The colour in Anki goes away.' : 'Marks it red in Anki, to find later.', () => anki.flag(card, flag ? 0 : 1)),
+    row('Start over', 'Anki treats it as a new card.', async () => { if (await ask('Start this card over? Anki forgets how well you know it.', 'Start over', 'Keep it')) await anki.startOver(card); }),
+    row('Edit in Anki', 'Opens it on your computer.', () => anki.editIn(note).catch(() => anki.showIn(note)), true),
+  ];
+}
+
 let editing = null;
 function openSaved(w) {
   editing = w;
   $('word-state').textContent = { new: 'New word', learning: 'Learning', known: 'Known' }[stageOf(w)];
   if (dueText(w) && dueText(w) !== 'New') $('word-state').textContent += `, ${dueText(w).toLowerCase().replace('anki', 'Anki')}`;
   if (ankiLeads()) $('word-state').textContent = dueText(w) || 'No meaning yet';
+  const there = ankiLeads() && inAnki.get(w.id);
+  $('word-anki').hidden = !there;
+  $('word-anki').open = false;
+  if (there) {
+    $('word-anki-facts').textContent = [there.deck.replaceAll('::', ' › '), there.reps ? `answered ${there.reps === 1 ? 'once' : `${there.reps} times`}` : 'not studied yet', there.lapses && `forgotten ${there.lapses === 1 ? 'once' : `${there.lapses} times`}`].filter(Boolean).join(', ');
+    $('word-anki-choices').replaceChildren(...cardChoices({ card: there.card, note: there.note, paused: there.paused, flag: there.flag }, () => { $('word-sheet').close(); askAnki(true); }));
+  }
   drawCard($('word-card'), w, true);
   $('edit-meaning').value = w.meaning;
   $('edit-reading').value = w.reading;
@@ -580,10 +636,11 @@ $('word-delete').onclick = async () => {
   await remove('words', w.id);
   words = words.filter((x) => x.id !== w.id);
   drawWords();
+  if (ankiLeads() && w.anki && await ask(`Delete the “${w.word}” card from Anki too? What you studied there goes with it.`, 'Delete', 'Keep it there')) anki.forget(w).then(() => { tellAnki('Deleted from Anki too.'); askAnki(true); }, (error) => tellAnki(plainly(error)));
 };
 
 function updateBadge() {
-  const { waiting } = queue(words);
+  const waiting = ankiLeads() ? (ankiNumbers ? ankiNumbers.fresh + ankiNumbers.learning + ankiNumbers.due : 0) : queue(words).waiting;
   $('badge').hidden = !waiting;
   $('badge').textContent = waiting;
 }
@@ -596,7 +653,8 @@ function startStudy(more = {}) {
   session = { done: 0, last: null, ...more };
   $('study').hidden = false;
   $('app').inert = true;
-  $('study-undo').hidden = !!session.anki;
+  $('study-undo').disabled = true;
+  $('study-more').hidden = !session.anki;
   $('study-actions').replaceChildren();
   $('card').replaceChildren();
   progress(0);
@@ -628,9 +686,13 @@ $('study-go').onclick = async () => {
 };
 
 function closeStudy() {
+  playing?.pause();
+  const answered = session?.anki && session.done;
+  if (answered && anki.settings().syncAfter) anki.sync().catch((error) => console.warn(error));
   session = null;
   $('study').hidden = true;
   $('app').inert = false;
+  if (answered) askedAnki = 0;
   drawWords();
 }
 $('study-close').onclick = closeStudy;
@@ -695,18 +757,23 @@ async function nextAnkiCard() {
     const id = now.anki[0];
     if (!id) {
       if (session !== now) return;
+      if (anki.settings().syncAfter && now.done) anki.sync().catch((error) => console.warn(error));
       return finishStudy(el('button', { textContent: 'Sync to AnkiWeb', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await anki.sync(); b.textContent = 'Synced'; } catch (error) { b.disabled = false; b.textContent = 'Try sync again'; console.warn(error); } } }));
     }
     const card = await anki.cardFrom(id);
     if (!card) { now.anki.shift(); return nextAnkiCard(); }
     const [front, back] = await Promise.all([anki.pageOf(card, 'question'), anki.pageOf(card, 'answer')]);
     if (session !== now) return;
+    now.card = card;
+    $('study-undo').disabled = !now.last;
     $('study-count').textContent = `${now.anki.length} left in Anki`;
     progress(now.anki.length);
     frame(front);
+    playSounds(card, 'question');
     deal();
     showButton(() => {
       frame(back);
+      playSounds(card, 'answer');
       const waits = card.nextReviews?.length === 4 ? card.nextReviews.map((t) => t.replace(/[\u2066-\u2069]/g, '')) : ['', '', '', ''];
       gradeButtons(['Again', 'Hard', 'Good', 'Easy'].map((label, i) => ({ label, wait: waits[i], go: async () => {
         for (const b of $('study-actions').children) b.disabled = true;
@@ -739,7 +806,38 @@ async function grade(word, card) {
   nextCard();
 }
 
+/** Plays what the card has to say, one after another, with a button to hear it again. */
+let playing = null;
+async function playSounds(card, side) {
+  playing?.pause();
+  const mine = session;
+  const list = await anki.soundsOf(card, side).catch(() => []);
+  if (!list.length || session !== mine || mine.card !== card) return;
+  const play = (i = 0) => { if (i >= list.length || session !== mine) return; playing = new Audio(list[i]); playing.onended = () => play(i + 1); playing.play().catch(() => {}); };
+  const again = el('button', { className: 'round hear', onclick: (event) => { event.stopPropagation(); playing?.pause(); play(); } });
+  again.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>';
+  again.setAttribute('aria-label', 'Hear it again');
+  $('card').append(again);
+  play();
+}
+$('study-more').onclick = async () => {
+  const card = session?.card;
+  if (!card) return;
+  const next = () => { $('card-sheet').close(); session.anki = session.anki.filter((id) => id !== card.cardId); nextAnkiCard(); };
+  $('card-choices').replaceChildren(...cardChoices({ card: card.cardId, note: card.note, paused: false, flag: (card.flags || 0) & 7 }, next));
+  $('card-sheet').showModal();
+};
+
 $('study-undo').onclick = async () => {
+  if (session.anki) {
+    const back = session.last;
+    $('study-undo').disabled = true;
+    try { await anki.undo(); } catch (error) { return ankiTrouble(error); }
+    session.anki = [back, ...session.anki.filter((id) => id !== back)];
+    session.last = null;
+    session.done--;
+    return nextAnkiCard();
+  }
   const { id, card, started } = session.last;
   const word = words.find((w) => w.id === id);
   Object.assign(word, { card, started });
@@ -970,6 +1068,10 @@ function pickWay(name) {
   $('anki-phone').hidden = name !== 'phone';
   $('anki-auto-row').hidden = name === 'file';
   $('anki-more').hidden = !on;
+  $('anki-restore').hidden = !on || name !== 'computer';
+  $('anki-steps').hidden = on;
+  if (name !== 'computer' || !on) $('anki-extra').hidden = true;
+  else openMore().catch((error) => { $('anki-note').textContent = plainly(error); });
   $('anki-sync').hidden = name !== 'computer';
   $('anki-go').textContent = name === 'file' ? 'Save deck file' : on ? 'Save changes' : 'Connect';
   const shut = name === 'computer' && shutIn();
@@ -982,7 +1084,6 @@ function openAnkiSheet() {
   $('anki-auto').checked = now.auto;
   pickWay(now.way || (shutIn() || /iPhone|iPad/.test(navigator.userAgent) ? 'phone' : 'computer'));
   $('anki-sheet').showModal();
-  if (now.way === 'computer' && !shutIn()) anki.decks().then((names) => $('anki-decks').replaceChildren(...names.map((value) => el('option', { value }))), () => {});
 }
 $('you-anki').onclick = $('vocab-anki').onclick = openAnkiSheet;
 
@@ -1005,18 +1106,34 @@ $('anki-form').onsubmit = async (event) => {
     anki.saveSettings({ auto: $('anki-auto').checked });
     if (way === 'phone') anki.saveSettings({ way: 'phone', deck, type: value('type') || 'Basic', front: value('front') || 'Front', back: value('back') || 'Back' });
     else {
+      const more = readMore();
+      if (more.problem) return say(more.problem);
       say('Look at Anki. It may be asking you to allow this.');
       await anki.connectComputer({ address: value('address'), key: $('anki-key').value, deck });
+      await more.after(words);
     }
     $('anki-sheet').close();
     showTab('vocab');
-    if (way === 'computer') sendAll();
+    if (way === 'computer') { askedAnki = 0; await sendAll(); askAnki(true); }
   } catch (error) {
     console.warn(error);
     say(error?.code === 'declined' ? 'The deck was not saved.' : way === 'file' ? 'The deck could not be saved. Try again.' : plainly(error));
   } finally {
     $('anki-go').disabled = false;
   }
+};
+$('anki-restore').onclick = async () => {
+  const say = (text) => { $('anki-note').textContent = text; };
+  $('anki-restore').disabled = true;
+  say('Looking through Anki…');
+  try {
+    const back = await anki.bringBack(words, (n) => say(`${many(n, 'word')} so far…`));
+    words = [...back, ...words].sort((a, b) => b.added - a.added);
+    say(back.length ? `${many(back.length, 'word')} came back to Vocab.` : 'Every card this app made is here already.');
+    askedAnki = 0;
+    drawWords();
+  } catch (error) { say(plainly(error)); }
+  $('anki-restore').disabled = false;
 };
 $('anki-off').onclick = () => { anki.saveSettings({ way: '' }); $('anki-sheet').close(); drawYou(); drawWords(); };
 $('anki-sync').onclick = async () => {
@@ -1029,8 +1146,9 @@ async function sendAll(list = anki.waitingFor(words)) {
   if (anki.settings().way === 'phone') return sendByLink(list);
   $('anki-send').disabled = true;
   try {
-    await anki.send(list, (n, total) => tellAnki(`Sending ${n} of ${total}…`));
-    tellAnki(`${list.length} ${list.length === 1 ? 'word is' : 'words are'} in your Anki deck.`);
+    const news = await anki.send(list, (n, total) => tellAnki(`Sending ${n} of ${total}…`));
+    tellAnki([news.added && `${many(news.added, 'card')} added`, news.updated && `${news.updated} updated`, news.left && `${news.left} in Anki already`].filter(Boolean).join(', ') + '.' + (news.sync ? ` They are in Anki, but it didn’t sync. ${news.sync}` : ''));
+    askedAnki = 0;
   } catch (error) {
     console.warn(error);
     tellAnki(plainly(error));
