@@ -7,7 +7,7 @@ import { target } from './target.js';
 
 // The form's public address (…/viewform) and the numbers of its questions, from “Get pre-filled link”.
 const FORM = { address: 'https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform?usp=pp_url', kind: '1590135545', text: '1674683610', device: '250089796' };
-export const BUILD = '2026.12.27';
+export const BUILD = '2026.12.28';
 
 const KINDS = { bug: ['Something is broken', 'What happened, and what did you tap just before?'], idea: ['I have an idea', 'What would you like Hakoon to do?'], other: ['Something else', 'What’s on your mind?'] };
 let kind = 'bug';

@@ -4,7 +4,7 @@ import { LANGUAGES } from './ocr.js';
 import { nameOf } from './dialects.js';
 import { EDITION } from './translate.js';
 
-const ISSUES = 'https://github.com/al-layl/yallah-manga-new/issues/new';
+const MAIL = 'support@readhakoon.com';
 const kept = () => { try { return JSON.parse(recall('reports')) || []; } catch { return []; } };
 const keep = (list) => remember('reports', JSON.stringify(list.slice(-100)));
 export const reportsWaiting = () => kept().length;
@@ -20,7 +20,7 @@ function drawSend() {
   $('report-send').hidden = !list.length;
   $('report-count').textContent = `${list.length} ${list.length === 1 ? 'report' : 'reports'} to send`;
   $('report-share').hidden = !navigator.share;
-  $('report-online').href = `${ISSUES}?title=${encodeURIComponent(`Translation: ${list.length} ${list.length === 1 ? 'line' : 'lines'}`)}&body=${encodeURIComponent(letter(list).slice(0, 5500))}`;
+  $('report-online').href = `mailto:${MAIL}?subject=${encodeURIComponent(`Translation: ${list.length} ${list.length === 1 ? 'line' : 'lines'}`)}&body=${encodeURIComponent(letter(list).slice(0, 1800))}`;
   hooks.changed?.();
 }
 const say = (text) => { $('report-note').textContent = text; };
