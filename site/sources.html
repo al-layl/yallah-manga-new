@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source formats · Hakoon</title>
+<meta name="claude:search" content="Reference page for the Hakoon manga reader: the four kinds of links it can read from, with JSON examples to copy for a manga list, a list of sources and a script source, and a table of fields for each. Developer docs, how to make a source. Coral and cream, with the raccoon mascot.">
+<meta name="description" content="The link and file formats Hakoon can read from, with examples to copy.">
+<link rel="icon" href="img/icon.png">
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Baloo 2';src:url(fonts/baloo.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Playpen;src:url(fonts/playpen-arabic.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Comic Neue';src:url(fonts/comic-neue.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Noto JP';src:url(fonts/noto-jp.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{color-scheme:light dark;--page:light-dark(#f8f3e6,#0f0e0c);--card:light-dark(#fffbf2,#1b1916);--dim:light-dark(#efe6d2,#292621);--ink:light-dark(#1d1a17,#f8f3e4);--soft:light-dark(#6b6353,#a9a192);--red:light-dark(#b92e1b,#ff8672);--coral:light-dark(#f69783,#f08a76);--on:#1d1a17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Baloo 2',Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}img{display:block;max-width:100%;height:auto}a{color:inherit}
+.band{padding:clamp(56px,8vw,112px) max(5vw,18px)}.in{max-width:1180px;margin:auto}
+.go{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:99px;background:var(--ink);color:var(--page);font-weight:600;text-decoration:none;transition:transform .2s}
+.go:hover{transform:translateY(-2px)}:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--coral);color:var(--on);overflow:clip}
+.top nav{display:flex;align-items:center;gap:clamp(14px,3vw,34px);padding:18px max(5vw,18px);max-width:calc(1180px + 10vw);margin:auto}
+.top nav a{text-decoration:none;font-weight:600;font-size:16px;min-height:44px;display:flex;align-items:center}
+.brand{font:700 23px 'Baloo 2',sans-serif!important;gap:10px;margin-right:auto}.brand img{width:44px;border-radius:11px}
+.hi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:end;padding:clamp(20px,4vw,48px) max(5vw,18px) 0;max-width:calc(1180px + 10vw);margin:auto}
+.hi h1{font-size:clamp(44px,7vw,84px)}.hi p{font-size:19px;margin:14px 0 24px;max-width:36ch}.hi>div{padding-bottom:clamp(36px,5vw,64px)}
+.hi .go{background:var(--on);color:#fffbf2}.hi img{width:clamp(130px,24vw,270px);margin-bottom:-6px}
+</style>
+<header class="top">
+  <nav><a class="brand" href="index.html"><img src="img/icon.png" alt="" width="44" height="44">Hakoon</a><a href="index.html">About the app</a></nav>
+  <div class="hi"><div><h1>Source formats</h1><p>What a link has to lead to so Hakoon can read from it, and how to make your own.</p></div><img src="img/read.webp" alt="The raccoon reading a comic" width="600" height="640"></div>
+</header>
+
+
+<style>
+.kinds{background:var(--card);padding:clamp(28px,4vw,48px) max(5vw,18px)}.kinds .in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px clamp(20px,3vw,40px)}.kinds a{font:700 22px/1.2 'Baloo 2',sans-serif;text-decoration-color:var(--red);text-underline-offset:5px;display:inline-flex;align-items:center;min-height:44px}.kinds p{font-size:16px;color:var(--soft)}
+@media(max-width:900px){.kinds .in{grid-template-columns:1fr 1fr}}@media(max-width:460px){.kinds .in{grid-template-columns:minmax(0,1fr);gap:16px}}
+.f{padding:clamp(36px,5vw,68px) 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px clamp(28px,5vw,72px);align-items:start}.f+.f{border-top:2px solid var(--dim)}.formats{padding-block:12px}
+.f h2{font-size:clamp(28px,3.4vw,40px)}.f p{margin-top:14px}.f ul{margin:14px 0 0;padding-left:20px}.f li{margin:6px 0}
+.f dl{margin:22px 0 0}.f dl div{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:12px;border-top:2px solid var(--dim);padding:9px 0;font-size:16px}.f dt,.f code{font:600 14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}.f dd{margin:0;color:var(--soft)}.f dd b{color:var(--ink)}
+.code{position:relative;background:#1d1a17;color:#f8f3e4;border-radius:22px}.code+.code{margin-top:16px}.code pre{margin:0;padding:56px 22px 22px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;border-radius:22px}
+.code button{position:absolute;right:10px;top:8px;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:#f8f3e4;color:#1d1a17;font:600 14px Inter,sans-serif;cursor:pointer}
+@media(max-width:860px){.f{grid-template-columns:minmax(0,1fr)}}@media(max-width:460px){.f dl div{grid-template-columns:minmax(0,1fr);gap:0}}
+</style>
+<main>
+<nav class="kinds" aria-label="Formats"><div class="in"><div><a href="#file">One file</a><p>A single chapter or book, like a CBZ, ZIP, EPUB, PDF, TXT, JPG or PNG.</p></div><div><a href="#catalog">A catalog</a><p>An OPDS catalog, which many library servers have.</p></div><div><a href="#shelf">A manga list</a><p>A small JSON file you write, with titles and where their chapters are.</p></div><div><a href="#many">A list of sources</a><p>A JSON file with several sources in it. People turn on the ones they want.</p></div></div></nav>
+<div class="band formats"><div class="in">
+<section class="f" id="file"><div><h2>One file</h2><p>Paste a link that opens the file itself, not a page with a download button on it. It lands in your library.</p></div>
+<dl><div><dt>Manga</dt><dd><b>CBZ or ZIP</b> with pictures inside, or one JPG or PNG</dd></div><div><dt>Books</dt><dd><b>EPUB, PDF or TXT</b></dd></div><div><dt>CBR</dt><dd>Works when you open it as a file, but not from a link</dd></div></dl></section>
+<section class="f" id="catalog"><div><h2>A catalog</h2><p>OPDS is a standard way for a library to list what it has. If your server offers one, paste its address and choose the language most of it is in.</p><p>You can also paste a normal web page, if that page names its own OPDS catalog.</p></div>
+<dl><div><dt>Link to paste</dt><dd>Often ends in <b>/opds</b>. Your server’s settings will say</dd></div><div><dt>Komga, Kavita, Suwayomi</dt><dd>Better added under <b>Connect a library</b>, where you can also sign in</dd></div></dl></section>
+<section class="f" id="shelf"><div><h2>A manga list</h2><p>Write this file, put it online next to your chapters, and paste its link. It has to be plain JSON.</p>
+<dl><div><dt>title</dt><dd><b>Needed.</b> The name of the manga</dd></div><div><dt>chapters</dt><dd><b>Needed.</b> Each one has either a <b>file</b> (CBZ, ZIP, EPUB or PDF) or <b>pages</b>, a list of pictures in order</dd></div><div><dt>language</dt><dd>ja, ko, zh, en, ar, es, fr, pt or de</dd></div><div><dt>direction</dt><dd>rtl for right to left, ltr for left to right</dd></div><div><dt>level</dt><dd>0 to 4, from easiest to hardest</dd></div><div><dt>cover, author, genres</dt><dd>If you have them</dd></div></dl>
+<p>Links can be short, like <code>2/01.jpg</code>. They count from where the list is.</p></div><div class="code"><button type="button" data-copy="ex-shelf">Copy</button><pre id="ex-shelf" tabindex="0">{
+  "name": "My shelf",
+  "titles": [
+    {
+      "title": "Rain Cat Diary",
+      "author": "Me",
+      "language": "ja",
+      "direction": "rtl",
+      "level": 1,
+      "genres": ["Comedy"],
+      "cover": "cover.jpg",
+      "chapters": [
+        { "title": "Chapter 1", "file": "chapter-1.cbz" },
+        { "title": "Chapter 2", "pages": ["2/01.jpg", "2/02.jpg"] }
+      ]
+    }
+  ]
+}</pre></div></section>
+<section class="f" id="many"><div><h2>A list of sources</h2><p>One link that offers several places. It can hold up to 500, and each one stays off until the reader turns it on.</p>
+<dl><div><dt>name</dt><dd><b>Needed.</b> What people see</dd></div><div><dt>format</dt><dd><b>Needed.</b> <b>titles</b> for a manga list, <b>opds</b> for a catalog, or <b>calibre</b> for a Calibre server</dd></div><div><dt>url</dt><dd><b>Needed.</b> Where that list or catalog is</dd></div><div><dt>lang</dt><dd>Its main language. Leave it out if it has many</dd></div><div><dt>about, license</dt><dd>A line on what it is, and why it may be shared</dd></div></dl></div><div class="code"><button type="button" data-copy="ex-many">Copy</button><pre id="ex-many" tabindex="0">{
+  "name": "My sources",
+  "sources": [
+    {
+      "name": "My shelf",
+      "format": "titles",
+      "url": "https://example.org/shelf.json",
+      "about": "Comics I drew",
+      "license": "My own work"
+    },
+    {
+      "name": "Town library",
+      "format": "opds",
+      "url": "https://example.org/opds",
+      "lang": "en"
+    }
+  ]
+}</pre></div></section>
+<section class="f" id="script"><div><h2>A script source</h2><p>For a site that has neither a catalog nor a list. A small script tells the app how to read it. This takes some JavaScript, and you should have the site’s permission.</p>
+<dl><div><dt>runtime</dt><dd><b>Needed.</b> Always javascript</dd></div><div><dt>id, name</dt><dd><b>Needed.</b> The id should never change</dd></div><div><dt>baseUrl</dt><dd><b>Needed.</b> The site it reads. https only</dd></div><div><dt>jsUrl</dt><dd><b>Needed.</b> Where the script is. https only, up to 1 MB</dd></div><div><dt>sha256</dt><dd><b>Needed.</b> The script’s SHA-256 checksum. If the script changes and this doesn’t, the app won’t run it</dd></div><div><dt>isNsfw</dt><dd>true for mature content. It’s left out when someone presses Enable all</dd></div><div><dt>version, lang</dt><dd>If you have them</dd></div></dl>
+<p>The script makes one object, <code>SourceBundle</code>, with four functions. They return lists, and don’t use promises.</p>
+<dl><div><dt>fetchPopular</dt><dd>Titles to show first: <b>title</b>, <b>url</b>, and <b>thumbnailUrl</b> if there is one</dd></div><div><dt>fetchSearch</dt><dd>The same, for what someone typed</dd></div><div><dt>getChapterList</dt><dd>Chapters of a title: <b>name</b>, <b>url</b>, and <b>chapterNumber</b> if there is one</dd></div><div><dt>getPageList</dt><dd>Links to the pictures of a chapter, in order</dd></div></dl>
+<p>What a script can’t do:</p><ul><li>Ask any site but its own for data</li><li>See the reader’s sign-ins, library or words</li><li>Reach anything on the reader’s home network</li></ul></div>
+<div><div class="code"><button type="button" data-copy="ex-ext">Copy</button><pre id="ex-ext" tabindex="0">{
+  "name": "My sources",
+  "sources": [
+    {
+      "runtime": "javascript",
+      "id": "corner-comics",
+      "name": "Corner Comics",
+      "version": 1,
+      "lang": "ja",
+      "baseUrl": "https://example.org",
+      "jsUrl": "https://example.org/corner-comics.js",
+      "sha256": "e4fd8b4ce9d8509f303ededa17fb649745b17a7dcf656ca848c528deb3352372"
+    }
+  ]
+}</pre></div><div class="code"><button type="button" data-copy="ex-script">Copy</button><pre id="ex-script" tabindex="0">var SourceBundle = {
+  // What to show first. Page 1 is the start.
+  fetchPopular: function (page) {
+    return host.http.getJSON(host.baseUrl + '/titles.json').map(function (t) {
+      return { title: t.name, url: '/title/' + t.id + '.json', thumbnailUrl: t.cover };
+    });
+  },
+  fetchSearch: function (query, page) {
+    return this.fetchPopular(1).filter(function (t) {
+      return t.title.toLowerCase().includes(query.toLowerCase());
+    });
+  },
+  // The url of a title comes back in here.
+  getChapterList: function (url) {
+    return host.http.getJSON(host.baseUrl + url).map(function (c) {
+      return { name: c.name, url: '/chapter/' + c.id + '.json', chapterNumber: c.number };
+    });
+  },
+  // The url of a chapter comes back in here. Return its pictures in order.
+  getPageList: function (url) {
+    return host.http.getJSON(host.baseUrl + url);
+  }
+};
+</pre></div><p style="font-size:15px;color:var(--soft)">For sites without JSON, <code>host.http.get</code> gives the page and <code>host.html.parse</code> lets you <code>select</code> parts of it.</p></div></section>
+</div></div>
+<style>
+.bug{background:var(--coral);color:var(--on)}.bug p{font-size:18px;margin:14px 0 0}
+</style>
+<section class="band bug"><div class="in"><h2>Only share what you may share</h2><p>Use this for your own work, free licenses, public domain, or places that gave you permission. We don’t make or check the sources other people share.</p></div></section>
+</main>
+<style>
+footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:15px}footer a{min-height:44px;display:inline-flex;align-items:center}footer span{margin-right:auto}footer p{flex-basis:100%;color:#a9a192;font-size:14px;max-width:none}
+</style>
+<footer><div class="in"><span>© 2026 Hakoon</span><a href="index.html">About the app</a><a href="https://al-layl.github.io/yallah-manga-new/app/privacy.html">Privacy</a><a href="https://al-layl.github.io/yallah-manga-new/app/terms.html">Terms</a><p>Hakoon isn’t made or endorsed by Apple, AniList, MyAnimeList or Anki.</p></div></footer>
+<script>
+{
+  for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {
+    const text = document.getElementById(b.dataset.copy);
+    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(text); b.textContent = 'Selected'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+  };
+}
+</script>
+</body>
+</html>
