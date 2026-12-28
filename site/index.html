@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hakoon</title>
-<meta name="claude:search" content="Landing page for Hakoon, an app for reading manga and books in the language you are learning. A manga page shows in Japanese, Arabic, Spanish or French as you drag a handle down it, and holding a word takes it apart and saves it. The app is coming soon. Has a support page. Coral and cream, with a raccoon mascot who steals words. Product website, app homepage.">
+<meta name="claude:search" content="Landing page for Hakoon, an app for reading manga and books in the language you are learning. A manga page shows in Japanese, Arabic, Spanish or French as you drag a handle down it, and holding a word takes it apart and saves it. A section explains sources with switches to try. The app is coming soon. Has a support page. Coral and cream, with a raccoon mascot who steals words. Product website, app homepage.">
 <meta name="description" content="Read manga and books in the language you’re learning. Hold a word to see what it means and keep it.">
 <link rel="icon" href="img/icon.png">
 <style>
@@ -67,7 +67,7 @@ h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}
 @media(min-width:761px){.thief.phone{display:none}}
 </style>
 <header class="top">
-  <nav><a class="brand" href="#top" id="top"><img src="img/icon.png" alt="" width="44" height="44">Hakoon</a><a href="#words">Words</a><a href="#languages">Languages</a><a href="#library">Your library</a><a href="support.html">Support</a></nav>
+  <nav><a class="brand" href="#top" id="top"><img src="img/icon.png" alt="" width="44" height="44">Hakoon</a><a href="#words">Words</a><a href="#languages">Languages</a><a href="#library">Your library</a><a href="#sources">Sources</a><a href="support.html">Support</a></nav>
   <div class="hero">
     <div>
       <h1>Read manga in the language you’re learning</h1>
@@ -171,6 +171,28 @@ h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}
     <div><h3>No account</h3><p>Nothing to sign up for. Your books, words and cards stay on your device, and you can back them up.</p></div>
     <div><h3>Reads how you do</h3><p>Right to left, two pages or one long scroll. Pages can flip like paper, slide, fade or stay still.</p></div>
   </div>
+</div></section>
+
+<style>
+.how{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(32px,6vw,90px);align-items:center}
+.how .txt>p{font-size:18px;margin-top:16px}.how ol{list-style:none;margin:26px 0 0;padding:0}.how ol li{border-top:2px solid var(--dim);padding:13px 0;color:var(--soft);font-size:16px}.how ol b{display:block;font:700 21px/1.2 'Baloo 2',sans-serif;color:var(--ink);margin-bottom:2px}
+.try{background:var(--card);border-radius:34px;padding:clamp(20px,3vw,32px)}.try>small{display:block;font-size:14px;color:var(--soft);margin-top:14px}
+.try label{display:flex;align-items:center;gap:14px;min-height:62px;cursor:pointer;border-bottom:2px solid var(--dim);line-height:1.3}.try label span{flex:1;font-weight:600}.try label i{display:block;font:400 14px Inter,sans-serif;color:var(--soft)}
+.try input{appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:99px;background:var(--dim);cursor:pointer;position:relative;transition:background .2s}.try input::after{content:'';position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fffbf2;box-shadow:0 1px 3px #0005;transition:translate .2s}.try input:checked{background:#f4715c}.try input:checked::after{translate:20px}
+.found{display:grid;grid-template-columns:92px minmax(0,1fr);gap:18px;align-items:center;margin-top:22px;min-height:132px}.found img{width:92px;height:131px;object-fit:cover;border-radius:10px}.found b{font:700 22px/1.2 'Baloo 2',sans-serif}.found p{font-size:16px;color:var(--soft);margin-top:4px}
+@media(max-width:860px){.how{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="sources"><div class="in how">
+  <div class="txt"><h2>What’s a source?</h2>
+    <p>A source is a place the app can read from, like a website or a library server. Hakoon doesn’t come with manga, so sources and your own files are where it comes from.</p>
+    <ol>
+      <li><b>You add a link</b>It can be one library or a whole list of sources. Someone you trust may share one, or you can make your own.</li>
+      <li><b>You turn on the ones you want</b>In a list, nothing is on until you say so. You can turn any of them off again.</li>
+      <li><b>You open a title</b>Its chapters show up from the sources you turned on. The pages come from the source to your device, not through us.</li>
+    </ol>
+    <p>Other people make and run sources, and we don’t check them. They can’t see your sign-ins or your library. Only add ones you’re allowed to read from.</p>
+  </div>
+  <div class="try"><h3>Turn some on</h3><div id="tries"></div><div class="found"><img src="img/original.webp" alt="" width="900" height="1283" loading="lazy"><div aria-live="polite"><b>Rain Cat Diary</b><p id="found"></p></div></div><small>These three are made up, to show how it works.</small></div>
 </div></section>
 
 <style>
@@ -292,6 +314,13 @@ footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{di
 
   const OTHERS = [['Japanese', 'beta'], ['Spanish', 'Mexico and Spain'], ['French', 'France'], ['Portuguese', 'Brazil'], ['German', 'Germany'], ['English', 'American and British'], ['Korean', 'beta'], ['Chinese', 'beta']];
   $('others').innerHTML = OTHERS.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const TRIES = [['Corner Library', 'A library server', 12], ['Webcomic Garden', 'Artists who share their own work', 9], ['My shelf at home', 'Your own server', 4]];
+  const count = () => {
+    const on = TRIES.filter((_, i) => $(`try-${i}`).checked);
+    $('found').textContent = !on.length ? 'Nothing to read yet. Turn on a source.' : `${Math.max(...on.map((t) => t[2]))} chapters, from ${on.length === 1 ? on[0][0] : `${on.length} sources. You can switch between them`}.`;
+  };
+  $('tries').append(...TRIES.map(([name, what], i) => make('label', {}, make('span', {}, name, make('i', { textContent: what })), make('input', { type: 'checkbox', id: `try-${i}`, onchange: count }))));
+  count();
   show(TONGUES[0]);
 }
 </script>
