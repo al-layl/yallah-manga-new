@@ -15,9 +15,9 @@ def pen(p,w=4.6,c=L):
     f=lambda t:w*max(.25,min(1,(t*9+.12)**.5,((1-t)*7+.08)**.5))*(1+.09*math.sin(t*13+len(s)))
     return f'<path d="{D(tube(s,f,spl=False))}" fill="{c}" stroke="{c}" stroke-width=".8" stroke-linejoin="round"/>'
 def edge(p,gaps=(),w=4.6):
-    """The outline as separate pen strokes that lift where a hand would lift."""
-    s=spline(p,True);N=len(s);cuts=sorted(gaps)
-    if not cuts:return pen(s+s[:3],w)
+    """The outline in one closed line, so it always lies on the fill. Only a wide opening stays open: where a sleeve joins the body."""
+    s=spline(p,True);N=len(s);cuts=sorted(g for g in gaps if g[1]-g[0]>.05)
+    if not cuts:return f'<path d="{D(s)}" fill="none" stroke="{L}" stroke-width="{w+.7}" stroke-linejoin="round"/>'
     o='';k=len(cuts)
     for i in range(k):
         a=int(cuts[i][1]*N);b=int(cuts[(i+1)%k][0]*N);b+=N if b<=a else 0
@@ -29,9 +29,17 @@ def clip(p,inner):
 ground=lambda x=200,w=92:f'<ellipse cx="{x}" cy="404" rx="{w}" ry="9" fill="{L}" opacity=".13"/>'
 def tail(p=((244,350),(300,372),(346,346),(352,296),(330,262)),w=50):
     p=list(p);f=lambda t:w*(.5+.6*math.sin(math.pi*min(1,.1+t*.75)))*(1 if t<.82 else max(.03,1-((t-.82)/.18)**2)**.5)
-    s=spline(p);N=len(s);o=f'<path d="{D(tube(p,f))}" fill="{G}"/>'
-    for a,b in((.24,.36),(.52,.64),(.8,1)):o+=f'<path d="{D(tube(s[int(a*(N-1)):int(b*(N-1))+1],lambda t,a=a,b=b:f(a+(b-a)*t),spl=False))}" fill="{M}"/>'
-    e=tube(p,f);k=len(e);return o+pen(e[:int(k*.44)])+pen(e[int(k*.46):int(k*.74)])+pen(e[int(k*.77):])
+    s=spline(p);N=len(s);e=tube(p,f);k=len(e)
+    # The inside of the bend is rounded off, where the two sides would fold into a corner.
+    h=k//2;sides=(e[:h],e[h:]);long=lambda q:sum(math.dist(u,v) for u,v in zip(q,q[1:]))
+    q=min(sides,key=long);m=len(q);ease=lambda i:min(1,min(i,m-1-i)/16)
+    r=q
+    for _ in range(4): r=[tuple(sum(r[max(0,min(m-1,j))][c] for j in range(i-4,i+5))/9 for c in(0,1)) for i in range(m)]
+    r=[tuple(q[i][c]+(r[i][c]-q[i][c])*ease(i) for c in(0,1)) for i in range(m)]
+    e=r+sides[1] if q is sides[0] else sides[0]+r
+    n[0]+=1;o=f'<clipPath id="k{n[0]}"><path d="{D(e)}"/></clipPath><g clip-path="url(#k{n[0]})"><path d="{D(e)}" fill="{G}"/>'
+    for a,b in((.24,.36),(.52,.64),(.8,1)):o+=f'<path d="{D(tube(s[int(a*(N-1)):int(b*(N-1))+1],lambda t,a=a,b=b:f(a+(b-a)*t)+6,spl=False))}" fill="{M}"/>'
+    return o+f'</g><path d="{D(e)}" fill="none" stroke="{L}" stroke-width="5.3" stroke-linejoin="round"/>'
 def legs(a=(172,0),b=(228,0)):
     o=''
     for x,d in(a,b):
@@ -43,11 +51,11 @@ ROUND=[(74,196),(76,142),(112,94),(172,72),(236,72),(290,96),(324,144),(326,196)
 HEAD=[(48,226,1),(66,196),(84,150),(118,104),(170,80),(234,80),(284,104),(318,150),(336,196),(354,226,1),(338,229),(328,234),(338,248,1),(316,247),(300,250),(300,262,1),(262,266),(232,275),(200,278),(170,275),(138,266),(100,262,1),(102,250),(86,247),(64,248,1),(74,234),(64,229)]
 def ears(c,cin,tw=0):
     a=[(92,150),(66,106),(64,58),(82,40),(116,56),(148,84),(164,104)];b=[(240,104),(256,84),(288,54),(322,38),(340,58),(336,106),(312,150)]
-    return sh(a,c,((.88,.99),))+fl([(92,126),(80,98),(80,66),(90,60),(112,76),(130,98)],cin)+sh(b,c,((.88,.99),))+fl([(274,98),(292,76),(314,60),(324,66),(322,98),(310,126)],cin)
+    return sh(a,c)+fl([(92,126),(80,98),(80,66),(90,60),(112,76),(130,98)],cin)+sh(b,c)+fl([(274,98),(292,76),(314,60),(324,66),(322,98),(310,126)],cin)
 def face(eyes,mouth,dy=0):
     mir=lambda p:[(402-a[0],)+tuple(a[1:]) for a in p][::-1]
-    brow=[(196,214),(186,172),(158,146),(118,152),(82,184),(40,226,1),(100,212)]
-    mask=[(184,206),(178,178),(152,160),(118,168),(86,194),(44,228,1),(68,229),(62,244,1),(88,238),(98,250,1),(122,240),(150,238),(172,224)]
+    brow=[(196,214),(186,172),(158,146),(118,152),(82,184),(30,226,1),(100,212)]
+    mask=[(184,206),(178,178),(152,160),(118,168),(86,194),(30,227,1),(44,236,1),(74,236,1),(98,242),(122,240),(150,238),(172,224)]
     return f'<g transform="translate(0 {dy})">'+fl([(178,60),(226,60),(224,110),(202,206,1),(180,110)],GS)+fl(brow,C)+fl(mir(brow),C)+fl(mask,M)+fl(mir(mask),M)+eyes+\
      fl([(158,244),(166,222),(184,208),(201,202),(219,208),(237,222),(245,244),(230,264),(201,271),(172,264)],C)+\
      fl([(184,212),(192,206),(210,206),(219,212),(211,224),(201,230),(191,224)],L)+fl([(191,211),(197,209),(202,210),(196,213)],C,True,.55)+mouth+\
@@ -60,7 +68,7 @@ def eye(x,y,side,look=(0,0),lid=0):
     return fl(p,C)+clip(p,f'<ellipse cx="{px}" cy="{py}" rx="7.200" ry="8.500" fill="{L}"/><circle cx="{px+2.5}" cy="{py-2}" r="2.200" fill="{C}"/>')
 pill=lambda x,y,h=15,r=0:f'<rect x="{x-5.5}" y="{y-h}" width="11" height="{h*2}" rx="5.5" fill="{C}" transform="rotate({r} {x} {y})"/>'
 cat=pen([(201,229),(200,240),(188,246),(178,243)],4)+pen([(201,239),(212,248),(226,243),(233,233)],4)
-tuft=lambda c:sh([(168,88),(164,66,1),(182,72),(188,50,1),(202,68),(220,48,1),(220,70),(240,68,1),(232,88)],c,((.9,.99),))
+tuft=lambda c:sh([(168,88),(164,66,1),(182,72),(188,50,1),(202,68),(220,48,1),(220,70),(240,68,1),(232,88)],c)
 def letter(x,y,s,c,r=0):
     a=[[(-20,-13),(0,-15),(18,-19)],[(-4,-26),(-6,-5),(-1,21)],[(11,-9),(2,12),(-14,17),(-17,5),(0,-5),(17,2),(16,16),(4,23)]]
     return f'<g transform="translate({x} {y}) rotate({r}) scale({s})">'+''.join(brush(q,5.2,.85,.7,c) for q in a)+'</g>'
