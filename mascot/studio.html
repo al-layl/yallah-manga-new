@@ -70,7 +70,7 @@ function draw(){
   if(s.pose==='shoulder')o+=sack(400-mid-96,top+104,1.04,-10);
   // legs and feet
   const lw=68+20*ch, lx=(48+22*ch)*bw;
-  for(const g of[-1,1])o+=soft(`M${400+g*lx} ${hip-40}L${400+g*(lx+2)} ${floor-lw/2+2}`,lw,fur,mask,leg<74?0:100*(1-(lw*.42)/(floor-lw/2+42-hip)));
+  for(const g of[-1,1])o+=soft(`M${400+g*lx} ${hip-40}L${400+g*(lx+2)} ${floor-lw/2+2}`,lw,fur,mask,leg<74?0:100*(1-(lw*.6)/(floor-lw/2+42-hip)));
   // hoodie: one soft pear from the chin to the hem
   o+=f(`M${400-78*bw} ${top-20}C${400-mid*.98} ${top+30} ${400-mid*1.12} ${top+110} ${400-low*1.04} ${hip-50}C${400-low*1.02} ${hip+4} ${400-low*.6} ${hip+26} 400 ${hip+26}C${400+low*.6} ${hip+26} ${400+low*1.02} ${hip+4} ${400+low*1.04} ${hip-50}C${400+mid*1.12} ${top+110} ${400+mid*.98} ${top+30} ${400+78*bw} ${top-20}Z`,hood);
   const crease=(d)=>`<path d="${d}" fill="none" stroke="${hoodD}" stroke-width="7" stroke-linecap="round"/>`;
@@ -85,7 +85,7 @@ function draw(){
   if(s.pose==='hug')o+=sack(400,top+134,.92,0)+[-1,1].map((g)=>arm(`M${400+g*(sh-6)} ${top+50}C${400+g*(mid+30)} ${top+96} ${400+g*(mid+16)} ${top+172} ${400+g*62} ${top+168}`,78)).join('');
   // head, drawn at the logo's size and scaled down
   const c=s.cheeks/50, e=s.ears/100, q=w*inv, P=(d,col)=>`<path d="${d}" fill="${col}" ${w?`stroke="${D}" stroke-width="${q}" stroke-linejoin="round"`:''}/>`;
-  const j=34*ch, H=`M512 40C716 40 ${880+j*.4} 140 ${946+j*.5} 320C${970+j*.5} 396 ${1000+26*c} 500 ${1004+60*c} 596C${1000+20*c} 620 ${986+j} 640 ${976+j*.6} 660C${950+j} 700 ${930+j} 730 ${900+j} 752C${800+j*.6} ${832+j*.4} 650 ${846+j*.5} 512 ${846+j*.5}C374 ${846+j*.5} ${224-j*.6} ${832+j*.4} ${124-j} 752C${94-j} 730 ${74-j} 700 ${48-j*.6} 660C${38-j} 640 ${24-20*c} 620 ${20-60*c} 596C${24-26*c} 500 ${54-j*.5} 396 ${78-j*.5} 320C${144-j*.4} 140 308 40 512 40Z`;
+  const j=34*ch, H=`M512 40C716 40 ${880+j*.4} 140 ${946+j*.5} 320C${970+j*.5} 396 ${1000+26*c} 500 ${1004+60*c} 596C${1000+20*c} 622 ${989+j*.4} 640 ${976+j*.6} 660C${950+j} 700 ${930+j} 730 ${900+j} 752C${800+j*.6} ${832+j*.4} 650 ${846+j*.5} 512 ${846+j*.5}C374 ${846+j*.5} ${224-j*.6} ${832+j*.4} ${124-j} 752C${94-j} 730 ${74-j} 700 ${48-j*.6} 660C${35-j*.4} 640 ${24-20*c} 622 ${20-60*c} 596C${24-26*c} 500 ${54-j*.5} 396 ${78-j*.5} 320C${144-j*.4} 140 308 40 512 40Z`;
   let h=mir(`<g transform="translate(230 200) scale(${e}) translate(-230 -200)">`+P('M112 372C44 220 22 40 96 -58C140 -112 236 -66 312 22C356 72 388 108 420 150Z',fur)+`<path d="M150 260C108 160 96 50 130 6C160 -20 226 22 280 90C300 116 316 140 330 166Z" fill="${mask}"/></g>`);
   h+=P(H,fur)+`<clipPath id="h"><path d="${H}"/></clipPath><g clip-path="url(#h)"><path d="M388 30L636 30C622 190 590 340 512 440C434 340 402 190 388 30Z" fill="${deep}"/>`;
   h+=mir(`<path d="${MASK}" fill="${C}" stroke="${C}" stroke-width="112" stroke-linejoin="round"/>`)+`<path d="M-60 740C200 730 400 660 512 560C624 660 824 730 1084 740L1084 900L-60 900Z" fill="${C}"/>`+mir(`<path d="${MASK}" fill="${mask}"/>`)+`<path d="M512 440C590 520 700 590 706 690C700 790 610 860 512 860C414 860 324 790 318 690C324 590 434 520 512 440Z" fill="${C}"/></g>`;
