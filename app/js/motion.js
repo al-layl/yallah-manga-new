@@ -29,7 +29,7 @@ let cut = 0;
 addEventListener('pointerdown', () => { if (running) { running.skipTransition(); cut = Date.now(); } }, true);
 addEventListener('click', (event) => {
   if (event.target !== root || !event.isTrusted || Date.now() - cut > 800) return;
-  requestAnimationFrame(() => document.elementFromPoint(event.clientX, event.clientY)?.closest('button,a,summary,[role=button]')?.click());
+  requestAnimationFrame(() => document.elementFromPoint(event.clientX, event.clientY)?.closest('button,a,summary,label,.pick,[role=button]')?.click());
 }, true);
 /** Changes the screen with `update`. `from` and `to` find the one thing that travels between the two. */
 export async function move(kind, update, { from, to } = {}) {

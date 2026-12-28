@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(); c=b.new_context(viewport={'width':393,'height':852},device_scale_factor=2,has_touch=True); fonts.use(c); g=c.new_page(); g.on('pageerror',lambda e:print('ERR',e)); n=[0]
     def shot(w=450): n[0]+=1; g.wait_for_timeout(w); g.screenshot(path=f'/tmp/P{n[0]}.png')
     pick=lambda s:g.locator('.pick',has=g.locator(s))
-    g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_timeout(400)
+    g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_timeout(900)
     pick('#language').click(); shot(); g.locator('.menu button',has_text='French').click(); g.wait_for_timeout(400); print('lang',g.input_value('#language'),'menus',g.locator('.menu').count())
     pick('#dialect').click(); shot(); g.keyboard.press('Escape'); g.wait_for_timeout(400); print('esc closes',g.locator('.menu').count(),g.evaluate('document.activeElement.id'))
     g.locator('#look button',has_text='Dark').click(); g.wait_for_timeout(300); pick('#language').click(); shot()
