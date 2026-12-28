@@ -23,13 +23,17 @@ Updated 2026-12-27
 - Home shows one card per manga with the place last read; copies of a chapter are merged
 - Vocab: the raccoon's rocket to Anki, words stolen today and in all, a daily goal, the week as bars
 - AniList and MyAnimeList lists come in whole and stay in step. A page shows what came in
-- Suggestion box under You, Help (`js/suggest.js`). Its Google Form address goes in `FORM`; until then it shares or copies the text
+- Suggestion box under You, Help (`js/suggest.js`), opens a Google Form with the words, kind and device filled in
+- Only the strokes of the old letters are erased (`js/clean.js`), so the drawing under and around them stays
+- MyAnimeList and AniList sign in without typing an ID when `app/app-ids.json` is there: `{ "mal", "anilist", "anilistReturns" }`. **That file is ignored by git and must never be published**; MyAnimeList asks to keep its ID private. Without it the ID is asked for
+- Scores, dates, volumes, notes, tags and rereads come in with a list and show on the title page. Lists are checked whenever the app opens
 - Terms page (`terms.html`) and privacy page
 - Held English words have meanings, from WordNet (`tools/make-english.py`)
 - Hosted copy on GitHub Pages. Extension sources and libraries at home need the PC version
 
 ## Never tried for real
-- The iPhone memory fix. Pretend iPhones with little memory read and translate; the real one has to confirm
+- iPhone: pages read and translate in Safari, but take 1 to 3 minutes. Speed waits for the native app
+- MyAnimeList sign-in works for real. AniList, Kitsu, MangaUpdates and Bangumi were only tried with stand-ins
 - Real tracking accounts, real Komga, Kavita or Suwayomi. MangaUpdates was asked for real for anime endings, never signed in to
 - Real scanned manga. Korean and Chinese text reading. Live third-party extension catalogs have not been verified; format compatibility and the synthetic runtime tests are checked.
 - Free sources: Pepper&Carrot was opened for real. The Black Jack files are probably very large
@@ -40,8 +44,7 @@ Updated 2026-12-27
 - The app no longer fits the Claude artifact's 256 MiB limit. The PC version is the main one
 
 ## Next
-1. Hear if the iPhone reads and translates now. The options panel in the reader shows the time per page, or the reason it failed
-1. The form's address and question numbers for the suggestion box
+1. The iPhone app itself, with reading and translating on the phone's own chips
 2. The app's own buttons and texts in more languages. They are English only, which a native iPhone app should fix first
 3. Only in an iPhone app: widgets, Siri, notifications while closed, saving in the background, locking the rotation
 4. More legal sources. Ask which languages first
