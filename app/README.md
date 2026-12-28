@@ -34,6 +34,7 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `models/reading/`: PP-OCRv6 (Apache-2.0) text finder and Latin line reader, trimmed. Used for English by `js/line-reader.js` and `js/reading-worker.js`
 - `js/native.js`: talks to the iPhone app around the page, when there is one; `js/known.js`: how much of a chapter is known; `js/turn.js`: page turns
 - `dict/spell.bin`: known English spellings, from wordfreq (CC BY-SA 4.0)
+- `js/comic-lines.js`: lines comics say all the time, as people say them in ten languages and dialects, and who a line speaks to
 - `js/plain-words.js`: comic idioms in plain English before translating, and set phrases per dialect. `js/everyday-words.js`: spoken Arabic words and meanings
 - `dict/`: built by `tools/make-dict.py` and `tools/make-words.py` from JMdict and Wiktionary data (CC BY-SA 4.0, abridged)
 - `models/`: Mozilla Firefox Translations models (MPL-2.0), from the `@langle/mt-*` npm packages. German, Japanese, Korean and Chinese output, and books in Spanish, French, Portuguese, German and Arabic, download theirs from jsDelivr at a fixed version

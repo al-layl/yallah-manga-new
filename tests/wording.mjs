@@ -21,4 +21,19 @@ for (const [code, { dialects }] of Object.entries(TARGETS)) for (const target of
   assert.ok(says !== undefined && (says ? warningFor(target).startsWith(says) : warningFor(target) === ''), target);
 }
 assert.equal(stageOf('ar-PS'), ''); assert.equal(stageOf('ar-LB'), 'beta'); assert.equal(stageOf('ar-SA'), 'wait');
+// Lines comics say all the time, and who a line speaks to.
+const { stock, askAgain, uncalled, speaksToMany } = await import('../app/js/comic-lines.js');
+for (const language of ['es', 'fr', 'pt', 'de', 'ja', 'ko', 'zh', 'ar', 'P', 'E']) for (const line of ['NOT NOW, CAP!!', 'THAT WAS CLOSE...', 'LEAVE IT TO ME!', "I'M STARVING"]) assert.ok(stock(line, language), `${line} in ${language}`);
+assert.equal(setPhrase('NOT NOW, CAP!!', 'fr'), 'Pas maintenant, capitaine !!');
+assert.equal(setPhrase('ARE YOU CRAZY?', 'ar'), 'هل جننت؟');
+assert.equal(stock('THAT WAS CLOSE TO THE HOUSE', 'es'), '');
+assert.equal(plainer('CAP, LOOK!'), 'CAPTAIN, LOOK!');
+assert.equal(plainer('NICE CAP YOU HAVE'), 'NICE CAP YOU HAVE');
+assert.ok(speaksToMany('YOU GUYS ARE SO MEAN!') && !speaksToMany('YOU ARE SO MEAN!'));
+assert.equal(askAgain('WE COUNT ON YOU', 'On compte sur vous', 'fr'), 'Buddy, wE COUNT ON YOU');
+assert.equal(askAgain('WE COUNT ON YOU', 'On compte sur toi', 'fr'), null);
+assert.equal(askAgain('WE COUNT ON YOU, SIR', 'On compte sur vous', 'fr'), null);
+assert.equal(uncalled('Mec, on compte sur toi.'), 'On compte sur toi.');
+assert.equal(uncalled('¡Tío, ven aquí!'), '¡Ven aquí!');
+assert.equal(uncalled('Attends, mec !'), '');
 console.log('PASS: wording');

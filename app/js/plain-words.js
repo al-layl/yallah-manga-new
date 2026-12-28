@@ -1,6 +1,22 @@
+import { stock } from './comic-lines.js';
 // Comics are full of idioms, and small translators take them word for word: “you chicken” becomes poultry.
 // Each is said here in plainer English before it is translated. The reader still sees the original line.
 const PLAIN = [
+  [/^\s*[%#*|~_]+\s*(?=[a-z]{2})/i, ''], // specks read as signs
+  [/,? ain't i(?=\W*$)/gi, ", right"], [/\bmy point is\b/gi, 'what I mean is'], [/\bthat looked bad\b/gi, 'that looked painful'],
+  [/\byou lot\b/gi, 'you guys'], [/\b(is|are|was|were|'re|'s) on ?to (us|me|him|her|them)\b/gi, "$1 after $2"], [/\bgot carried away\b/gi, 'went too far'], [/\b(he|she)'s a tough one\b/gi, '$1 is really tough'], [/\bi'd like a word\b/gi, 'I would like to talk to you'],
+  [/\byou(?:'ve| have)? got (?:some|a lot of) nerve (com|show|talk|call|say|speak|ask)ing\b/gi, (_, verb) => 'how dare you ' + (verb.toLowerCase() === 'com' ? 'come' : verb)],
+  [/\bto(kill|fight|protect|save|beat|eat|find|see|help)\b/gi, 'to $1'],
+  [/\bgeezer(s?)\b/gi, 'man$1'], [/\bold mans\b/gi, 'old men'], [/\bin deep trouble\b/gi, 'in big trouble'], [/\bgives me the creeps\b/gi, 'scares me'], [/\bgot some nerve\b/gi, 'got a lot of nerve'],
+  [/\bgive me (my \w+) back\b/gi, 'return $1 to me'], [/\bwhat's the matter\b/gi, "what's wrong"], [/\byou scumbags\b/gi, 'you bastards'], [/\bright out of my mouth\b/gi, 'out of my mouth'],
+  // “Cap” is short for captain, not a hat.
+  [/(?<=(?:^|[,!.?])\s*)cap(?=\s*(?:[,!.?]|$))/gi, 'captain'],
+  [/\bit's you ((?:\w+ ){0,2}\w+s) again\b/gi, 'you $1 are here again'], [/^man, (?=\w)/i, ''], [/\bnot half bad\b/gi, 'pretty good'], [/\bnot too shabby\b/gi, 'pretty good'],
+  [/\b(is|was|are|were|be) out cold\b/gi, '$1 unconscious'], [/\b(he|she)'s out cold\b/gi, '$1 is unconscious'], [/\b(?:little )?runt\b/gi, 'brat'], [/\b(?:little )?runts\b/gi, 'brats'], [/\b(?:i guess |i suppose )?it can't be helped\b/gi, 'we have no choice'],
+  [/\bwhat a pain\b/gi, 'how annoying'], [/\bstand (?:your|our) ground\b/gi, "don't back down"], [/\b(?:you've|you have) (?:got )?to be (?:kidding|joking)\b/gi, 'you must be joking'],
+  [/\byour punch (is|was)\b/gi, 'your blow $1'], [/\blay (?:a|one) (?:hand|finger) on\b/gi, 'touch'], [/\blaid (?:a|one) (?:hand|finger) on\b/gi, 'touched'], [/\bonce i(?:'ve)? ma[kd]e up my mind\b/gi, 'once I decide something'],
+  [/\b(?:i'm|i am) fed up with\b/gi, "I'm sick of"], [/\bput up with\b/gi, 'tolerate'], [/\bgive it (?:your|my|our|their) all\b/gi, 'do the best possible'], [/\bin over (?:your|my|his|our) head\b/gi, 'in trouble'],
+  [/\bbeats me\b/gi, "I don't know"], [/\bback off\b/gi, 'get back'], [/\brip(?:ped|s)? (me|you|him|them|us) off\b/gi, 'cheated $1'], [/\bfor crying out loud\b/gi, 'damn it'],
   [/\b(?:getting|being|got|get) picked on\b/gi, 'being insulted'], [/^yo,/i, 'hey,'],
   [/\bhot head(?:ed)?\b/gi, 'quick to get angry'], [/\bunlucky day\b/gi, 'bad day'], [/\bsun god\b/gi, 'god of the sun'],
   [/\bdamn ?it\b|\bdammit\b/gi, 'damn it'], [/\b(?:just |only )?takes (me|him|us|them) for (an? \w+|\w+s)\b/gi, 'thinks that $1 is $2'], [/\bthinks that me is\b/gi, 'thinks I am'], [/\bthinks that him is\b/gi, 'thinks he is'], [/\bthinks that (?:us|them) is\b/gi, 'thinks we are'], [/\btake me for (an? \w+)\b/gi, 'think I am $1'], [/\bwill be sorry for (this|that)\b/gi, 'will regret $1'], [/\byou'll be sorry for (this|that)\b/gi, 'you will regret $1'], 
@@ -54,7 +70,7 @@ const SAID = [
 export function known(line, letter) {
   const low = line.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const found = low && SAID.find(([is]) => is.test(low));
-  return found ? (letter === 'E' ? found[2] : found[1]) : '';
+  return found ? (letter === 'E' ? found[2] : found[1]) : stock(line, letter);
 }
 
 // The same for the other languages, where a small model says a short line differently every time.
@@ -99,12 +115,13 @@ const SET = [
 export function setPhrase(line, language) {
   const at = CODES.indexOf(language);
   const low = line.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const found = at >= 0 && low && SET.find(([is]) => is.test(low));
-  if (!found) return '';
+  const said = stock(line, language) || (at >= 0 && low && SET.find(([is]) => is.test(low))?.[at + 1]);
+  if (!said) return '';
   const wide = language === 'ja' || language === 'zh';
   let end = (line.match(/[!?]+\W*$/)?.[0].replace(/[^!?]/g, '') || (/\.{2,}\W*$/.test(line) ? '…' : ''));
   if (wide) end = end.replaceAll('!', '！').replaceAll('?', '？');
-  return found[at + 1] + (language === 'fr' && /^[!?]/.test(end) ? ' ' : '') + end;
+  if (language === 'ar') end = end.replaceAll('?', '؟');
+  return said + (language === 'fr' && /^[!?]/.test(end) ? ' ' : '') + end;
 }
 
 const ONES = ['', 'واحد', '[اإ]?تن|ثن|طن', '[تث]لا?[تث]', '[أا]رب', 'خمس', 'ست', 'سبع', '[تث]م[اا]?ن', 'تسع'];

@@ -57,7 +57,7 @@ export function toOne(text, english, parse) {
     if (at < 0) return word.replace(/^([\p{L}]{2,}ت)ي(لي|لك|ني|نا|ه|ها|هم)$/u, '$1$2');
     // بتلاقي ends in its own ي, so only one that was added goes.
     return found.parts.filter((_, i) => i !== at).map((p) => p.text).join('');
-  }).replace(/انت /g, 'إنت ')
+  }).replace(/(?<!\p{L})انت /gu, 'إنت ')
     .replace(/[\p{L}\p{M}]+/gu, (word, at, all) => asMan(word, english, all.slice(0, at).trim().split(/\s+/).at(-1)))
     // An order at the start of a sentence: اشربي.
     .replace(/(^|[!؟.…،]\s*|\sو\s?)(ا\p{L}{3}ي)(?![\p{L}])/gu, (all, before, word) => (/^(اشتري|استني|اعملي|اساسي|اجنبي|انساني)$/.test(word) ? (word === 'اعملي' ? `${before}اعمل` : all) : before + word.slice(0, -1)))

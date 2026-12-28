@@ -10,6 +10,7 @@ import { steady, shout, toOne } from './speech.js';
 import { plainer, known, setPhrase, countsRight } from './plain-words.js';
 import { loadSpelling, isKnown } from './read-fix.js';
 import { spoken } from './spoken-words.js';
+import { askAgain, uncalled, speaksToMany } from './comic-lines.js';
 
 const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39, // MB to download
   'en-de': 37, 'en-ja': 50, 'en-ko': 52, 'en-zh': 50, 'es-en': 37, 'fr-en': 37, 'pt-en': 37, 'de-en': 37, 'ar-en': 37, 'en-ar-dialects': 65 };
@@ -271,8 +272,24 @@ function neat(text, language) {
     return dots + (at || dots ? ' ' : '') + [...end.slice(0, 3)].reverse().map((c) => mirrored[c]).join('') + said.trim().replace(/^\p{Ll}/u, (c) => (starts ? c.toUpperCase() : c)) + end;
   }).replace(/^¡([^!]*)$/, '$1').replace(/^¿([^?]*)$/, '$1').replace(/ {2,}/g, ' ').trim();
 }
+/** Whole bubbles, one sentence at a time. Stock lines are known, and a sentence that speaks to the wrong one is asked again. */
+async function sayAll(pair, lines, language) {
+  const cut = lines.map((line) => (/^(ja|ko|zh)$/.test(language) ? [line] : (line.match(SENTENCE) || [line]).map((s) => s.trim()).filter(Boolean)));
+  const flat = cut.flatMap((all, n) => all.map((s) => ({ s, crowd: speaksToMany(lines[n]) })));
+  const own = flat.map(({ s }) => shout(s, language) || setPhrase(s, language));
+  const first = await translate(pair, flat.map(({ s }) => s));
+  const again = flat.map(({ s, crowd }, i) => (own[i] ? null : askAgain(s, first[i], language, crowd)));
+  const asked = again.filter(Boolean);
+  const second = asked.length ? await translate(pair, asked) : [];
+  let at = 0;
+  const said = first.map((text, i) => (own[i] && ended(own[i], flat[i].s, language)) || (again[i] && uncalled(second[at++])) || text);
+  at = 0;
+  return cut.map((all) => all.map(() => said[at++]).join(' '));
+}
+/** A known line in the middle of others keeps its full stop. */
+const ended = (text, english, language) => (/[^.]\.$/.test(english) && /\p{L}$/u.test(text) && !/^(ja|ko|zh)$/.test(language) ? text + '.' : text);
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 13;
+export const EDITION = 14;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {
@@ -299,7 +316,7 @@ export async function translateBubbles(pairs, texts, target, names) {
   const placed = (line, text) => (language === 'zh' ? regional(target, line.back(text)) : line.back(regional(target, text)));
   const noise = lines.map((l) => shout(l.text, language) || setPhrase(l.text, language));
   const input = lines.map((l) => l.text);
-  const out = await translate(last, input);
+  const out = await sayAll(last, input, language);
   const words = typeof Intl.Segmenter === 'function' ? await matchWords(last[0], input) : input.map(() => []);
   return out.map((text, i) => ({
     text: noise[i] ? neat(language === 'zh' ? regional(target, noise[i]) : noise[i], language) : neat(placed(lines[i], language === 'ar' ? toOne(text, lines[i].text, () => null) : text), language), english: lines[i].shown,

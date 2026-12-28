@@ -20,6 +20,9 @@ updated: 2026-12-27
 - German, Japanese, Korean and Chinese output: the same kind of model, fetched from jsDelivr the first time.
 - Spoken Arabic: English2Dialect (MIT), run by ONNX Runtime. Letters P, S, L, E pick the dialect. Asked one sentence at a time, following the 4 likeliest wordings.
 - Short lines said all the time (*damn it*, *shut up*) are fixed phrases in every language: `setPhrase` in `plain-words.js`.
+- Whole comic lines whose words mislead (*that was close*, *count me in*) are in `comic-lines.js`, one row per line with every language.
+- Bubbles are translated a sentence at a time. English has one *you*: when the answer speaks to a stranger or a crowd and the line does not (no *sir*, no *you guys*), it is asked again with a friend's name in front (*Dude, …*), which is then taken off. Spanish, French, German and Arabic. Japanese and Korean still mix polite and plain endings.
+- Tried and left out: bigger search in the same models (new mistakes, twice as slow), larger open models (dropped sentences), and small chat models on the phone (wrong meanings, very slow).
 - Names in Japanese, Korean and Chinese: stand-ins such as Tom go through the translator and are swapped back, with the Korean ending that fits.
 - Stages: `stageOf` in `dialects.js`. No label is ready, beta reads well but nobody who speaks it has judged it, wait is not good enough. Translating into Japanese, Korean and Chinese is beta as a whole.
 - Other dialects: `dialect-rules.js`, swaps after the standard translation.

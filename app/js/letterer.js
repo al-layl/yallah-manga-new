@@ -20,6 +20,8 @@ function chunksOf(parts, spaced) {
   parts.forEach((part, i) => {
     const word = /[\p{L}\p{N}]/u.test(part);
     if (/^\s+$/.test(part)) { if (out.length) out.at(-1).space = true; return; }
+    // French puts a space before ! and ?, which still may not start a line.
+    if (spaced && out.at(-1)?.space && /^[!?؟:;»…]+$/.test(part)) { Object.assign(out.at(-1), { text: out.at(-1).text + '\u00a0' + part, last: i, space: false }); return; }
     if (out.length && (spaced ? !out.at(-1).space : !word || !/[\p{L}\p{N}]/u.test(out.at(-1).text.at(-1)) && /[「『（(]/.test(out.at(-1).text.at(-1)))) { out.at(-1).text += part; out.at(-1).last = i; return; }
     out.push({ text: part, first: i, last: i, space: false });
   });
