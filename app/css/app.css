@@ -832,8 +832,8 @@ summary:focus-visible{outline-offset:-3px;border-radius:20px}
 /* The ring shows where the keyboard is. With a finger or a mouse there is nothing to show. */
 [data-tapping] :focus-visible{outline:none}
 
-.two{display:grid;grid-template-columns:1fr auto;gap:8px}
-.two .wide{margin:0}
+.pair{display:grid;grid-template-columns:1fr auto;gap:8px}
+.pair .wide{margin:0}
 #know-word{padding:0 18px;white-space:nowrap}
 #know-word[aria-pressed=true]{background:var(--panel);color:#1d1a17}
 .ring{flex:none;display:inline-block;width:var(--size);height:var(--size);line-height:0}
