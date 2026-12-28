@@ -1,9 +1,9 @@
 
 import os; from PIL import Image; from playwright.sync_api import sync_playwright; import sly as sneak
-out='/home/claude/yallamanga-app/img'; os.makedirs(out,exist_ok=True)
+out=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','app','img'); os.makedirs(out,exist_ok=True)
 with sync_playwright() as p:
     b=p.chromium.launch(); g=b.new_page(viewport={'width':1000,'height':1100})
-    for n in ('sneak','read','got','nap','empty'):
+    for n in ('sneak','read','got','nap','empty','box'):
         g.set_content(f'<body style="margin:0;background:none"><svg viewBox="-60 -100 500 540" style="width:1000px;height:1080px;display:block">{getattr(sneak,n)()}</svg>')
         g.screenshot(path='/tmp/x.png',omit_background=True); im=Image.open('/tmp/x.png'); im=im.crop(im.getbbox()); im.thumbnail((640,640),Image.LANCZOS); im.save(f'{out}/{n}.webp',quality=88,method=6); print(n,im.size,os.path.getsize(f'{out}/{n}.webp'))
     g=None

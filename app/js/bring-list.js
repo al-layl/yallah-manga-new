@@ -7,7 +7,8 @@ import { plainTitle } from './lists.js';
 
 const top = (read) => Math.max(0, ...Object.keys(read || {}).map((m) => Math.floor(Number(m.match(/^#(\d+(?:\.\d+)?)$/)?.[1]) || 0)));
 
-/** Resolves with { added, moved }: titles that are new here, and ones that moved to a later chapter. */
+/** Resolves with { added, moved, same, bare }: titles that are new here, ones that moved to a later chapter,
+ *  ones that were here already, and ones AniList does not know, which come in by name only. */
 export async function bringList(list, onStep = () => {}) {
   const { kind, entries } = list;
   // AniList knows MyAnimeList's numbers too, so both give covers, genres and the page of the title.
@@ -15,8 +16,7 @@ export async function bringList(list, onStep = () => {}) {
   const names = new Map();
   for (const t of everyTitle()) for (const n of [t.work.title, ...(t.work.names || [])]) if (plainTitle(n)) names.set(plainTitle(n), t.id);
   const write = new Map();
-  let added = 0;
-  let moved = 0;
+  const news = { added: [], moved: [], same: [], bare: [] };
   list.matches ||= {};
   for (const entry of entries) {
     const found = known.get(Number(entry.id));
@@ -27,8 +27,7 @@ export async function bringList(list, onStep = () => {}) {
     const here = top(old?.read);
     const read = { ...old?.read };
     if (progress > here) for (let n = 1; n <= progress; n++) read[`#${n}`] ||= entry.at || Date.now();
-    if (!old) added++;
-    else if (progress > here && old.lists) moved++;
+    (!old ? (found || !['anilist', 'mal'].includes(kind) ? news.added : news.bare) : progress > here ? news.moved : news.same).push({ work, progress });
     const now = old?.lists?.[kind];
     // Reading here since the site was last told says more than the site does.
     const state = here > progress && old?.state ? old.state : entry.state;
@@ -44,5 +43,5 @@ export async function bringList(list, onStep = () => {}) {
   }
   await changeMany([...write.values()]);
   await put('lists', list);
-  return { added, moved };
+  return news;
 }

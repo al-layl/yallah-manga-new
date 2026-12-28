@@ -10,6 +10,7 @@ export const DOODLES = {
   got: pose('got'),
   asleep: pose('nap'),
   empty: pose('empty'),
+  box: pose('box'),
   face: pose('face'),
   file: icon('M6 3h8l5 5v13H6zM14 3v5h5M12.500 18v-6M10 14.500l2.500-2.500 2.500 2.500'),
   link: icon('M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'),

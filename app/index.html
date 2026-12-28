@@ -109,7 +109,9 @@
     <section class="group"><h2>Downloaded translators</h2><div class="rows"><ul id="models"></ul></div></section>
     <section class="group"><h2>Help</h2><div class="rows">
       <button class="set" id="you-guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.500h.01"/></svg><span>How it works<small>The first steps again</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="set" id="you-box"><i class="mini" data-doodle="box"></i><span>Report a bug or suggest something<small>We read every one</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="set" id="you-reports" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2 4 2 4H6"/></svg><span>Translation reports<small id="reports-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <a class="set" href="terms.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg><span>Terms<small>What to expect from the app</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
       <a class="set" id="you-privacy" href="privacy.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><span>Privacy<small>Nothing you read or save is sent to us</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
     </div></section>
     <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. English definitions: WordNet 3.1 by Princeton University, shortened. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words and spelling: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: PP-OCRv6 by PaddlePaddle, trimmed for this app, and Tesseract, both Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT, with Inter and Baloo 2, SIL Open Font License. CBR files: UnRAR by Alexander Roshal, through node-unrar-js, MIT. Where the anime ends: MangaUpdates. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
@@ -271,6 +273,26 @@
     <button class="wide go">Save goal</button>
     <button type="button" id="goal-none" class="plain">No goal</button>
   </form>
+</dialog>
+
+<dialog id="box-sheet" class="sheet" aria-label="Suggestion box">
+  <form id="box-write">
+    <div class="top"><h2>Suggestion box</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="box-art"></div>
+    <div id="box-kinds" class="kinds" role="group" aria-label="What is it about?"></div>
+    <label id="box-label" for="box-text"></label><textarea id="box-text" rows="4" maxlength="1500"></textarea>
+    <p id="box-device" class="note"></p>
+    <button id="box-send" class="wide go"></button>
+    <p id="box-form" class="note">It opens a Google Form with your words already in it. Leave an email there only if you’d like an answer.</p>
+    <p id="box-note" class="note" role="status"></p>
+  </form>
+</dialog>
+
+<dialog id="brought-sheet" aria-label="Your list is here">
+  <div id="brought-top"><i id="brought-art"></i><strong id="brought-count"></strong><p id="brought-note" role="status"></p></div>
+  <div id="brought-covers" aria-hidden="true"></div>
+  <div id="brought-groups"></div>
+  <button id="brought-done" class="wide go">Done</button>
 </dialog>
 
 <dialog id="report-sheet" class="sheet" aria-label="Report a bad translation">

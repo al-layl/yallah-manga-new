@@ -29,6 +29,7 @@ import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
 import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
 import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
+import { openBox } from './suggest.js';
 import { openReport, setUpReports, reportsWaiting } from './report.js';
 import { makeBackup, openBackup, restore, leftOff } from './backup.js';
 import { setUpDownloads, drawDownloads, mayFetch } from './downloads.js';
@@ -1054,6 +1055,7 @@ $('you-downloads').onclick = () => aside(1, () => {
   scrollTo(0, 0);
 });
 $('downloads-back').onclick = () => aside(-1, () => showTab('you'));
+$('you-box').onclick = openBox;
 $('you-reports').onclick = () => openReport();
 $('you-guide').onclick = () => { remember('guide', 'again'); showTab('library'); };
 
@@ -1237,10 +1239,28 @@ $('list-form').onsubmit = async (event) => {
 };
 /** Adds everything on a list to the library here, and says what came in. */
 async function bringIn(list, say = () => {}) {
-  const { added: fresh, moved } = await bringList(list, (n, total) => say(`Adding your manga, ${n} of ${total}…`));
+  const news = await bringList(list, (n, total) => say(`Adding your manga, ${n} of ${total}…`));
   drawLibrary();
-  return fresh || moved ? `${[fresh && `${many(fresh, 'title')} added`, moved && `${moved} caught up`].filter(Boolean).join(', ')}. They’re on Home.` : 'Everything on your list is here already.';
+  showBrought(news, SITES[list.kind].name);
+  const fresh = news.added.length + news.bare.length;
+  return fresh || news.moved.length ? `${[fresh && `${many(fresh, 'title')} added`, news.moved.length && `${news.moved.length} caught up`].filter(Boolean).join(', ')}. They’re on Home.` : 'Everything on your list is here already.';
 }
+/** What came in, once the sheet it was asked from has closed. */
+function showBrought({ added: fresh, moved, same, bare }, site) {
+  const all = [...fresh, ...moved, ...bare, ...same];
+  if (!all.length) return;
+  const total = all.length;
+  $('brought-art').innerHTML = fresh.length || moved.length || bare.length ? DOODLES.got : DOODLES.reading;
+  $('brought-count').textContent = total.toLocaleString('en');
+  $('brought-note').textContent = `${total === 1 ? 'title' : 'titles'} from ${site}`;
+  const seen = all.filter((n) => n.work.cover).slice(0, 14);
+  $('brought-covers').hidden = !seen.length;
+  $('brought-covers').replaceChildren(...seen.map(({ work }, i) => { const img = el('img', { alt: '', referrerPolicy: 'no-referrer', src: work.cover }); img.style.animationDelay = `${i * 70}ms`; img.onerror = () => img.remove(); return img; }));
+  const groups = [['Added', fresh], ['Caught up', moved], ['Already in your library', same], ['Added by name only', bare]].filter(([, list]) => list.length);
+  $('brought-groups').replaceChildren(...groups.map(([name, list]) => el('details', {}, el('summary', {}, name, el('b', { textContent: list.length })), el('ul', {}, ...list.slice(0, 300).map(({ work, progress }) => el('li', {}, work.title, el('small', { textContent: progress ? `Chapter ${progress}` : '' })))))));
+  setTimeout(() => { if (!$('brought-sheet').open) $('brought-sheet').showModal(); }, 350);
+}
+$('brought-done').onclick = () => { $('brought-sheet').close(); showTab('library'); };
 $('list-bring').onclick = async () => {
   const say = (text) => { $('list-status').textContent = text; };
   $('list-bring').disabled = true;
@@ -1260,7 +1280,7 @@ function refreshLists() {
     remember('lists-looked', Date.now());
     const { moved, failed } = await checkAll();
     let brought = 0;
-    for (const list of linked().filter((l) => l.auth || l.kind !== 'mal')) { const news = await bringList(list); brought += news.added + news.moved; }
+    for (const list of linked().filter((l) => l.auth || l.kind !== 'mal')) { const news = await bringList(list); brought += news.added.length + news.moved.length + news.bare.length; }
     if (brought && $('reader').hidden) drawLibrary();
     return { moved, failed, brought };
   })().finally(() => { asking = null; });
