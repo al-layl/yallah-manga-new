@@ -55,6 +55,9 @@ targets:
         NSLocalNetworkUsageDescription: Lets you read from a manga library on your home network, if you add one.
         NSCameraUsageDescription: Lets you photograph a page to read it. The picture stays on this device.
         LSApplicationQueriesSchemes: [anki]
+        # Anki opens this after it added a card, and signing in to a reading list ends on it.
+        CFBundleURLTypes: [{ CFBundleURLName: com.allayl.reader, CFBundleURLSchemes: [yallamanga] }]
+        CADisableMinimumFrameDurationOnPhone: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(READER_ID)

@@ -11,7 +11,11 @@ export const canSave = (async () => {
 export const throughHost = () => !!host;
 
 export async function saveFile(filename, text) {
-  if (isNative()) return shareFile(filename, text instanceof Blob ? text : new Blob([text]));
+  if (isNative()) {
+    const went = await shareFile(filename, text instanceof Blob ? text : new Blob([text]));
+    if (!went) throw Object.assign(new Error('Closed without saving'), { code: 'declined' });
+    return went;
+  }
   if (host) return host.save({ filename, data: text });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: 'text/plain' }));

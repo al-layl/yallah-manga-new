@@ -76,7 +76,12 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
         case "look":
             screen?.show(dark: Rules.query("dark", in: url) == "1")
             request.answer(200)
+        case "has":
+            // Whether an app that opens a kind of link is on this phone. Only the kinds in the Info.plist can be asked about.
+            let there = Rules.query("app", in: url) == "anki" && UIApplication.shared.canOpenURL(URL(string: "anki://")!)
+            request.answer(200, ["Content-Type": "text/plain"], Data((there ? "1" : "0").utf8))
         case "share":
+            let toAnki = Rules.query("to", in: url) == "anki"
             let name = Rules.safeName(Rules.query("name", in: url) ?? "")
             work.async {
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -86,8 +91,12 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
                     try AppFiles.body(of: ask).write(to: file)
                 } catch { return request.refuse(500, "room") }
                 DispatchQueue.main.async {
-                    self.screen?.share(file) { try? FileManager.default.removeItem(at: folder) }
-                    request.answer(200)
+                    guard let screen = self.screen else { return request.refuse(500, "screen") }
+                    // Answered once the list has closed, with where it went, so the page knows what happened.
+                    screen.share(file, toAnki: toAnki) { went in
+                        request.answer(200, ["Content-Type": "text/plain"], Data(went.utf8))
+                        DispatchQueue.global().asyncAfter(deadline: .now() + 60) { try? FileManager.default.removeItem(at: folder) }
+                    }
                 }
             }
         case "find", "read", "say":

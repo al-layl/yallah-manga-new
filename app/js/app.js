@@ -4,7 +4,7 @@ import { LANGUAGES } from './ocr.js';
 import { TARGETS } from './dialects.js';
 import { installed, uninstall, SPOKEN } from './translate.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
-import { setUpReader, openBook, wanted, warmUp } from './reader.js';
+import { setUpReader, openBook, wanted, warmUp, rest } from './reader.js';
 import { openFiles, paginate, guessLanguage, drawCover, byName, BOOK_FILE } from './files.js';
 import { setUpDiscover, drawDiscover, forget, showListed } from './discover.js';
 import { setUpTitle, titleOpen, refreshTitle, workTile, openWork } from './title.js';
@@ -17,7 +17,7 @@ import { loadOwn, ownDictionaries, addOwn, removeOwn } from './own-dictionary.js
 import { KINDS, loadSources, connected, freeSources, added, addSource, open, connect, disconnect, addLink, plainly, shutIn } from './sources.js';
 import { withCard, queue, nextDue, choices, wait } from './study.js';
 import { canSave, saveFile, throughHost } from './save-file.js';
-import { isNative } from './native.js';
+import { isNative, shareFile, hasAnki } from './native.js';
 import { target } from './target.js';
 import { DOODLES, drawDoodles, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
@@ -29,7 +29,7 @@ import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
 import { TURNS, turnStyle } from './turn.js';
 import { makeDeck } from './deck-file.js';
-import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, comesBack, appId, setAppId, homeAddress } from './lists.js';
+import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, canSignIn, comesBack } from './lists.js';
 import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
 import { openBox } from './suggest.js';
 import { wordsIn, score, inWords, ring, markKnown, isMarked } from './known.js';
@@ -732,7 +732,8 @@ function drawPlug(state = plugged) {
 }
 let plugAsked = 0;
 async function checkPlug(now = false) {
-  if (!ankiOpen()) return drawPlug('off');
+  // The Anki app on a phone cannot be asked, so there it counts from the moment it was chosen.
+  if (!ankiOpen()) return drawPlug(anki.settings().way === 'phone' ? 'on' : 'off');
   if (!now && Date.now() - plugAsked < 20000) return null;
   plugAsked = Date.now();
   if (plugged !== 'on') drawPlug('asking');
@@ -1354,9 +1355,8 @@ function openList(kind, file = false) {
   $('list-go').textContent = file ? 'Import' : how.away ? `Continue to ${name}` : 'Connect';
   $('list-file-row').hidden = !file;
   $('list-why').hidden = file;
-  $('list-id-row').hidden = file || !needsAppId(kind);
-  $('list-id').value = appId(kind);
-  $('list-id-help').textContent = kind === 'mal' ? `Only the first time. MyAnimeList gives you one under Account settings, API. Choose Other as the type and use ${homeAddress()} as the redirect address.` : 'Only the first time. AniList gives you one under Settings, Developer. Use https://anilist.co/api/v2/oauth/pin as the redirect address.';
+  // Only a copy run from the source, without its app-ids.json, cannot sign in. Nobody is ever asked for an ID.
+  const bare = !file && !shut && !canSignIn(kind);
   $('list-person-note').textContent = `Sent only to ${name}, once, to sign in. The app doesn’t keep it.`;
   $('list-person-row').hidden = file || !how.person;
   $('list-code-row').hidden = file || !how.field;
@@ -1365,18 +1365,13 @@ function openList(kind, file = false) {
   $('list-open').textContent = `Open ${name}`;
   $('list-public').hidden = file || kind !== 'anilist' || shutIn();
   $('list-public').open = false;
-  $('list-status').textContent = shut;
+  $('list-status').textContent = shut || (bare ? `Signing in to ${name} isn’t set up in this copy of Hakoon.${kind === 'mal' ? ' You can still import your list as a file.' : ''}` : '');
+  $('list-go').hidden = bare;
+  $('list-code-row').hidden ||= bare;
   $('list-go').disabled = $('list-open').disabled = !!shut;
   $('list-sheet').showModal();
 }
-function idGiven() {
-  if (!needsAppId(site)) return true;
-  setAppId(site, $('list-id').value);
-  if (appId(site)) return true;
-  $('list-status').textContent = 'Enter the app ID first.';
-  return false;
-}
-$('list-open').onclick = () => { if (idGiven()) window.open(signInPage(site), '_blank', 'noopener'); };
+$('list-open').onclick = () => window.open(signInPage(site), '_blank', 'noopener');
 $('mal-export').href = SITES.mal.page;
 $('track-auto').onchange = () => setAutomatic($('track-auto').checked);
 $('list-form').onsubmit = async (event) => {
@@ -1384,7 +1379,6 @@ $('list-form').onsubmit = async (event) => {
   const say = (text) => { $('list-status').textContent = text; };
   const file = $('list-form').dataset.file && $('list-file').files[0];
   if ($('list-form').dataset.file && !file) return say('Choose the export file first.');
-  if (!file && !idGiven()) return;
   if (!file && comesBack(site)) return location.assign(signInPage(site));
   $('list-go').disabled = true;
   say(file ? 'Reading your list…' : 'Signing in…');
@@ -1506,9 +1500,10 @@ const tellAnki = (text) => { $('anki-status').textContent = text; $('anki-status
 function drawAnki() {
   const bank = anki.waitingFor(words);
   const { way: to } = anki.settings();
-  drawRocket({ aboard: to ? bank.length : words.filter((w) => w.meaning && !w.keep).length, way: to });
+  drawRocket({ aboard: bank.length, way: to });
   drawLoot(words);
   $('anki-bank').hidden = !bank.length;
+  $('rocket-text').dataset.ready = bank.length ? 'yes' : '';
   $('bank-title').textContent = bank.length === 1 ? 'See the word' : 'See the words';
   $('anki-send').textContent = bank.length === 1 ? 'Launch it to Anki' : `Launch ${bank.length} to Anki`;
   $('bank-words').replaceChildren(...bank.map((w) => {
@@ -1579,10 +1574,18 @@ $('anki-form').onsubmit = async (event) => {
       const file = await makeDeck(words);
       if (!(await canSave)) return say('This view can’t save files. Open Hakoon in a browser and try again.');
       // Claude does not let pages save .apkg. A deck is a zip inside, and Anki on a computer opens it as one.
+      if (isNative()) {
+        const went = await shareFile('hakoon.apkg', file, 'anki');
+        if (went !== 'anki') return say(went ? 'Saved. Open it with Anki.' : 'The deck was not saved.');
+        $('anki-sheet').close();
+        showTab('vocab');
+        return landed(anki.settings().way ? anki.waitingFor(words) : words.filter((w) => w.meaning && !w.keep));
+      }
       await saveFile(throughHost() ? 'hakoon-deck.zip' : 'hakoon.apkg', file);
       return say(throughHost() ? 'Saved. On a computer, open it with File, Import in Anki. On an iPhone, rename it in Files so it ends in .apkg, then share it to Anki. Don’t unzip it.' : 'Saved. Open it with Anki.');
     }
     anki.saveSettings({ auto: $('anki-auto').checked, lead: $('anki-lead').value });
+    if (way === 'phone' && isNative() && !(await hasAnki())) return say('The Anki app isn’t on this phone. Get AnkiMobile from the App Store first, or use Anki on your computer.');
     if (way === 'phone') anki.saveSettings({ way: 'phone', deck, type: value('type') || 'Basic', front: value('front') || 'Front', back: value('back') || 'Back' });
     else {
       const more = readMore();
@@ -1648,11 +1651,44 @@ function openAnki(address) {
   a.click();
   a.remove();
 }
+/** Anki has them: the rocket leaves, and the count goes back to nothing. */
+async function landed(list) {
+  if (anki.settings().way !== 'computer') anki.saveSettings({ way: 'phone' });
+  for (const w of list) await anki.markSent(w, undefined, 'file');
+  drawPlug('on');
+  $('send-sheet').close();
+  if (!$('anki-bank').hidden) { $('anki-bank').hidden = true; await liftOff(); }
+  tellAnki(`${many(list.length, 'card')} sent to Anki. If you didn’t press Import there, `);
+  $('anki-status').append(el('button', { type: 'button', className: 'plain', textContent: 'put them back', onclick: async () => { await anki.unsend(list); tellAnki('They’re back on the rocket.'); drawWords(); } }), '.');
+  drawWords();
+}
+/** Inside the iPhone app: straight to the share list, which says whether Anki took the deck. */
+async function sendFromApp(list, file) {
+  tellAnki('Choose Anki in the list, then press Import there.');
+  const went = await shareFile(file.name, file, 'anki');
+  if (went === 'anki') return landed(list);
+  if (!went) {
+    tellAnki('Nothing was sent. If Anki wasn’t in the list, ');
+    return $('anki-status').append(el('button', { type: 'button', className: 'plain', textContent: 'send one card at a time', onclick: () => sendByLink(list) }), '.');
+  }
+  // Saved somewhere, or shared through something that does not say its name.
+  $('send-title').textContent = 'Send to Anki';
+  $('send-word').textContent = 'Did Anki get them?';
+  $('send-word').lang = 'en';
+  $('send-links').hidden = $('send-deck').hidden = $('send-one').hidden = true;
+  $('send-next').hidden = false;
+  $('send-next').textContent = 'Yes, they’re in Anki';
+  $('send-next').onclick = () => landed(list);
+  $('send-note').textContent = 'If you saved the file, open it in Files. It opens Anki, where you press Import.';
+  $('send-sheet').showModal();
+}
 /** Every waiting card in one deck file, which the Anki app opens and takes in with one press. */
 async function sendAsDeck(list) {
   $('anki-send').disabled = true;
   try {
     const file = new File([await makeDeck(list)], 'hakoon.apkg', { type: 'application/octet-stream' });
+    // The iPhone app knows a share list that Anki is always in. The browser's own leaves it out.
+    if (isNative()) return await sendFromApp(list, file);
     const sharable = !!navigator.canShare?.({ files: [file] });
     $('send-title').textContent = 'Send to Anki';
     $('send-word').textContent = `${many(list.length, 'card')} ready`;
@@ -1662,13 +1698,7 @@ async function sendAsDeck(list) {
     $('send-one').hidden = false;
     $('send-next').hidden = true;
     $('send-next').textContent = 'They’re in Anki';
-    $('send-next').onclick = async () => {
-      for (const w of list) await anki.markSent(w, undefined, 'file');
-      $('send-sheet').close();
-      await liftOff();
-      tellAnki(`${many(list.length, 'card')} sent to Anki.`);
-      drawWords();
-    };
+    $('send-next').onclick = () => landed(list);
     $('send-note').textContent = sharable ? 'Choose Anki in the list that opens, then press Import there.' : 'This saves a deck file. Tap it when it’s done, or find it in Files under Downloads. Anki opens, then press Import.';
     $('send-deck').textContent = sharable ? 'Open in Anki' : 'Save the deck file';
     // Pressed by the reader, because a phone only opens its share list right after a tap.
@@ -1691,13 +1721,30 @@ async function sendAsDeck(list) {
   } finally { $('anki-send').disabled = false; }
 }
 // Or one card at a time, through Anki's link.
+let onItsWay = null;
+addEventListener('anki-added', async ({ detail }) => {
+  const now = onItsWay;
+  if (!now || now.word.id !== detail) return;
+  onItsWay = null;
+  anki.saveSettings({ way: 'phone' });
+  await anki.markSent(now.word);
+  drawPlug('on');
+  drawWords();
+  sendByLink(now.rest);
+  if (now.rest.length) return setTimeout(() => { if ($('send-sheet').open) $('send-open').click(); }, 500);
+  await liftOff();
+  tellAnki('All of them are in Anki.');
+});
+$('send-sheet').addEventListener('close', () => { onItsWay = null; });
 function sendByLink(list) {
   $('send-links').hidden = false;
   $('send-deck').hidden = true;
   $('send-one').hidden = true;
   const [word, ...rest] = list;
   if (!word) return $('send-sheet').close();
-  const address = anki.linkFor(word);
+  // Inside the app Anki comes back by itself, and the next word follows.
+  const address = anki.linkFor(word, isNative() ? `yallamanga://added?id=${encodeURIComponent(word.id)}` : '');
+  onItsWay = { word, rest };
   $('send-title').textContent = rest.length ? `Send to Anki, ${list.length} left` : 'Send to Anki';
   $('send-word').textContent = word.word;
   $('send-word').lang = word.lang;
@@ -1707,7 +1754,8 @@ function sendByLink(list) {
   next.hidden = true;
   next.textContent = rest.length ? 'Added, next word' : 'Added, done';
   next.onclick = async () => { await anki.markSent(word); drawWords(); sendByLink(rest); };
-  $('send-note').textContent = 'If nothing opens, copy the link and paste it into Safari’s address bar.';
+  $('send-copy').hidden = isNative();
+  $('send-note').textContent = isNative() ? 'Anki opens for each word and comes back here by itself. Close this to stop.' : 'If nothing opens, copy the link and paste it into Safari’s address bar.';
   $('send-open').onclick = () => { next.hidden = false; };
   $('send-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(address); next.hidden = false; $('send-note').textContent = 'Copied. Paste it into Safari’s address bar.'; } catch { $('send-note').textContent = 'Copying is not allowed here.'; }
@@ -1775,6 +1823,21 @@ $('design-sheet').addEventListener('close', () => {
 /* ---------- Start ---------- */
 
 let shownTab = 0;
+// Where the reader is, for when the phone ends the page and it has to open again.
+const place = (more) => remember('place', JSON.stringify({ tab: $('tabs').children[shownTab]?.dataset.tab, ...more }));
+/** After the phone ended the page: back to the tab or the book it was on, and not to Home. */
+async function pickUp() {
+  if (!new URLSearchParams(location.search).has('again')) return;
+  history.replaceState(null, '', location.pathname);
+  let was = {};
+  try { was = JSON.parse(recall('place')) || {}; } catch { /* nothing kept */ }
+  if ([...$('tabs').children].some((b) => b.dataset.tab === was.tab)) showTab(was.tab);
+  // A book that ends the page twice in a minute is left closed.
+  const book = was.book && books.find((b) => b.id === was.book);
+  if (!book || Date.now() - Number(recall('picked-up') || 0) < 60000) return;
+  remember('picked-up', String(Date.now()));
+  await openBook(book);
+}
 function showTab(name) {
   const next = [...$('tabs').children].findIndex((b) => b.dataset.tab === name);
   shownTab = next;
@@ -1788,6 +1851,9 @@ function showTab(name) {
   }
   ({ library: drawLibrary, discover: drawDiscover, vocab: drawWords, you: drawYou })[name]();
   scrollTo(0, 0);
+  place();
+  // Discover is full of pictures, so the engines make room for them.
+  if (name === 'discover' && /iPhone|iPad|Android/.test(navigator.userAgent)) rest();
 }
 // The next screen comes in from the side its tab is on.
 [...$('tabs').children].forEach((button, i) => {
@@ -1922,7 +1988,8 @@ setUpReader({
     if (wanted('clear-read') && book.done && book.origin && book.work && books.includes(book)) { await dropBooks([book]); if ($('reader').hidden) drawLibrary(); }
   },
   report: openReport,
-  onClose: () => { drawLibrary(); updateBadge(); refreshTitle(); },
+  onOpen: (book) => place({ book: book.id }),
+  onClose: () => { place(); drawLibrary(); updateBadge(); refreshTitle(); },
   changeLanguage: () => showTab('you'),
 });
 
@@ -1977,6 +2044,7 @@ drawLibrary();
 updateBadge();
 navigator.storage?.persist?.().catch(() => {});
 await finishMal();
+await pickUp().catch((error) => console.warn(error));
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
 setTimeout(listsSoon, 1500);

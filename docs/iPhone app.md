@@ -23,7 +23,7 @@ Each step is done once. Only step 6 is repeated for each new version.
    | `APP_IDS` | `{"mal":"…","anilistReturns":"…"}` with the client IDs of the reading-list sites (step 5) |
 
 5. **Let the reading-list sites send people back to the app.**
-   - MyAnimeList, Account settings, API, Edit: add a second line to App Redirect URL: `yallamanga://login`.
+   - MyAnimeList, Account settings, API, Edit: App Redirect URL needs one line for each address: `http://localhost:8787/` and `yallamanga://login`. An address that is not listed gives `invalid_client`.
    - AniList takes one address per client: make a second client with the redirect `yallamanga://login`. Its ID is the `anilistReturns` one.
 6. **Send a build.** On GitHub: Actions, iPhone app, Run workflow, tick Send to TestFlight, Run. About half an hour. Apple then checks it for a few minutes to an hour.
 7. **Install it.** App Store Connect, the app, TestFlight, Internal Testing, +, add yourself. Install TestFlight from the App Store and open the invitation.

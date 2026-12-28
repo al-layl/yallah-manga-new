@@ -4,6 +4,8 @@ import { el, recall } from './ui.js';
 import { isCalm } from './motion.js';
 
 export const TURNS = { flip: 'Flip like paper', slide: 'Slide', fade: 'Fade', none: 'Just change' };
+/** Whether a page follows the finger: pages that go from top to bottom, and sliding ones. */
+export const follows = (down) => !isCalm() && turnStyle() !== 'none' && turnStyle() !== 'fade' && (down || turnStyle() === 'slide');
 export const turnStyle = () => { const own = recall('page-turn'); return own in TURNS ? own : 'flip'; };
 const EASE = 'cubic-bezier(.3,.05,.2,1)';
 let layer = null;
@@ -41,18 +43,24 @@ export function lift(stage, sheets) {
   return {
     drop,
     /** `ahead` is going on, `right` says that going on moves to the right, `down` that pages go from top to bottom. */
-    async play(nodes, { ahead, right, down }) {
+    async play(nodes, { ahead, right, down, dragged = 0 }) {
       const above = !ahead || turnStyle() === 'slide' || down;
       if (above) for (const node of nodes) node.style.zIndex = 6;
       const style = down && turnStyle() === 'flip' ? 'slide' : turnStyle();
+      if (style !== 'slide' && style !== 'fade') mine.classList.add('deep');
       const run = [];
       const go = (node, frames, options) => { const a = node.animate(frames, { duration: 520, easing: EASE, fill: 'both', ...options }); run.push(a); return a; };
       if (style === 'fade') go(mine, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease' });
       else if (style === 'slide') {
         const way = (ahead ? 1 : -1) * (right ? 1 : -1);
-        const off = (n) => (down ? `0 ${n * (ahead ? 1 : -1)}%` : `${n * way}% 0`);
-        for (const node of nodes) go(node, [{ translate: off(100) }, { translate: '0 0' }], { duration: 380 });
-        go(mine, [{ translate: '0 0', opacity: 1 }, { translate: off(-32), opacity: 0.25 }], { duration: 380 });
+        // Both pages move together by a whole screen, so they never lie on top of each other, and the old one is
+        // gone before it gets there. It starts from wherever the finger left it.
+        const far = down ? room.height : room.width;
+        const off = (n) => (down ? `0 ${n * (ahead ? 1 : -1)}px` : `${n * way}px 0`);
+        const at = Math.max(0, Math.min(far * 0.8, Math.abs(dragged)));
+        const pace = { duration: 300 - 90 * (at / far), easing: 'cubic-bezier(.2,.75,.25,1)' };
+        for (const node of nodes) go(node, [{ translate: off(far - at) }, { translate: '0 0' }], pace);
+        go(mine, [{ translate: '0 0', opacity: 1 }, { opacity: 0, offset: 0.78 }, { translate: off(at - far), opacity: 0 }], pace);
         mine.style.zIndex = 0;
       } else if (nodes.length === 2 && stills.length === 2) {
         // An open book: the outer page lifts over the middle, and its other side is the new page.

@@ -14,6 +14,8 @@ for path in ["reader://app/../secret", "reader://app/%2e%2e/secret", "reader://a
 same(Rules.page("<html lang=\"en\"><b>", key: "k").contains("data-native=\"ios\""), true, "page")
 same(Rules.newKey().count, 64, "key"); same(Rules.newKey() == Rules.newKey(), false, "keys differ")
 same(Rules.safeName("../../a/b:c.json"), "a b c.json", "name"); same(Rules.safeName("..."), "Hakoon", "no name")
+same(Rules.added(u("yallamanga://added?id=my6-a_1")), "my6-a_1", "anki back"); same(Rules.added(u("yallamanga://login?id=a")), nil, "not from anki"); same(Rules.added(u("yallamanga://added?id=a'%3Balert(1)")), nil, "only a plain id")
+same(Rules.taker("com.apple.UIKit.activity.RemoteOpenInApplication-ByCopy", true), "anki", "opened in"); same(Rules.taker("net.ankimobile.anki.share", true), "anki", "shared to"); same(Rules.taker("com.apple.DocumentManagerUICore.SaveToFiles", true), "else", "files"); same(Rules.taker(nil, false), "", "closed")
 same(Rules.query("url", in: u("reader://app/relay?url=https%3A%2F%2Fa.b%2Fc%3Fd%3D1%26e%3D2%2B3")), "https://a.b/c?d=1&e=2+3", "query")
 
 same(Rules.door(for: u("reader://app/terms.html")), .inside, "terms"); same(Rules.door(for: u("reader://evil/")), .closed, "other host")

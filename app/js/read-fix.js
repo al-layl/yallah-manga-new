@@ -17,6 +17,16 @@ export const SOUND = /^(h+m+p*h*|h[aeou]+h*|(h[aeo])+h*|a+r*g*h+|a+h+|o+h*|o+w+|
 const SWAPS = [['0', 'O'], ['1', 'I'], ['|', 'I'], ['5', 'S'], ['8', 'B'], ['€', 'E'], ['$', 'S'], ['VV', 'W'], ['l', 'I'], ['I', 'L'], ['L', 'I'], ['Q', 'O'], ['D', 'O'], ['O', 'D'], ['Y', 'V'], ['V', 'Y'], ['H', 'M'], ['M', 'H'], ['F', 'P'], ['P', 'F'], ['C', 'G'], ['G', 'C'], ['U', 'V'], ['RN', 'M'], ['E', 'F'], ['F', 'E'], ['T', 'I'], ['J', 'I']];
 export const isKnown = (words, w) => { const low = w.toLowerCase().replace(/’/g, "'"); return words.has(low) || words.has(low.replace(/'s$|s$|ed$|ing$|er$|ly$/, '')) || words.has(low.replace(/ing$|ed$/, 'e')) || words.has(low.replace(/in'$/, 'ing')) || SOUND.test(low); };
 
+// Little words that lose the space beside them: ONYOUR, EATIT. The other half has to be an everyday word, so names stay whole.
+const FIRST = ['ON', 'IN', 'IS', 'TO', 'AT', 'OF', 'IF', 'IT', 'MY', 'THE', 'YOUR', 'YOU', 'AND', 'FOR', 'WITH', 'THIS', 'THAT', 'WHAT', 'NOT'];
+const LAST = ['IT', 'ME', 'US', 'YOU', 'YOUR', 'THE', 'AT', 'IN', 'ON', 'TO', 'OF', 'UP', 'MY', 'AND', 'FOR', 'THIS', 'THAT', 'HIM', 'THEM', 'ABOUT', 'NOW'];
+function parted(core) {
+  if (core.length < 5) return '';
+  const whole = (w) => w.length > 2 && everyday?.has(w.toLowerCase()) || FIRST.includes(w) || LAST.includes(w);
+  const found = [...FIRST.filter((w) => core.startsWith(w) && core.length > w.length + (w === 'TO' ? 3 : 1) && whole(core.slice(w.length))).map((w) => `${w} ${core.slice(w.length)}`),
+    ...LAST.filter((w) => core.endsWith(w) && whole(core.slice(0, -w.length))).map((w) => `${core.slice(0, -w.length)} ${w}`)];
+  return new Set(found).size === 1 ? found[0] : '';
+}
 let everyday = null; // the common words only, for bolder guesses
 function mend(words, word) {
   const [, before, core, after] = word.match(/^([^\p{L}\p{N}|$€]*)(.*?)([^\p{L}\p{N}|$€]*)$/u);
@@ -36,6 +46,8 @@ function mend(words, word) {
     // Two short words run together: OFUS, IONLY.
     const two = core.match(/^(OF|IF|IN|IS|TO|AT|ON|SO|AH|I)(US|IT|ME|I|YOU|WE|THE|HE|ONLY|JUST|DIDN'T|DON'T|CAN|CAN'T|WILL|WAS|HAVE|KNOW|WANT)$/);
     if (two) return `${before}${two[1]} ${two[2]}${after}`;
+    const pair = parted(core);
+    if (pair) return before + pair + after;
     // One letter left out of a long word: EVERYOE.
     if (core.length > 5) {
       const found = new Set();
@@ -58,6 +70,8 @@ export function worthSaying(bubbles, title = '') {
     const text = letters(b.text);
     // Printed matter, not part of the story.
     if (/\bISBN|\b(?:JUMP COMICS|WEEKLY JUMP|SHONEN JUMP|SPECIAL THANKS|SCANLAT\w+|TRANSLAT(?:ION|ED) BY|EDITED BY|TYPESET\w*)\b/i.test(b.text)) return false;
+    // A fence, planks or rain, read as a row of the same stroke.
+    if (/^[Il1|!¡i.,:;'\-\s]*$/.test(b.text) && b.text.replace(/[\s.]/g, '').length > 6) return false;
     if (!text) return /[!?]/.test(b.text) || !b.loose && /[.…]{2}/.test(b.text);
     if (/^(.{0,3}\W)?S\s?[FEP]\s?X\s*[:=-]/i.test(b.text)) return false;
     if (b.loose && /mang[a-z]{0,6}r|reader|\.?net\b|\.com\b|https?|www\./i.test(b.text) && !/\s\w+\s\w+\s/.test(b.text)) return false;

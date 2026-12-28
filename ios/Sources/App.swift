@@ -19,4 +19,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
+    func scene(_ scene: UIScene, openURLContexts links: Set<UIOpenURLContext>) {
+        for link in links { (window?.rootViewController as? Screen)?.cameBack(link.url) }
+    }
 }

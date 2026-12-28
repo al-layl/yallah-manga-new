@@ -23,7 +23,7 @@ def ani(q):
     if 'mediaListEntry' in t: s,p=MINE.get(v['id'],[None,0]); return {'Media':{**M[v['id']],'volumes':None,'mediaListEntry':{'status':s,'progress':p,'progressVolumes':0} if s else None}}
     return {'Page':{'pageInfo':{'hasNextPage':False},'media':[]},'Media':{**M[1],'description':'','staff':{'edges':[]},'characters':{'edges':[]},'recommendations':{'nodes':[]}}}
 with sync_playwright() as p:
-    b=p.chromium.launch(); c=b.new_context(viewport={'width':430,'height':900},device_scale_factor=2); fonts.use(c)
+    b=p.chromium.launch(); c=b.new_context(viewport={'width':430,'height':900},device_scale_factor=2); c.route('**/app-ids.json',lambda r:r.fulfill(body='{"anilist":"1"}',content_type='application/json')); fonts.use(c)
     c.route('https://graphql.anilist.co/**',lambda r:r.fulfill(body=json.dumps({'data':ani(json.loads(r.request.post_data))}),content_type='application/json'))
     g=c.new_page(); g.on('pageerror',lambda e:(print('ERR',e),bad.append('error'))); g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); ev=g.evaluate
     titles=lambda:{t['work']['title']:t for t in ev("(async()=>(await (await import('/js/db.js')).all('titles')))()")}
@@ -37,7 +37,7 @@ with sync_playwright() as p:
     g.click('#see-titles'); g.wait_for_timeout(600); g.screenshot(path='/tmp/l-titles.png'); ok('piles',g.locator('#title-chips button').all_inner_texts()==['All 134','Reading 2','Plan to read 131','Finished 1','Favorites 2'],g.locator('#title-chips button').all_inner_texts()); g.locator('#title-chips button',has_text='Favorites').click(); ok('only the loved',g.locator('#titles-grid .book').count()==2); g.locator('#title-chips button').first.click(); g.click('#titles-more'); ok('more',g.locator('#titles-grid .book').count()==120); g.fill('#find-mine','quiet'); ok('search',g.locator('#titles-grid .book').count()==1)
     g.locator('#titles-grid .book').first.click(); g.wait_for_timeout(1200); g.click('#t-back'); g.wait_for_timeout(800); ok('back to the same page',g.is_visible('#titles')); g.click('#titles-back'); g.wait_for_timeout(500)
     # signed in: finishing a chapter moves it up, and nothing else is sent
-    ev("""(async()=>{localStorage.setItem('app-id-anilist','1')})()"""); sheet()
+    ev("""(async()=>{})()"""); sheet()
     g.fill('#list-code','x'*40); g.click('#list-go'); r=done(); ok('and what was here',r[1]==['Already in your library 134'],r); g.wait_for_timeout(500)
     ok('signing in sends nothing back',not any('SaveMedia' in l[0] for l in log)); ok('and adds nothing twice',len(titles())==134,g.text_content('#list-news'))
     g.click('[data-tab=library]'); g.click('#add'); g.click('#add-files'); g.set_input_files('#files','/tmp/k/Storm Night, Chapter 2.cbz'); g.select_option('#lang','en'); g.wait_for_timeout(100); g.click('#import-go'); g.wait_for_timeout(1500)

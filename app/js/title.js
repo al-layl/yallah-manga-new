@@ -3,6 +3,7 @@
 import { move, lately } from './motion.js';
 import { $, el, ask } from './ui.js';
 import { decode, showBlob } from './picture.js';
+import { download, saveButton } from './save-queue.js';
 import { connected, open, plainly, shutIn } from './sources.js';
 import { relay } from './relay.js';
 import { details, find, byId } from './catalog.js';
@@ -463,8 +464,13 @@ function chapterRow(chapter) {
   if (picked) name.setAttribute('aria-pressed', picked.has(chapter));
   const row = el('li', { className: seen ? 'seen' : '' }, name);
   if (!chapter.open && !picked) {
-    const save = el('button', { className: 'c-save', innerHTML: icon(have ? 'done' : 'down'), disabled: have, onclick: () => saveAll([chapter]) });
-    save.setAttribute('aria-label', have ? `${chapter.title} is on this device` : `Download ${chapter.title}`);
+    const mine = now;
+    const save = saveButton({ ...savingOf(chapter), have, done: (problem) => {
+      if (now !== mine) return;
+      say(problem || `${chapter.title} is on this device`, !!problem);
+      if (!problem && row.isConnected) row.replaceWith(chapterRow(chapter));
+      if (!problem) drawHead();
+    } });
     row.append(...[have && hooks.lexis?.(copy.source, chapter)].filter(Boolean), save);
   }
   return row;
@@ -508,31 +514,31 @@ async function read(chapter) {
   }
 }
 
-async function saveAll(chapters) {
-  if (now.busy) return say('One download at a time.');
+/** What downloading one chapter of the title on show takes. */
+function savingOf(chapter, lead = () => '') {
   const mine = now;
   const { copy, work } = mine;
+  const tell = (text) => { if (now === mine) say(`${lead()}${text}`, true); };
+  return { key: `${copy.source.id}|${chapter.id}`, name: chapter.title, tell, run: async (news) => {
+    news(`Getting ${chapter.title}…`);
+    await hooks.save({ source: copy.source, title: { ...copy.title, title: work.title, rtl: copy.title.rtl ?? (work.lang === 'ja' ? true : work.lang ? false : undefined) }, chapter, work: work.key }, news);
+    await change(work, { added: shelfOf(work)?.added || Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy) });
+  } };
+}
+async function saveAll(chapters) {
+  const mine = now;
   mine.picked = null;
   drawBody();
   let done = 0;
-  try {
-    for (const chapter of chapters) {
-      const lead = chapters.length > 1 ? `Chapter ${done + 1} of ${chapters.length}. ` : '';
-      mine.busy = 'Downloading…';
-      if (now === mine) { drawButton(); say(`${lead}Getting ${chapter.title}…`, true); }
-      await hooks.save({ source: copy.source, title: { ...copy.title, title: work.title, rtl: copy.title.rtl ?? (work.lang === 'ja' ? true : work.lang ? false : undefined) }, chapter, work: work.key }, (text) => { if (now === mine) say(`${lead}${text}`, true); });
-      done++;
-      if (now === mine) drawBody();
-    }
-    await change(work, { added: shelfOf(work)?.added || Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy) });
-    if (now === mine) say(done === 1 ? `${chapters[0].title} is on this device` : `${done} chapters are on this device`);
-  } catch (error) {
-    console.warn(error);
-    if (now === mine) say(done ? `${done} saved, then it stopped. ${why(error)}` : why(error), true);
-  } finally {
-    mine.busy = '';
-    if (now === mine) { drawHead(); drawBody(); }
-  }
+  let problem = '';
+  await Promise.all(chapters.map(async (chapter) => {
+    const went = await download(savingOf(chapter, () => (chapters.length > 1 ? `Chapter ${done + 1} of ${chapters.length}. ` : '')));
+    if (!went) done++; else if (went !== 'left') problem ||= went;
+  }));
+  if (now !== mine) return;
+  say(problem ? (done ? `${done} saved. ${problem}` : problem) : done === 1 ? `${chapters[0].title} is on this device` : `${done} chapters are on this device`, !!problem);
+  drawHead();
+  drawBody();
 }
 
 function drawPickBar() {

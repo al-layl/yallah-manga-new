@@ -137,6 +137,8 @@ function mark(w) {
 }
 const ready = (w) => !!(w.meaning || w.reading);
 const same = (w) => w.anki?.split(':')[1] === mark(w).split(':')[1];
+/** Takes back that words were sent, for when Anki did not keep them after all. */
+export async function unsend(list) { for (const w of list) { w.anki = ''; await put('words', w); } }
 // The iPhone's link can only add, so a word that went that way is not sent again after an edit. A deck file updates.
 export const isSent = (w) => !!w.anki && (settings().way === 'phone' ? w.anki.startsWith('phone') || same(w) : w.anki === mark(w));
 /** The word bank: what is saved here and has not gone to Anki yet, without the ones kept out. */
@@ -456,10 +458,10 @@ export async function pageOf(card, side) {
 
 const query = (pairs) => pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
 /** The link that adds a word. The note type is one that every Anki has, so the design travels inside the card. */
-export function linkFor(w) {
+export function linkFor(w, returnTo = '') {
   const { deck, type, front, back } = settings();
   const sides = sidesOf(fieldsOf(w));
   const d = design();
-  return `anki://x-callback-url/addnote?${query([['type', type], ['deck', deck], [`fld${front}`, `<style>${cssOf('.card', d).replace(/\s*\n\s*/g, '')}</style><div class="yalla">${sides.front}</div>`], [`fld${back}`, `<div class="yalla">${sides.back}</div>`], ['tags', `yallamanga ${w.lang}`], ['dupes', '1']])}`;
+  return `anki://x-callback-url/addnote?${query([['type', type], ['deck', deck], [`fld${front}`, `<style>${cssOf('.card', d).replace(/\s*\n\s*/g, '')}</style><div class="yalla">${sides.front}</div>`], [`fld${back}`, `<div class="yalla">${sides.back}</div>`], ['tags', `yallamanga ${w.lang}`], ['dupes', '1'], ...(returnTo ? [['x-success', returnTo]] : [])])}`;
 }
 export const studyLink = () => `anki://x-callback-url/study?${query([['deck', settings().deck]])}`;

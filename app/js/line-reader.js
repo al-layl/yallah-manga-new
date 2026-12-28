@@ -15,6 +15,8 @@ function stop(error) {
   calls.forEach(({ reject }) => reject(error));
   calls = new Map();
 }
+/** Stops the reader when it has nothing to do. The next page starts it again. */
+export function rest() { if (calls.size || !team.length) return; ready = null; stop(); }
 // A phone can end a worker without a word. When one stays silent this long, it is started again.
 const PATIENCE = { start: 60000, find: 40000, read: 60000 };
 const call = (type, data, transfer = [], who = 0) => new Promise((resolve, reject) => {
@@ -103,6 +105,41 @@ function unstacked(canvas, { rows, dark }) {
   return { canvas: out, back };
 }
 
+/** A line set level and cut close to its letters, which a loose or slanted box leaves too small to read. Null when it was like that already. */
+function levelled(canvas) {
+  const { width: w, height: h } = canvas;
+  const px = penOf(canvas).getImageData(0, 0, w, h).data;
+  const dots = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 1] < 110) dots.push([x, y]);
+  // Ink that fills half of the cut-out is a drawing.
+  if (dots.length < 20 || dots.length > w * h * 0.5) return null;
+  let best = { sharp: 0, k: 0 };
+  let flat = null;
+  for (let k = -0.24; k <= 0.241; k += 0.02) {
+    const rows = new Uint32Array(h * 2);
+    for (const [x, y] of dots) { const at = Math.round(y - (x - w / 2) * k + h / 2); if (at >= 0 && at < h * 2) rows[at]++; }
+    let sharp = 0;
+    for (const n of rows) sharp += n * n;
+    if (Math.abs(k) < 0.01) flat = { sharp, k: 0, rows };
+    if (sharp > best.sharp) best = { sharp, k, rows };
+  }
+  if (Math.abs(best.k) < 0.03 || best.sharp < flat.sharp * 1.08) best = flat;
+  // The tallest band of rows with ink in them is the line. What strays in from above and below is left out.
+  const some = Math.max(...best.rows) * 0.06;
+  let band = [0, 0];
+  let from = -1;
+  best.rows.forEach((n, y) => { if (n > some && from < 0) from = y; if ((n <= some || y === best.rows.length - 1) && from >= 0) { if (y - from > band[1] - band[0]) band = [from, y]; from = -1; } });
+  const tall = band[1] - band[0];
+  if (tall < 6 || !best.k && tall > h * 0.72) return null;
+  const pad = Math.round(tall * 0.18);
+  const out = canvasOf(w, tall + pad * 2);
+  const x = penOf(out);
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, out.width, out.height);
+  x.setTransform(1, -best.k, 0, 1, 0, (w / 2) * best.k + h / 2 - band[0] + pad);
+  x.drawImage(canvas, 0, 0);
+  return out;
+}
 const middleOf = (list) => { const s = [...list].sort((a, b) => a - b); return s[s.length >> 1] || 0; };
 /** How much two short words look alike, from 0 to 1. */
 function alike(a, b) {
@@ -300,8 +337,8 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
   });
 
   const stripOf = (l) => {
-    const from = l.stack ? l.stack.canvas : image;
-    const [sx, sy, sw, sh] = l.stack ? [0, 0, from.width, from.height] : [l.x0, l.y0, l.x1 - l.x0, l.y1 - l.y0];
+    const from = l.stack ? l.stack.canvas : l.level || image;
+    const [sx, sy, sw, sh] = l.stack || l.level ? [0, 0, from.width, from.height] : [l.x0, l.y0, l.x1 - l.x0, l.y1 - l.y0];
     const w = Math.min(2400, Math.max(TALL, Math.ceil((sw * TALL) / sh)));
     const c = canvasOf(w, TALL);
     const x = penOf(c);
@@ -325,6 +362,15 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
     for (const o of l.letters) o.box = place(o);
   }); };
   await take(lines);
+  // A slanted line that was hard to read is set level and read again.
+  const again = lines.filter((l) => !l.stack && l.score < 0.84 && l.x1 - l.x0 > (l.y1 - l.y0) * 1.4).map((l) => {
+    const h = l.y1 - l.y0;
+    const box = { x0: Math.max(0, l.x0 - h * 0.12), x1: Math.min(W, l.x1 + h * 0.12), y0: Math.max(0, l.y0 - h * 0.12), y1: Math.min(H, l.y1 + h * 0.12) };
+    const level = levelled(cutOut(image, box));
+    return level && { ...l, level, first: l };
+  }).filter(Boolean);
+  if (again.length) await take(again);
+  for (const { first, level, ...l } of again) if (l.score > first.score + 0.04 && /\p{L}{2}/u.test(l.text)) Object.assign(first, l);
   // The title and the website in the margin say nothing.
   const bare = (t) => t.toUpperCase().replace(/[^A-Z]/g, '');
   const head = bare(title);

@@ -93,6 +93,8 @@ async function fetchModel(pair, onBytes) {
   return model;
 }
 
+/** Stops the translators when they have nothing to do. The next page starts them again. */
+export function rest() { if (!calls.size) stop(); if (!speaking.size) hush(); }
 const plain = (pairs) => pairs.filter((pair) => pair !== SPOKEN);
 export const isReady = (pairs) => !pairs.includes(SPOKEN) && !!worker && loaded === pairs.join();
 
@@ -270,7 +272,7 @@ function neat(text, language) {
   }).replace(/^¡([^!]*)$/, '$1').replace(/^¿([^?]*)$/, '$1').replace(/ {2,}/g, ' ').trim();
 }
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 12;
+export const EDITION = 13;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {

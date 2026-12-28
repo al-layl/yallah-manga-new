@@ -55,13 +55,13 @@ What the person wants: finish a chapter, and the list moves up by itself, on eve
 
 | Site | Sign in | Needs |
 |---|---|---|
-| AniList | code from its page, pasted into the app | an app ID, registered once by the person; redirect `https://anilist.co/api/v2/oauth/pin` |
+| AniList | code from its page, pasted into the app | our app ID; redirect `https://anilist.co/api/v2/oauth/pin` |
 | MyAnimeList | its own page, then back to the app (PKCE plain) | an app ID, and a relay: it does not answer web pages |
 | MangaUpdates | user name and password, used once, not kept | a relay. Takes one change every five seconds. Lists 0 reading, 2 complete |
 | Kitsu | email and password, used once, not kept | nothing |
 | Bangumi | access token from `next.bgm.tv/demo/access-token` | nothing |
 
-- App IDs go in `IDS` in `lists.js` once they exist. They are public. Never put a secret there.
+- App IDs come from `app/app-ids.json`, which git ignores. Readers are never asked for one. Without the file, those two sites say that signing in is not set up in this copy. Never put a secret there.
 - The relay comes from the PC starter, below. `js/relay.js` uses it for every outside request when it is there.
 - None of it works inside Claude, which blocks other sites. Tested with stand-ins only, never with real accounts.
 - A MyAnimeList export file can still be imported, reading only.

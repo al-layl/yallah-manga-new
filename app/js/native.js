@@ -41,7 +41,11 @@ export function unpacker(buffer) {
 /* Small things that a page cannot do by itself inside an app. */
 const tell = (what) => { if (isNative()) askApp(what).catch(console.warn); };
 export const keepAwake = (on) => tell(`awake?on=${on ? 1 : 0}`);
-export const shareFile = async (name, blob) => { await askApp(`share?name=${encodeURIComponent(name)}`, new Uint8Array(await blob.arrayBuffer())); };
+const textOf = (bytes) => new TextDecoder().decode(bytes);
+/** Opens the share list. Gives '' when it was closed, 'anki' when Anki took the file, 'else' for anywhere else. */
+export const shareFile = async (name, blob, to = '') => textOf(await askApp(`share?name=${encodeURIComponent(name)}&to=${to}`, new Uint8Array(await blob.arrayBuffer())));
+/** Whether the Anki app is on this phone. Only the app can tell; a web page never knows. */
+export const hasAnki = async () => isNative() && textOf(await askApp('has?app=anki').catch(() => new ArrayBuffer(0))) === '1';
 if (isNative()) {
   // The clock and battery at the top need to be light over a dark look.
   const look = () => tell(`look?dark=${page.look === 'dark' ? 1 : 0}`);

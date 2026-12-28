@@ -34,7 +34,7 @@ export async function chaptersOf(book) {
     const rows = list.map((chapter) => {
       const origin = `${copy.source.id}|${chapter.id}`;
       const mark = markOf(chapter);
-      return { name: chapter.title, mark, here: origin === book.origin, read: !!shelf.read[mark], saved: books.some((b) => b.origin === origin && !b.away), open: (say = () => {}) => hooks.save({ source: copy.source, title: { ...copy.title, title: shelf.work.title }, chapter, work: book.work }, say) };
+      return { key: origin, name: chapter.title, mark, here: origin === book.origin, read: !!shelf.read[mark], saved: books.some((b) => b.origin === origin && !b.away), open: (say = () => {}) => hooks.save({ source: copy.source, title: { ...copy.title, title: shelf.work.title }, chapter, work: book.work }, say) };
     });
     // Read from another source before: the same number is the same chapter.
     if (!rows.some((r) => r.here)) { const same = rows.find((r) => r.mark === book.mark); if (same) same.here = true; }

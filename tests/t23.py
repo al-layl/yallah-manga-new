@@ -42,7 +42,7 @@ def handle(rt):
         return ok({'id':2,'name':'夜','name_cn':'夜晚','eps':0,'volumes':0})
     print('UNHANDLED',m,u); rt.abort()
 with sync_playwright() as p:
-    b=p.chromium.launch(); c=b.new_context(viewport={'width':393,'height':852},device_scale_factor=2); fonts.use(c); g=c.new_page(); g.on('pageerror',lambda e:print('ERR',e))
+    b=p.chromium.launch(); c=b.new_context(viewport={'width':393,'height':852},device_scale_factor=2); c.route('**/app-ids.json',lambda r:r.fulfill(body='{"mal":"55","anilist":"123"}',content_type='application/json')); fonts.use(c); g=c.new_page(); g.on('pageerror',lambda e:print('ERR',e))
     c.route(re.compile(r'graphql\.anilist|myanimelist\.net|kitsu\.app|bgm\.tv|/relay\?'),handle)
     n=[0]
     def shot(): n[0]+=1; g.wait_for_timeout(350); g.screenshot(path=f'/tmp/T{n[0]}.png')
@@ -53,12 +53,12 @@ with sync_playwright() as p:
         if not g.locator('.controls').count(): g.mouse.click(196,426); g.wait_for_timeout(300)
         g.click('#close-reader')
     g.goto('http://localhost:8123/'); g.wait_for_selector('.book'); track(); shot()
-    g.locator('#trackers button',has_text='AniList').click(); shot(); g.fill('#list-id','123'); g.fill('#list-code','https://x/#access_token='+'a'*40+'&token_type=Bearer'); g.click('#list-go'); g.wait_for_timeout(700); g.wait_for_timeout(900); g.evaluate("document.getElementById('brought-sheet').close()"); g.wait_for_timeout(300); print('after sign in:',g.locator('#trackers li').first.inner_text())
+    g.locator('#trackers button',has_text='AniList').click(); shot(); g.fill('#list-code','https://x/#access_token='+'a'*40+'&token_type=Bearer'); g.click('#list-go'); g.wait_for_timeout(700); g.wait_for_timeout(900); g.evaluate("document.getElementById('brought-sheet').close()"); g.wait_for_timeout(300); print('after sign in:',g.locator('#trackers li').first.inner_text())
     add('Storm Night, Chapter 3'); finish('Chapter 3'); print(log); log.clear()
     track(); g.evaluate("document.getElementById('more-sites').open=true"); g.locator('#tracking button',has_text='Connect Kitsu').first.click(); shot(); g.fill('#list-person','mina@x'); g.fill('#list-password','pw'); g.click('#list-go'); g.wait_for_timeout(1000); g.wait_for_timeout(900); g.evaluate("document.getElementById('brought-sheet').close()"); g.wait_for_timeout(300); print('kitsu catch-up',log,'| kept password?', 'pw' in (g.evaluate("JSON.stringify(localStorage)"))); log.clear()
     g.evaluate("document.getElementById('more-sites').open=true"); g.locator('#tracking button',has_text='Connect Bangumi').first.click(); g.fill('#list-code','b'*30); g.click('#list-go'); g.wait_for_timeout(1000); g.wait_for_timeout(900); g.evaluate("document.getElementById('brought-sheet').close()"); g.wait_for_timeout(300); print('bangumi asks:',g.locator('#asks li').all_inner_texts(),log); shot()
     g.locator('#asks button').click(); shot(); g.locator('#matches-found button').nth(1).click(); g.wait_for_timeout(900); print('picked',log,g.locator('#list-asks').is_hidden()); log.clear()
-    g.evaluate("localStorage.setItem('app-id-mal','55');localStorage.setItem('mal-code','v'.repeat(64))"); g.add_init_script("document.addEventListener('readystatechange',()=>document.documentElement.dataset.relay='/relay')")
+    g.evaluate("localStorage.setItem('mal-code','v'.repeat(64))"); g.add_init_script("document.addEventListener('readystatechange',()=>document.documentElement.dataset.relay='/relay')")
     g.goto('http://localhost:8123/?code=abc&state=mal'); g.wait_for_timeout(2000); g.wait_for_timeout(900); g.evaluate("document.getElementById('brought-sheet').close()"); g.wait_for_timeout(300); print('mal',log,g.inner_text('#list-news'),g.url); print('not lowered:',not any(x[0]=='mal' for x in log)); log.clear(); shot()
     down['ani']=True; add('Storm Night, Chapter 4'); finish('Chapter 4'); print('offline',[x for x in log if x[0]=='anilist']); log.clear(); down['ani']=False
     g.reload(); g.wait_for_timeout(2000); print('retry, total 4 so finished:',log); log.clear(); g.reload(); g.wait_for_timeout(1500); print('nothing twice:',log); 

@@ -50,12 +50,28 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebA
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        page.evaluateJavaScript("dispatchEvent(new Event('low-memory'))")
         DispatchQueue.global(qos: .utility).async { [files] in files.engine.close() }
     }
 
-    func share(_ file: URL, done: @escaping () -> Void) {
+    /// Calls back with "" when it was closed, "anki" when Anki took it, and "else" for anywhere else.
+    func share(_ file: URL, toAnki: Bool, done: @escaping (String) -> Void) {
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        sheet.completionWithItemsHandler = { _, _, _, _ in done() }
+        // A deck is of no use to these, and without them Anki is easy to find.
+        if toAnki { sheet.excludedActivityTypes = [.message, .mail, .airDrop, .copyToPasteboard, .print, .assignToContact, .addToReadingList, .openInIBooks, .markupAsPDF] }
+        var told = false
+        sheet.completionWithItemsHandler = { kind, went, _, _ in
+            // An app was picked but nothing came of it. The list may still be open for another try.
+            if kind != nil && !went {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak sheet] in
+                    if !told, sheet?.presentingViewController == nil { told = true; done("") }
+                }
+                return
+            }
+            if told { return }
+            told = true
+            done(Rules.taker(kind?.rawValue, went))
+        }
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
         top.present(sheet, animated: true)
@@ -101,10 +117,15 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebA
         login = window
         window.start()
     }
+    /// Anki comes back here after it added a card: yallamanga://added?id=…
+    func cameBack(_ url: URL) {
+        guard let id = Rules.added(url) else { return }
+        page.callAsyncJavaScript("dispatchEvent(new CustomEvent('anki-added', { detail: id }))", arguments: ["id": id], in: nil, in: .page)
+    }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
 
-    /// iOS ends the page when it runs short of memory in the background. The reader keeps its place, so it comes back there.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.load(URLRequest(url: Rules.home)) }
+    /// iOS ends the page when it runs short of memory. The page then opens the tab or the book it was on.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.load(URLRequest(url: Rules.again)) }
 
     // MARK: Questions the page asks
 

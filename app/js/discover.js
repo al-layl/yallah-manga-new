@@ -11,6 +11,7 @@ import { linked, entriesIn, STATES } from './lists.js';
 import { rows, browse, isSame, GENRES, SORTS, KINDS, STATES as STATUSES } from './catalog.js';
 import { workTile, face, openWork, openOwn, openListed } from './title.js';
 import { forgetCopies, pool } from './finder.js';
+import { shelfOf, unreadIn } from './shelves.js';
 
 // [title, genres, step from 0 (easiest) to 4, drawing, tone, hot rank, popular rank]
 const TITLES = [
@@ -51,9 +52,13 @@ const drawer = (title, text, ...buttons) => el('section', { className: 'prompt' 
 let state = 'reading';
 const progressOf = (e) => (e.total ? `Chapter ${e.progress} of ${e.total}` : e.progress ? `Chapter ${e.progress}` : STATES[e.state]);
 export const showListed = openListed;
+let listed = '';
 function drawLists() {
-  if (!linked().length || busy()) return $('discover-lists').replaceChildren();
+  if (!linked().length || busy()) { listed = ''; return $('discover-lists').replaceChildren(); }
   const list = entriesIn(state);
+  const look = [state, ...list.slice(0, 200).map((e) => `${e.title}:${e.progress}:${e.total}:${e.cover}`)].join('|');
+  if (look === listed) return;
+  listed = look;
   const chips = el('div', { className: 'row-scroll' }, ...Object.entries(STATES).map(([name, text]) => {
     const b = el('button', { className: 'chip', textContent: text, onclick: () => { state = name; drawLists(); } });
     b.setAttribute('aria-pressed', name === state);
@@ -80,7 +85,7 @@ async function ask(source, text = '') {
   asked.set(id, answer);
   return answer;
 }
-export function forget() { asked.clear(); forgetCopies(); }
+export function forget() { drawn.at = 0; asked.clear(); forgetCopies(); }
 
 const watcher = new IntersectionObserver((entries) => entries.forEach(({ isIntersecting, target: box }) => {
   if (!isIntersecting) return;
@@ -187,9 +192,17 @@ const starter = () => relay() && !document.documentElement.dataset.publicRelay;
 const start = () => el('section', { className: 'prompt start' }, el('i', { className: 'pal', innerHTML: DOODLES.reading }), el('h2', { textContent: 'Choose where you read from' }), el('p', { textContent: 'Tap any title below to see it. To read, add free manga, your own library or a link.' }),
   el('button', { className: 'go', textContent: 'Free manga and books', onclick: () => hooks.free() }), el('div', { className: 'pair' }, el('button', { textContent: 'Connect', onclick: () => hooks.connect() }), el('button', { textContent: 'Add a link', onclick: () => hooks.link() })));
 
+/** What the rows show, in one line of text. When nothing in it changed, they stay as they are, and so do their pictures. */
+const lookOf = (found) => [languageOf(target()), libraries().map((s) => s.id), ...[...found.top, ...found.hot, ...found.popular, ...found.genres.flatMap((g) => g.works)].map((w) => { const t = shelfOf(w); return `${w.key}${t ? `:${t.level}:${t.added ? unreadIn(t) : ''}` : ''}`; })].join('|');
+let drawn = { look: '', at: 0 };
 async function drawRows() {
   const mine = ++turn;
   const body = $('discover-body');
+  if (body.querySelector('.credit') && Date.now() - drawn.at < 300000) {
+    const found = await rows().catch(() => null);
+    if (mine !== turn) return;
+    if (found && lookOf(found) === drawn.look) return;
+  }
   if (!body.querySelector('.shelf:not(.waiting)') || body.querySelector('.list-head')) body.replaceChildren(...waiting());
   // The reader's own libraries show as soon as they answer, even when AniList is slow or cannot be reached.
   const own = el('div', { className: 'own' });
@@ -199,6 +212,7 @@ async function drawRows() {
   let error = '';
   try { found = await rows(); } catch (e) { error = plainly(e); }
   if (mine !== turn) return;
+  drawn = { look: found ? lookOf(found) : '', at: Date.now() };
   body.replaceChildren(...(found ? [
     shelf('Top 10', '', found.top.map(ranked)),
     shelf('Hot right now', '', found.hot.map((w) => workTile(w)), { all: seeAll('Hot right now', { sort: 'TRENDING_DESC' }) }),

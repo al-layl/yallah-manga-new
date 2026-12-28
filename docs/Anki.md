@@ -12,7 +12,7 @@ AnkiWeb has no login for other apps. Three ways in:
 | Way | Sends | Studies in our app | Limits |
 |---|---|---|---|
 | AnkiConnect on a computer | Yes, with pictures | Yes, answers go back | Anki must be open. Blocked inside Claude |
-| iPhone or iPad | The word bank as one deck file, with pictures. AnkiMobile opens it, then Import. Or one card at a time by link, without pictures | No | Nothing comes back |
+| iPhone or iPad | The word bank as one deck file, with pictures. AnkiMobile opens it, then Import. Or one card at a time by link, without pictures | No | In our own iPhone app the share list says that Anki took the file, and a link comes back by itself. Neither says whether Import was pressed |
 | Deck file | Everything | No | Inside Claude it saves as .zip, rename to .apkg on iPhone |
 
 - Add-on code: `2055492159`. Address: `http://127.0.0.1:8765`. Version 6 of its API, which old and new add-ons both answer. The newer v1 API is not used.
@@ -22,6 +22,8 @@ AnkiWeb has no login for other apps. Three ways in:
 - Every saved word stays in our own deck, scheduled here with FSRS. Anki gets a copy. The two schedules are separate
 - Vocab has **Study here** and **Study in Anki**. "I mostly study in" picks which comes first, and whose counts and badge show
 - Saved words wait in the word bank in Vocab until they are sent in one pass. A word can be kept out of Anki. Sending each word right away is a setting
+- The rocket has two drawings: ready for takeoff, and parked when there is nothing to send. Without a connected Anki nothing is counted
+- In the iPhone app a deck that Anki took empties the bank at once. "Put them back" undoes it, for when Import was not pressed
 - A deck file marks words `file:`, a link `phone:`, a computer `computer:`. A word sent by link is never sent again, since it would double
 
 ## What the computer way does (`anki.js`, `anki-screen.js`)

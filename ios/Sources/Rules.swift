@@ -7,6 +7,8 @@ enum Rules {
     static let scheme = "reader"
     static let host = "app"
     static let home = URL(string: "reader://app/")!
+    /// The same page, asked to pick up where it was.
+    static let again = URL(string: "reader://app/?again=1")!
     /// Where reading-list sites send the reader back to: yallamanga://login. Registered with those sites.
     static let loginScheme = "yallamanga"
 
@@ -68,6 +70,18 @@ enum Rules {
         to.percentEncodedQuery = from.percentEncodedQuery
         to.percentEncodedFragment = from.percentEncodedFragment
         return to.url
+    }
+
+    /// The word that Anki says it has added, from yallamanga://added?id=… Anyone can open such a link, so only a plain id counts.
+    static func added(_ url: URL) -> String? {
+        guard url.scheme?.lowercased() == loginScheme, url.host?.lowercased() == "added", let id = query("id", in: url),
+              id.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else { return nil }
+        return id
+    }
+    /// Who took a shared file. Opening a file in an app is one kind for every app, and with a deck that is Anki.
+    static func taker(_ kind: String?, _ went: Bool) -> String {
+        guard went, let kind = kind?.lowercased() else { return "" }
+        return kind.contains("anki") || kind.contains("openinapplication") || kind.contains("openinplace") ? "anki" : "else"
     }
 
     // MARK: The way out

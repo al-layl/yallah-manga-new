@@ -44,10 +44,20 @@ function loadWorker(code) {
 }
 
 async function recognize(canvas, code, vertical, line = false) {
-  const worker = await loadWorker(code);
-  await worker.setParameters({ tessedit_pageseg_mode: vertical ? '5' : line ? '7' : '6', preserve_interword_spaces: '0' });
-  const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
-  return { blocks: data.blocks || [], confidence: data.confidence };
+  busy++;
+  try {
+    const worker = await loadWorker(code);
+    await worker.setParameters({ tessedit_pageseg_mode: vertical ? '5' : line ? '7' : '6', preserve_interword_spaces: '0' });
+    const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
+    return { blocks: data.blocks || [], confidence: data.confidence };
+  } finally { busy--; }
+}
+let busy = 0;
+/** Stops the readers of Japanese, Korean and Chinese when they have nothing to do. */
+export function rest() {
+  if (busy) return;
+  for (const made of workers.values()) made.then((w) => w.terminate()).catch(() => {});
+  workers.clear();
 }
 
 function canvasOf(width, height) {

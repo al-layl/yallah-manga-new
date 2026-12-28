@@ -2,23 +2,24 @@
 // Tap the middle for the controls, tap a side or swipe to turn, hold a word to look it up.
 import { put, get } from './db.js';
 import { showBlob, decode } from './picture.js';
-import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
-import { prepare as wakeReader, readerState } from './line-reader.js';
+import { LANGUAGES, readPage, readArea, splitWords, isWord, rest as restPictures } from './ocr.js';
+import { prepare as wakeReader, readerState, rest as restReader } from './line-reader.js';
 import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
 import { spoken } from './spoken-words.js';
-import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate, EDITION } from './translate.js';
+import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate, EDITION, rest as restTranslator } from './translate.js';
 import { glossFor } from './gloss.js';
 import { lookInOwn } from './own-dictionary.js';
 import { target } from './target.js';
 import { inArabic } from './names.js';
 import { loadSpelling, isKnown } from './read-fix.js';
 import { move, lately, isCalm } from './motion.js';
+import { saveButton } from './save-queue.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { cleaned } from './clean.js';
 import { isMarked, markKnown } from './known.js';
-import { lift } from './turn.js';
+import { follows, lift } from './turn.js';
 import { isNative, keepAwake } from './native.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
@@ -143,6 +144,7 @@ export async function openBook(book, inside = false) {
   onlyFirst();
   wipe(first);
   current = { book };
+  app.onOpen(book);
   stayAwake();
   zoomed = false;
   const possible = canTranslate(route(book.lang, target()));
@@ -233,7 +235,10 @@ async function showPage(index, asked = true) {
   fit();
   $('stage').scrollTo(0, 0);
   drawPage();
-  if (old) old.play(sheets.map((s) => s.node), { ahead: step > 0, right: forward('right') > 0, down: way() === 'down' });
+  // Until here the page stayed under its own picture, wherever the finger left it.
+  const from = dragged;
+  release(false);
+  if (old) old.play(sheets.map((s) => s.node), { ahead: step > 0, right: forward('right') > 0, down: way() === 'down', dragged: from });
   else if (book.text || zoomed) slideIn(step);
   keepPlace(index + current.shown - 1);
   keepReady();
@@ -453,6 +458,7 @@ function shut() {
   $('text-page').replaceChildren();
   $('reader').hidden = true;
   $('app').inert = false;
+  restSoon();
   app.onClose();
   if (left) app.left(left);
 }
@@ -580,9 +586,14 @@ async function openChapters() {
   if (!current || !list.length) return say('This one has no other chapters');
   const at = list.findIndex((c) => c.here);
   const rows = list.map((c, i) => {
-    const b = el('button', { className: 'row', onclick: () => { $('chapters-sheet').close(); if (i !== at) goTo(c); } }, c.name, el('small', { textContent: [i === at && 'You are here', c.read && 'Read', c.saved && 'On this device'].filter(Boolean).join(' · ') }));
+    const small = el('small');
+    const note = () => { small.textContent = [i === at && 'You are here', c.read && 'Read', c.saved && 'On this device'].filter(Boolean).join(' · '); };
+    note();
+    const b = el('button', { className: 'row', onclick: () => { $('chapters-sheet').close(); if (i !== at) goTo(c); } }, c.name, small);
     if (i === at) b.setAttribute('aria-current', 'true');
-    return b;
+    // Files that were added by hand are all here already.
+    if (!c.key) return el('div', { className: 'chapter-line' }, b);
+    return el('div', { className: 'chapter-line' }, b, saveButton({ key: c.key, name: c.name, have: c.saved, run: c.open, tell: (text) => { if (!c.saved) small.textContent = text; }, done: (problem) => { c.saved ||= !problem; note(); if (problem) small.textContent = problem; } }));
   });
   $('chapters-list').replaceChildren(...rows);
   $('chapters-sheet').showModal();
@@ -727,6 +738,17 @@ async function run(lane) {
     busy[lane] = false;
   }
 }
+/* A phone gives a page only so much memory, and ends the page when it asks for more. The engines are most of it,
+   so there they go once nobody has been reading for a while. The next page starts them again. */
+let nap = 0;
+/** Shuts down engines that have nothing to do. */
+export function rest() {
+  clearTimeout(nap);
+  if (current) return;
+  for (const stopIt of [restReader, restTranslator, restPictures]) stopIt();
+}
+function restSoon() { clearTimeout(nap); if (/iPhone|iPad|Android/.test(navigator.userAgent)) nap = setTimeout(rest, 40000); }
+addEventListener('low-memory', rest);
 /** Starts the engines for the book that will most likely be opened next. Nothing is downloaded for it. */
 export async function warmUp(book) {
   if (!book || current || !readsLines(book) || sameLanguage(book.lang, target())) return;
@@ -932,6 +954,26 @@ const boxOf = (a, b) => {
 
 let press = null; // { x, y, timer, start }
 
+/* The page follows the finger, then goes on from where it was let go. */
+let dragged = 0;
+function drag(by) {
+  // At the first and last page it gives only a little.
+  const edge = by > 0 === (way() === 'down' || forward('left') < 0) ? current.index === 0 : current.index + current.shown >= current.book.pages;
+  dragged = edge ? by * 0.25 : by;
+  for (const s of sheets) s.node.style.translate = way() === 'down' ? `0 ${dragged}px` : `${dragged}px 0`;
+}
+/** Lets go of the page. `back` moves it to its place, for when it was not turned after all. */
+function release(back = true) {
+  const from = dragged;
+  dragged = 0;
+  for (const { node } of sheets) {
+    node.style.translate = '';
+    if (back && from) node.animate([{ translate: way() === 'down' ? `0 ${from}px` : `${from}px 0` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' });
+  }
+}
+/** A turn from a swipe. Where there is no page to go to, this one comes back. */
+const swiped = (by) => turn(by).finally(() => { if (dragged) release(); });
+
 $('stage').onpointerdown = (event) => {
   if (!event.isPrimary || event.button > 0 || !current?.page) return;
   if (selecting) {
@@ -952,9 +994,16 @@ $('stage').onpointermove = (event) => {
     const box = boxOf(press.start, at(event));
     $('marquee').hidden = false;
     Object.assign($('marquee').style, { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` });
-  } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) clearTimeout(press.timer);
+  } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+    clearTimeout(press.timer);
+    const down = way() === 'down';
+    if (zoomed || rolling() || scrolls() || current.book.text || !follows(down)) return;
+    const [dx, dy] = [event.clientX - press.x, event.clientY - press.y];
+    press.follows ??= down ? Math.abs(dy) > Math.abs(dx) : Math.abs(dx) > Math.abs(dy);
+    if (press.follows) drag(down ? dy : dx);
+  }
 };
-$('stage').onpointercancel = () => { clearTimeout(press?.timer); press = null; $('marquee').hidden = true; };
+$('stage').onpointercancel = () => { clearTimeout(press?.timer); press = null; if (dragged) release(); $('marquee').hidden = true; };
 $('stage').onpointerup = (event) => {
   const was = press;
   press = null;
@@ -965,14 +1014,15 @@ $('stage').onpointerup = (event) => {
   const dy = event.clientY - was.y;
   const free = $('stage').classList.contains('free');
   if (way() === 'down' && !free && Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) {
-    if (!scrolls()) turn(dy < 0 ? 1 : -1);
+    if (!scrolls()) swiped(dy < 0 ? 1 : -1);
     return;
   }
   if (way() !== 'down' && !rolling() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
     // Dragging the page to the right brings in what was on its left.
-    if (!zoomed) turn(forward(dx > 0 ? 'left' : 'right'));
+    if (!zoomed) swiped(forward(dx > 0 ? 'left' : 'right'));
     return;
   }
+  if (dragged) release();
   if (Math.hypot(dx, dy) > 10) return;
   const down = way() === 'down';
   const side = down ? event.clientY / $('stage').clientHeight : event.clientX / $('stage').clientWidth;

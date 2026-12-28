@@ -369,6 +369,13 @@ input[role=switch]:checked::after{translate:20px 0}
 #word-anki{margin-top:14px}
 #card{position:relative}
 .hear{position:absolute;inset:auto 14px 14px auto}
+/* Rows of Discover that are off the screen are not laid out or painted. The room at the sides is for their first and last cover. */
+#discover-body>.shelf{content-visibility:auto;contain-intrinsic-size:auto 320px;margin-inline:-20px;padding-inline:20px}
+/* A phone paints blur again for every frame that something moves behind it, and behind this glass it barely shows. */
+@media (hover:none) and (pointer:coarse){
+  #tabs,.round,#reader-title,#scrub,#hero+header .icon,#t-pick{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:#1d1a1780}
+}
 /* The rocket and what has been collected */
 #stash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #rocket{grid-column:1/-1;border-radius:var(--big);background:var(--panel);color:#1d1a17;overflow:hidden;position:relative}
@@ -376,10 +383,11 @@ input[role=switch]:checked::after{translate:20px 0}
 #rocket-art svg{display:block;width:100%;height:auto;max-height:230px;overflow:visible;stroke-width:0}
 #rocket .cargo{font-family:var(--sans);font-weight:700;stroke:none}
 #rocket .flame{transform-origin:92px 158px;scale:0 1;transition:scale .3s}
-#rocket.fuelled .flame{scale:1;animation:burn .5s ease-in-out infinite alternate}
-#rocket.fuelled .ship,#rocket.fuelled .cargo{animation:hover 3.2s ease-in-out infinite}
+/* The picture moves as one piece, which costs a phone nothing. Only the flame is drawn again, a few times a second. */
+#rocket.fuelled .flame{scale:1;animation:burn .36s steps(2) infinite alternate}
+#rocket.fuelled svg:has(.cargo){animation:hover 3.2s ease-in-out infinite;will-change:translate}
+#rocket svg.leaving{animation:none!important}
 #rocket .leaving .flame{scale:1.7 1.2;animation:none}
-#rocket .leaving .ship,#rocket .leaving .cargo{animation:none}
 @keyframes burn{to{scale:.78 .92}}
 @keyframes hover{50%{translate:0 -5px}}
 [data-calm] #rocket *{animation:none!important}
@@ -722,8 +730,14 @@ dialog[open]::backdrop{opacity:0}
 .c-name small{color:var(--soft);font-weight:400;font-size:13px}
 .c-name small:empty{display:none}
 .seen .c-name span{color:var(--soft);font-weight:500}
-.c-save{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;background:none;color:var(--soft)}
-.c-save:disabled{opacity:1;color:var(--red)}
+.c-save{flex:none;display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:var(--raised);color:var(--ink)}
+.c-save svg{width:22px;height:22px}
+.c-save:disabled{opacity:1}
+.c-save[data-state=have]{background:none;color:var(--red)}
+.c-save[data-state=waiting]{color:var(--soft)}
+.c-save[data-state=failed]{color:var(--red);box-shadow:inset 0 0 0 2px var(--red)}
+.chapter-line{display:flex;align-items:center;gap:8px;margin-top:8px}
+.chapter-line>.row{flex:1;min-width:0;margin-top:0}
 .c-name[aria-pressed]{padding-inline-start:38px;position:relative}
 .c-name[aria-pressed]::before{content:'';position:absolute;left:2px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:50%;border:2px solid var(--soft)}
 .c-name[aria-pressed=true]::before{border-color:var(--accent);background:radial-gradient(var(--accent) 52%,transparent 56%)}
@@ -861,7 +875,8 @@ summary:focus-visible{outline-offset:-3px;border-radius:20px}
 #lexis-help{margin:12px 0 4px}
 #lexis-add{position:sticky;bottom:0;z-index:1;box-shadow:0 -14px 24px 6px var(--sheet,var(--bg))}
 @supports (animation-timing-function:linear(0,1)){:root{--spring:linear(0.0,0.0305,0.106,0.207,0.3191,0.4321,0.5393,0.6365,0.7216,0.7938,0.8533,0.9011,0.9383,0.9665,0.9871,1.0014,1.0108,1.0164,1.0192,1.0199,1.0193,1.0177,1.0157,1.0135,1.0112,1.0091,1.0072,1.0055,1.0041,1.0029,1.0019,1.0012,1.0007,1.0002,1)}}
-.turning{position:absolute;inset:0;z-index:5;perspective:1800px;pointer-events:none;overflow:hidden}
+.turning.deep{perspective:1800px}
+.turning{position:absolute;inset:0;z-index:5;will-change:translate,opacity;pointer-events:none;overflow:hidden}
 .turning .face{position:absolute;backface-visibility:hidden;will-change:transform;box-shadow:0 0 34px rgb(0 0 0/.35)}
 .turning .face>canvas{display:block;width:100%;height:100%}
 .turning .shade{position:absolute;inset:0;opacity:0;background:linear-gradient(to right,rgb(0 0 0/.75),rgb(0 0 0/.25))}

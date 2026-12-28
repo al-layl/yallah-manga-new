@@ -155,14 +155,14 @@ const namesOfMal = (node) => [node.alternative_titles?.en, node.alternative_titl
 /* ---------- Signing in ---------- */
 
 // The ids this app is registered under. They come from app-ids.json and stay out of the public code,
-// as MyAnimeList asks. Without that file each person enters their own. Never a secret here.
+// as MyAnimeList asks. Without that file those two sites cannot be signed in to. Never a secret here.
 const IDS = { anilist: '', mal: '', anilistReturns: '' };
 /** AniList comes straight back only to the address its id was made with. Elsewhere it shows a code to copy. */
 export const comesBack = (kind) => kind === 'mal' || (kind === 'anilist' && !!IDS.anilistReturns && (isNative() || location.hostname === 'localhost'));
-export const appId = (kind) => (kind === 'anilist' && comesBack(kind) ? IDS.anilistReturns : IDS[kind]) || recall(`app-id-${kind}`) || '';
-export const setAppId = (kind, id) => remember(`app-id-${kind}`, id.trim());
-export const needsAppId = (kind) => ['anilist', 'mal'].includes(kind) && !(IDS[kind] || comesBack(kind) && IDS.anilistReturns && kind === 'anilist');
-export const homeAddress = () => (isNative() ? 'yallamanga://login' : location.origin + location.pathname);
+const appId = (kind) => (kind === 'anilist' && comesBack(kind) ? IDS.anilistReturns : IDS[kind]) || '';
+/** The app's own IDs come with it. A reader is never asked for one. */
+export const canSignIn = (kind) => !['anilist', 'mal'].includes(kind) || !!appId(kind);
+const homeAddress = () => (isNative() ? 'yallamanga://login' : location.origin + location.pathname);
 
 /** The site's own page to sign in on. Null for sites that take what is typed here. */
 export function signInPage(kind) {
