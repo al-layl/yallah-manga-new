@@ -19,7 +19,8 @@ def face(fur,deep,mask,eyes,mouth):
 SMIRK='M430 706C470 744 560 748 614 684'
 def sack(bag,shade,ink,arm,paw,tie):
     o=f'<g transform="translate(72 -14)"><path d="M688 772C640 742 612 700 622 672C660 690 690 664 716 640C746 668 776 662 806 634C826 666 864 668 902 660C904 704 872 748 832 774C940 812 1050 900 1060 1040L430 1040C440 900 566 806 688 772Z" fill="{bag}"/><path d="M676 764C720 784 800 786 846 766L852 806C800 830 716 826 668 804Z" fill="{tie}"/></g>'
-    o+=f'<text x="0" y="0" text-anchor="middle" font-family="PlayA" font-weight="600" font-size="164" fill="{ink}" transform="translate(800 952) rotate(-6)">ض</text>'
+    # あ, drawn as strokes so that it needs no font
+    o+=f'<g transform="translate(806 906) rotate(-6) scale(3.15)" fill="none" stroke="{ink}" stroke-width="7.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-19 -13C-6 -13 6 -15 18 -18"/><path d="M-4 -26C-7 -8 -6 8 0 21"/><path d="M11 -8C7 5 -4 18 -13 18C-20 18 -19 6 -9 0C2 -6 20 -6 20 7C20 16 13 21 5 23"/></g>'
     o+=f'<path d="M-20 884C140 850 330 846 500 872L520 1050L-20 1050Z" fill="{arm}"/>'
     f=lambda x,y,r:f'<rect x="{x}" y="{y}" width="150" height="66" rx="33" transform="rotate({r} {x+75} {y+33})" fill="{paw}"/>'
     return o+f'<path d="M452 848C500 822 570 838 590 880L590 990C560 1034 490 1030 450 1010Z" fill="{paw}"/>'+f(500,832,10)+f(512,892,4)+f(500,950,-4)
