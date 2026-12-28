@@ -26,6 +26,7 @@ import * as anki from './anki.js';
 import { openMore, readMore } from './anki-screen.js';
 import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
+import { TURNS, turnStyle } from './turn.js';
 import { makeDeck } from './deck-file.js';
 import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, comesBack, appId, setAppId, homeAddress } from './lists.js';
 import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
@@ -56,6 +57,9 @@ const wear = () => {
   }));
 };
 night.addEventListener('change', wear);
+$('page-turn').append(...Object.entries(TURNS).map(([value, textContent]) => el('option', { value, textContent })));
+$('page-turn').value = turnStyle();
+$('page-turn').onchange = () => remember('page-turn', $('page-turn').value);
 $('motion').value = recall('motion') || 'auto';
 $('motion').onchange = () => { remember('motion', $('motion').value); settle(); };
 wear();

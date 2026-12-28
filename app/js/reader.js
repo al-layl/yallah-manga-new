@@ -18,6 +18,7 @@ import { move, lately, isCalm } from './motion.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { cleaned } from './clean.js';
 import { isMarked, markKnown } from './known.js';
+import { lift } from './turn.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
@@ -201,6 +202,7 @@ async function showPage(index, asked = true) {
   const pair = paired() && index > 0 && index + 1 < book.pages && !(await wide(index)) && !(await wide(index + 1)) ? await pageAt(index + 1) : null;
   if (current?.book !== book) return;
   const step = current.page ? index - current.index : 0;
+  const old = step && !book.text && !zoomed ? lift($('stage'), sheets) : null;
   onlyFirst();
   wipe(first);
   current = { ...current, book, index, page, shown: pair ? 2 : 1 };
@@ -219,17 +221,19 @@ async function showPage(index, asked = true) {
     for (const s of sheets) {
       s.img.alt = `Page ${s.index + 1}`;
       const src = await showBlob(s.img, s.page.blob);
-      if (current?.page !== page || !sheets.includes(s)) return URL.revokeObjectURL(src);
+      if (current?.page !== page || !sheets.includes(s)) { old?.drop(); return URL.revokeObjectURL(src); }
       s.url = src;
     }
   } catch {
+    old?.drop();
     if (current?.page === page) say('This picture could not be opened. Delete the manga and import it again.', true);
     return;
   }
   fit();
   $('stage').scrollTo(0, 0);
   drawPage();
-  slideIn(step);
+  if (old) old.play(sheets.map((s) => s.node), { ahead: step > 0, right: forward('right') > 0, down: way() === 'down' });
+  else if (book.text || zoomed) slideIn(step);
   keepPlace(index + current.shown - 1);
   keepReady();
 }

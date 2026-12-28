@@ -4,8 +4,10 @@ import { recall } from './ui.js';
 const root = document.documentElement;
 const asked = matchMedia('(prefers-reduced-motion: reduce)');
 /** Whether screens should only fade. The reader's own choice comes before the device's. */
-export const isCalm = () => ({ on: false, off: true })[recall('motion')] ?? asked.matches;
-export const settle = () => { root.toggleAttribute('data-calm', isCalm()); };
+export const isCalm = () => ({ on: false, off: true, none: true })[recall('motion')] ?? asked.matches;
+/** Nothing moves and nothing fades. */
+export const isStill = () => recall('motion') === 'none';
+export const settle = () => { root.toggleAttribute('data-calm', isCalm()); root.toggleAttribute('data-still', isStill()); };
 asked.addEventListener('change', settle);
 settle();
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -31,7 +33,7 @@ addEventListener('click', (event) => {
 }, true);
 /** Changes the screen with `update`. `from` and `to` find the one thing that travels between the two. */
 export async function move(kind, update, { from, to } = {}) {
-  if (!document.startViewTransition || document.hidden) return update();
+  if (!document.startViewTransition || document.hidden || isStill()) return update();
   const travels = !isCalm();
   const start = travels && from?.();
   const named = [];

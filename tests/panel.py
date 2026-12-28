@@ -31,7 +31,7 @@ with sync_playwright() as p:
     for _ in range(5): g.keyboard.press('ArrowLeft'); g.wait_for_timeout(700); seen.append(count())
     ok('and back',seen[-1]=='1 / 8' and all(int(a.split('-')[0].split(' ')[0])>int(z.split('-')[0].split(' ')[0]) for a,z in zip(['9']+seen,seen)),seen)
     g.keyboard.press('ArrowRight'); g.wait_for_timeout(6000); boxes=[g.locator('.leaf').nth(i).bounding_box() for i in range(2)]
-    ok('pages meet at the fold',abs(boxes[0]['x']+boxes[0]['width']-boxes[1]['x'])<2 and boxes[0]['height']==boxes[1]['height'],boxes); g.screenshot(path='/tmp/p-two.png')
+    g.wait_for_timeout(800); ok('pages meet at the fold',abs(boxes[0]['x']+boxes[0]['width']-boxes[1]['x'])<2 and boxes[0]['height']==boxes[1]['height'],boxes); g.screenshot(path='/tmp/p-two.png')
     ok('both pages were read',g.evaluate("[...document.querySelectorAll('.leaf')].map(l=>l.querySelectorAll('.bubbles button').length)")==[2,2],g.evaluate("[...document.querySelectorAll('.leaf')].map(l=>l.querySelectorAll('.bubbles button').length)"))
     x=g.locator('.leaf').nth(1).locator('.bubbles button').first.bounding_box(); g.mouse.move(x['x']+x['width']/2,x['y']+x['height']*.4); g.mouse.down(); g.wait_for_timeout(600); g.mouse.up(); g.wait_for_timeout(1200)
     ok('hold a word on the second page',g.is_visible('#word-window') and bool(g.text_content('#pop-word')),g.text_content('#pop-word')); g.click('#save-word'); g.wait_for_timeout(900)
