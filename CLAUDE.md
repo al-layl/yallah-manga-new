@@ -13,7 +13,7 @@ Read `docs/Now.md` (state, next steps), `docs/Decisions.md` (what is settled) an
 - `site/`: the landing page. All its screens are real and use our own sample comic. Never put other people’s manga on it.
 - `mascot/`: scripts that draw the raccoon, and approved pictures.
 - `tests/`: checks. `setup.sh` once, then `tests/run.sh`.
-- This repo: `al-layl/yallah-manga-new`, **public**, so keep business notes and personal details out of it. GitHub Pages serves it at https://readhakoon.com (`CNAME`; the front page sends people to `site/`, the web app is at `/app/`) (root `index.html` leads to `app/`), so a push to `main` updates the live site. The older public `YallaManga` repo is a separate demo and is not used.
+- This repo: `al-layl/yallah-manga-new`, **public**, so keep business notes and personal details out of it. GitHub Pages serves it at https://readhakoon.com (`CNAME`; the front page sends people to `site/`, the web app is at `/app/`), so a push to `main` updates the live site. The older public `YallaManga` repo is a separate demo and is not used.
 - Private Claude artifact: https://claude.ai/artifact/N2vQNLYTvwBf7gwSJECgH1 (id `aa5490fb-3008-4f43-bead-5759abcf9b84`). It holds the files in `app/`, except its README and tools may differ. Update it as a patch with only the changed files, on top of the live version.
 
 ## Ways of working
