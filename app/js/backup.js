@@ -6,7 +6,7 @@ import { recall, remember } from './ui.js';
 
 const KIND = 'yallamanga-backup';
 // Only settings named here are saved, so nothing secret can slip in when a new one is added.
-const SETTINGS = ['look', 'motion', 'sort', 'study-days', 'word-goal', 'swipe', 'target', 'text-size', 'line-space', 'paper', 'auto-next', 'awake', 'save-ahead', 'save-new', 'wifi-only', 'clear-read', 'card-design', 'track', 'layouts', 'held', 'guide'];
+const SETTINGS = ['look', 'motion', 'sort', 'study-days', 'word-goal', 'swipe', 'target', 'text-size', 'line-space', 'paper', 'auto-next', 'awake', 'save-ahead', 'save-new', 'wifi-only', 'clear-read', 'card-design', 'track', 'layouts', 'held', 'guide', ...['ar', 'es', 'fr', 'pt', 'de', 'ja', 'ko', 'zh', 'en'].map((lang) => `known-${lang}`)];
 const ANKI = ['way', 'deck', 'type', 'front', 'back', 'auto', 'lead', 'split', 'model', 'map', 'twice', 'tags', 'study'];
 const problem = (message) => Object.assign(new Error(message), { plain: true });
 const read = (key) => { try { return JSON.parse(recall(key)); } catch { return null; } };

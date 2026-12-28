@@ -465,7 +465,7 @@ function chapterRow(chapter) {
   if (!chapter.open && !picked) {
     const save = el('button', { className: 'c-save', innerHTML: icon(have ? 'done' : 'down'), disabled: have, onclick: () => saveAll([chapter]) });
     save.setAttribute('aria-label', have ? `${chapter.title} is on this device` : `Download ${chapter.title}`);
-    row.append(save);
+    row.append(...[have && hooks.lexis?.(copy.source, chapter)].filter(Boolean), save);
   }
   return row;
 }

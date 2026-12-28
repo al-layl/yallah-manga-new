@@ -30,6 +30,7 @@ import { makeDeck } from './deck-file.js';
 import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, comesBack, appId, setAppId, homeAddress } from './lists.js';
 import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
 import { openBox } from './suggest.js';
+import { wordsIn, score, inWords, ring, markKnown, isMarked } from './known.js';
 import { openReport, setUpReports, reportsWaiting } from './report.js';
 import { makeBackup, openBackup, restore, leftOff } from './backup.js';
 import { setUpDownloads, drawDownloads, mayFetch } from './downloads.js';
@@ -109,10 +110,123 @@ function groupTile(group, detail, onclick) {
   if (picked) tile.setAttribute('aria-pressed', all.every((b) => picked.has(b.id)));
   return tile;
 }
+/* ---------- Words you know in a chapter ---------- */
+
+const learned = (w) => stageOf(w) === 'known';
+const lexisOf = (book) => { const own = book.lexis?.[target()]; return own ? { ...own, ...score(own.keys, own.lang, words, learned) } : null; };
+const counting = new Map(); // book -> the count that is under way
+/** Goes through a chapter's words, and keeps the short list with it. Resolves with the long one, or null when nothing is translated. */
+function countWords(book) {
+  const to = target();
+  const id = `${book.id}|${to}`;
+  if (!counting.has(id)) counting.set(id, (async () => {
+    const long = await wordsIn(book, to, await namesOf(book).catch(() => null));
+    if (!long?.words.length) return null;
+    const own = { lang: long.lang, pages: long.pages, of: long.of, keys: long.words.map((w) => w.word) };
+    if (JSON.stringify(own) !== JSON.stringify(book.lexis?.[to])) { book.lexis = { ...book.lexis, [to]: own }; await put('books', book); }
+    return long;
+  })().finally(() => counting.delete(id)));
+  return counting.get(id);
+}
+function lexisMark(book) {
+  const own = lexisOf(book);
+  return own?.all ? el('span', { className: 'lexis-mark', title: `${own.known} known, ${own.learning} learning, ${own.all} words` }, ring(own, 18), inWords(own)) : '';
+}
+function drawPanelWords(book, row) {
+  const draw = (own) => {
+    row.hidden = !own?.all;
+    if (own?.all) row.replaceChildren(ring(own, 30), el('span', {}, 'Words in this chapter', el('small', { textContent: inWords(own) })));
+    row.onclick = () => { $('options-sheet').close(); openLexis(book); };
+  };
+  draw(lexisOf(book));
+  countWords(book).then(() => draw(lexisOf(book))).catch((error) => console.warn(error));
+}
+function lexisButton(book) {
+  const own = lexisOf(book);
+  if (!own?.all) return '';
+  const button = el('button', { className: 'lexis-go', onclick: () => openLexis(book) }, ring(own, 26), el('small', { textContent: own.share < 5 ? own.known + own.learning : `${own.share}%` }));
+  button.setAttribute('aria-label', `${inWords(own)} in ${book.title}. See the words`);
+  return button;
+}
+const LEXIS = { all: 'All', fresh: 'Not logged', learning: 'Learning', known: 'Known' };
+async function openLexis(book) {
+  let show = 'fresh';
+  let upTo = 60;
+  let long = null;
+  const cards = () => new Map(words.filter((w) => w.lang === long.lang).map((w) => [w.word, w]));
+  const stateOf = (w, saved) => (isMarked(long.lang, w.word) || (saved.has(w.word) && learned(saved.get(w.word))) ? 'known' : saved.has(w.word) ? 'learning' : 'fresh');
+  const save = async (list) => {
+    for (const w of [...list].reverse()) {
+      const entry = withCard({ id: newId(), added: Date.now(), title: book.title, page: w.page + 1, word: w.word, lang: long.lang, reading: w.reading, meaning: w.meaning, sentence: w.line, seen: w.seen, parts: w.parts, translation: '' });
+      await put('words', entry);
+      words = [entry, ...words];
+    }
+    drawLoot(words);
+    updateBadge();
+  };
+  const draw = () => {
+    const saved = cards();
+    const now = score(long.words.map((w) => w.word), long.lang, words, learned);
+    $('lexis-ring').replaceChildren(ring(now, 76));
+    $('lexis-share').textContent = `${now.share}% known`;
+    $('lexis-note').textContent = [`${now.known} known`, now.learning && `${now.learning} learning`, `${now.all} words`, long.pages < long.of && `from ${long.pages} of ${long.of} pages so far`].filter(Boolean).join(' · ');
+    const state = new Map(long.words.map((w) => [w, stateOf(w, saved)]));
+    const by = (name) => long.words.filter((w) => name === 'all' || state.get(w) === name);
+    $('lexis-chips').replaceChildren(...Object.entries(LEXIS).map(([name, text]) => { const b = el('button', { className: 'chip', textContent: `${text} ${by(name).length}`, onclick: () => { show = name; upTo = 60; draw(); } }); b.setAttribute('aria-pressed', name === show); return b; }));
+    const list = by(show);
+    $('lexis-list').replaceChildren(...list.slice(0, upTo).map((w) => {
+      const stage_ = state.get(w);
+      const check = el('button', { className: 'round small check', innerHTML: '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>', onclick: () => {
+        const on = !isMarked(long.lang, w.word);
+        markKnown(long.lang, [w.word], on);
+        const row = check.closest('li');
+        // The row goes only after it has shown its new state.
+        check.setAttribute('aria-pressed', on);
+        row.classList.toggle('going', show !== 'all');
+        setTimeout(draw, show === 'all' || isCalm() ? 0 : 260);
+      } });
+      check.setAttribute('aria-pressed', stage_ === 'known');
+      check.setAttribute('aria-label', `I know ${w.word}`);
+      const add = el('button', { className: 'round small', innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', disabled: stage_ !== 'fresh' || !w.meaning, onclick: async () => { add.disabled = true; await save([w]); draw(); } });
+      add.setAttribute('aria-label', `Add ${w.word} to your deck`);
+      return el('li', { className: stage_ }, el('div', {}, el('b', { lang: long.lang, dir: 'auto', textContent: w.word }), el('span', { textContent: w.meaning.split('\n')[0].split('; ').slice(0, 3).join('; ') || 'No meaning found' })), el('small', { textContent: w.count > 1 ? `${w.count}×` : '' }), stage_ === 'fresh' ? add : '', check);
+    }));
+    if (!list.length) $('lexis-list').append(blank(show === 'fresh' ? 'got' : 'empty', { all: 'No words yet.', fresh: 'You’ve logged every word in here.', learning: 'None of your cards are in here yet.', known: 'None yet. Tap the check on words you know.' }[show], 'li'));
+    $('lexis-more').hidden = list.length <= upTo;
+    $('lexis-more').onclick = () => { upTo += 100; draw(); };
+    const next = by('fresh').filter((w) => w.meaning).slice(0, 10);
+    $('lexis-add').hidden = show !== 'fresh' || next.length < 3;
+    $('lexis-add').textContent = `Add the top ${next.length} to my deck`;
+    $('lexis-add').onclick = async () => { $('lexis-add').disabled = true; await save(next); $('lexis-add').disabled = false; draw(); };
+  };
+  $('lexis-title').textContent = book.part || book.title;
+  $('lexis-ring').replaceChildren(ring(lexisOf(book) || { all: 0 }, 76));
+  $('lexis-share').textContent = '';
+  $('lexis-note').textContent = 'Going through the words…';
+  $('lexis-list').replaceChildren();
+  $('lexis-chips').replaceChildren();
+  $('lexis-add').hidden = $('lexis-more').hidden = true;
+  $('lexis-sheet').showModal();
+  long = await countWords(book).catch((error) => { console.warn(error); return null; });
+  if (!long) { $('lexis-note').textContent = 'Read a page of this chapter first. Then its words show up here.'; return; }
+  draw();
+}
+$('lexis-sheet').addEventListener('close', () => { if (!$('library').hidden) drawLibrary(); if ($('series-sheet').open) openSeries($('series-sheet').dataset.key); });
+/** Chapters read before this existed are counted quietly, one after another, on a computer. */
+async function countOld() {
+  if (/iPhone|iPad|Android/.test(navigator.userAgent)) return;
+  for (const book of books.filter((b) => b.opened && !b.lexis?.[target()]).slice(0, 12)) {
+    if (!$('reader').hidden) return;
+    await countWords(book).catch(() => null);
+  }
+  if (!$('library').hidden) drawLibrary();
+}
+
 /** The chapters of one manga that are on this device. */
 function openSeries(key) {
   const group = groupsOf(books).find((g) => g.key === key);
   if (!group) return $('series-sheet').close();
+  $('series-sheet').dataset.key = key;
   $('series-name').textContent = group.name;
   $('series-list').replaceChildren(...group.books.map((book) => {
     const bin = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => {
@@ -122,7 +236,7 @@ function openSeries(key) {
       openSeries(key);
     } });
     bin.setAttribute('aria-label', `Delete ${book.title}`);
-    return el('li', {}, el('button', { onclick: () => { $('series-sheet').close(); openBook(book); } }, partOf(book), el('small', { textContent: [book === group.at && !group.next && book.opened && 'You were here', isFinished(book) ? 'Read' : pageText(book)].filter(Boolean).join(' · ') })), bin);
+    return el('li', {}, el('button', { onclick: () => { $('series-sheet').close(); openBook(book); } }, partOf(book), el('small', { textContent: [book === group.at && !group.next && book.opened && 'You were here', isFinished(book) ? 'Read' : pageText(book)].filter(Boolean).join(' · ') })), lexisButton(book), bin);
   }));
   $('series-page').hidden = !group.work;
   $('series-page').onclick = () => { $('series-sheet').close(); openWork(group.work); };
@@ -178,7 +292,7 @@ function drawHero(group, on, all) {
   const bar = el('i');
   bar.style.width = `${next.opened ? ((next.last + 1) / next.pages) * 100 : 0}%`;
   const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, bigCover(shown, next)),
-    el('span', { className: 'lead-text' }, el('strong', { textContent: shown.name }), el('span', { className: 'where', textContent: placeText(shown) }),
+    el('span', { className: 'lead-text' }, el('strong', { textContent: shown.name }), el('span', { className: 'where' }, placeText(shown), lexisMark(next)),
       el('span', { className: 'act' }, el('b', { textContent: next.opened ? 'Keep reading' : 'Start reading' }), next.opened ? el('span', { className: 'progress' }, bar) : '')));
   lead.dataset.book = next.id;
   $('hero').replaceChildren(lead);
@@ -1688,7 +1802,7 @@ setUpDownloads({ books: () => books, cover: coverOf, remove: dropBooks, open: (b
 setUpReports({ changed: () => { $('you-reports').hidden = !reportsWaiting(); $('reports-state').textContent = `${many(reportsWaiting(), 'report')} to send`; } });
 setUpTitle({
   marked: () => moveLists(),
-  add: () => $('add').click(), read: readFrom, save: saveFrom, has: (source, chapter) => !!savedOf(source, chapter), pagesOf: savedOf,
+  add: () => $('add').click(), read: readFrom, save: saveFrom, has: (source, chapter) => !!savedOf(source, chapter), pagesOf: savedOf, lexis: (source, chapter) => { const book = savedOf(source, chapter); return book ? lexisButton(book) : ''; },
   pageOf: async (book, i) => (await get('pages', `${book.id}:${i}`)).blob,
   tracking: () => { history.back(); showTab('you'); openTracking(); },
   track: (kind) => openList(kind),
@@ -1744,13 +1858,14 @@ async function moveLists() {
   if (failed.length) return `${failed[0].site} wasn’t updated. It will try again later.`;
   return linked().some((l) => Object.keys(l.asks || {}).length) ? 'Not sure which title this is on your list. Pick it in Tracking.' : '';
 }
+async function namesOf(book) {
+  const work = book.work && workOf(book.work);
+  if (!work?.id) return null;
+  return nameWords((await details(work.id)).characters, await loadCommon());
+}
 setUpReader({
   words: () => words,
-  names: async (book) => {
-    const work = book.work && workOf(book.work);
-    if (!work?.id) return null;
-    return nameWords((await details(work.id)).characters, await loadCommon());
-  },
+  names: namesOf,
   addWord: async (entry) => {
     const had = words.some((w) => w.id === entry.id);
     withCard(entry);
@@ -1773,6 +1888,7 @@ setUpReader({
     const news = await afterReading(book);
     return [news, bank && `${many(bank, 'word')} waiting for Anki. Send ${bank === 1 ? 'it' : 'them'} from Vocab`].filter(Boolean).join('. ');
   },
+  lexis: (book, row) => drawPanelWords(book, row),
   unread: async (book) => {
     const t = book.work && shelfFor(book.work);
     if (!t) return '';
@@ -1856,6 +1972,7 @@ await finishMal();
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
 setTimeout(listsSoon, 1500);
+setTimeout(() => countOld().catch((error) => console.warn(error)), 9000);
 setTimeout(() => warmUp(groupsOf(books).filter((g) => g.opened && !atEnd(g.at)).sort(SORTS['Last read'])[0]?.at || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

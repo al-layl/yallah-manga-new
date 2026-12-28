@@ -17,6 +17,7 @@ import { loadSpelling, isKnown } from './read-fix.js';
 import { move, lately, isCalm } from './motion.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { cleaned } from './clean.js';
+import { isMarked, markKnown } from './known.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
@@ -552,6 +553,7 @@ async function drawPanel() {
   $('chapter-read').checked = !!book.done;
   for (const id of ['chapter-before', 'chapter-after']) $(id).disabled = true;
   $('panel-chapters').hidden = true;
+  app.lexis?.(book, $('panel-words'));
   const [before, after, list] = await Promise.all([beside(-1), beside(1), neighbours()]);
   if (current?.book !== book) return;
   $('panel-chapters').hidden = list.length < 2;
@@ -1225,7 +1227,7 @@ function showWord(word, reading, meaning) {
   $('pop-word').textContent = word;
   $('pop-reading').textContent = reading;
   $('pop-meaning').textContent = meaning;
-  $('save-word').disabled = !word;
+  $('save-word').disabled = $('know-word').disabled = !word;
 }
 const refresh = () => {
   // The card keeps every meaning. The window shows the few that matter most.
@@ -1312,6 +1314,7 @@ function pick(first, last, match) {
   $('reading').value = known?.reading || (match && match.reading !== word ? match.reading : '');
   $('meaning').value = known?.meaning || match?.meaning || '';
   $('save-word').textContent = known ? 'Update card' : 'Add to deck';
+  drawKnow(word);
   $('longer').disabled = last >= parts.length - 1;
   $('shorter').disabled = first === last && [...parts[first]].length < 2;
   $('matches').replaceChildren();
@@ -1320,6 +1323,18 @@ function pick(first, last, match) {
   drawLine();
   if (!$('meaning').value) findMeaning(word);
 }
+
+function drawKnow(word) {
+  const on = !!word && isMarked(lang, word);
+  $('know-word').setAttribute('aria-pressed', on);
+  $('know-word').textContent = on ? 'You know this' : 'I know this';
+}
+$('know-word').onclick = () => {
+  const word = $('word').value.trim();
+  if (!word) return;
+  markKnown(lang, [word], !isMarked(lang, word));
+  drawKnow(word);
+};
 
 function showPieces(next) {
   pieces = worthShowing(next) ? next : null;

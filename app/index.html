@@ -192,7 +192,7 @@
   <p id="pop-meaning"></p>
   <div id="pop-parts" hidden></div>
   <form id="word-form">
-    <button class="wide go" id="save-word">Add to deck</button>
+    <div class="two"><button class="wide go" id="save-word">Add to deck</button><button type="button" class="wide" id="know-word" aria-pressed="false">I know this</button></div>
     <div id="line"></div>
     <p id="line-translation" class="note" hidden></p>
     <div id="extras"><button type="button" id="other-side" class="plain"></button><button type="button" id="word-report" class="plain">Wrong translation?</button></div>
@@ -231,6 +231,7 @@
   <button id="reread" class="row">Read this page again</button>
   <button id="report" class="row">Report a bad translation</button>
   <button id="panel-chapters" class="row" hidden>All chapters</button>
+  <button id="panel-words" class="row lexis" hidden></button>
   <div class="pair"><button id="chapter-before">Previous chapter</button><button id="chapter-after">Next chapter</button></div>
   <p id="took" class="note"></p>
 </dialog>
@@ -238,6 +239,16 @@
 <dialog id="chapters-sheet" class="sheet" aria-label="Chapters">
   <div class="top"><h2>Chapters</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="chapters-list"></div>
+</dialog>
+
+<dialog id="lexis-sheet" class="sheet" aria-label="Words in this chapter">
+  <div class="top"><h2 id="lexis-title"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="lexis-top"><span id="lexis-ring"></span><div><strong id="lexis-share"></strong><p id="lexis-note" role="status"></p></div></div>
+  <div id="lexis-chips" class="chips" role="group" aria-label="Show"></div>
+  <p id="lexis-help" class="note">Tap the check on every word you already know. It counts in every chapter.</p>
+  <ul id="lexis-list"></ul>
+  <button id="lexis-more" class="wide" hidden>Show more</button>
+  <button id="lexis-add" class="wide go" hidden></button>
 </dialog>
 
 <dialog id="series-sheet" class="sheet" aria-label="Chapters on this device">
