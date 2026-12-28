@@ -229,10 +229,11 @@ dialog button.remove{color:var(--red)}
 #roll-end{display:grid;justify-items:center;gap:14px;padding:48px 24px calc(120px + var(--bottom));color:var(--soft)}
 .leaf>.covers,.leaf>.marks,.leaf>.bubbles{position:absolute;inset:0;overflow:hidden}
 .leaf>.covers i{position:absolute;background:#fff;border-radius:6px}
+.leaf>.covers canvas{position:absolute}
 .leaf>.covers i.dark{background:#000}
-.leaf>.covers p{position:absolute;margin:0;display:grid;place-items:center;text-align:center;color:#11141a;white-space:nowrap}
-.leaf>.covers p.dark{color:#fff}
-.leaf>.covers p.loose{white-space:normal}
+.leaf>.covers p{position:absolute;margin:0;display:grid;place-items:center;text-align:center;color:#11141a;white-space:nowrap;--paper:#fff;text-shadow:0 0 .1em var(--paper),.09em .09em 0 var(--paper),-.09em .09em 0 var(--paper),.09em -.09em 0 var(--paper),-.09em -.09em 0 var(--paper),0 .12em 0 var(--paper),0 -.12em 0 var(--paper),.12em 0 0 var(--paper),-.12em 0 0 var(--paper)}
+.leaf>.covers p.dark{color:#fff;--paper:#000}
+.leaf>.covers p.loose{white-space:normal;overflow-wrap:anywhere}
 .leaf>.covers .on{background:var(--accent);border-radius:3px;box-shadow:0 0 0 2px var(--accent)}
 .leaf>.marks i{position:absolute;background:#ff5a4373;border-radius:4px}
 .leaf>.bubbles button{position:absolute;min-height:0;padding:0;background:none;border-radius:12px}

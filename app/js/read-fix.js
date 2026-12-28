@@ -62,9 +62,14 @@ export function worthSaying(bubbles, title = '') {
     if (/^(.{0,3}\W)?S\s?[FEP]\s?X\s*[:=-]/i.test(b.text)) return false;
     if (b.loose && /mang[a-z]{0,6}r|reader|\.?net\b|\.com\b|https?|www\./i.test(b.text) && !/\s\w+\s\w+\s/.test(b.text)) return false;
     if (name.length > 3 && text.toLowerCase().includes(name) && text.length <= name.length + 3 && !/[!?]/.test(b.text)) return false;
+    // DUN DUN, drawn into the picture: a sound, not speech.
+    const twice = b.text.match(/^([A-Za-z]{2,5})[\s-]?\1(?:[\s-]?\1)*$/i);
+    if (twice && !SOUND.test(twice[1]) && !ALONE.test(twice[1]) && !/^(ha|he|hee|hah|heh|bye|now|there|come|down|go|up|yum|chop|knock|nom|okay)$/i.test(twice[1])) return false;
     // Where everything is lettered in capitals, small letters are a watermark or part of the drawing.
     if (caps && upper(text) < text.length * 0.5) return false;
     const words = b.text.split(/\s+/).filter((w) => /[A-Za-z]/.test(w));
+    // A short noise out in the drawing, and not even read clearly: strokes of the picture.
+    if (b.loose && words.length === 1 && b.sure < 0.9 && SOUND.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return false;
     if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose ? text.length > 2 : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
     return true;
   });
@@ -76,13 +81,15 @@ export async function mendEnglish(text, given = null) {
   everyday = await loadCommon();
   const words = given || everyday;
   let out = text.replace(/[“”„]/g, '"').replace(/[‘’`´]/g, "'").replace(/[©®{}<>~_=]/g, (c) => (c === '=' ? c : ' ')).replace(/[|](?=[\s'A-Z]|$)/g, 'I').replace(/\s+/g, ' ').trim();
+  // STOP II: two thin marks. World War II stays.
+  out = out.replace(/(?<=[A-Z]{3}[.']?) ?II$/, (at, i, all) => (/\b(?:CHAPTER|PART|NUMBER|VOL\.?|WAR|LEVEL|UNIT|KING|[A-Z]?[a-z]+)$/.test(all.slice(0, i)) ? at : '!!'));
   // A scream lettered down the page: O W W W !!
   out = out.replace(/(?:^|\s)((?:[A-Za-z0]\s){2,}[A-Za-z0])(?=[\s!?.…]|$)/g, (_, run) => ` ${run.replace(/\s/g, '').replace(/0/g, 'O')}`).replace(/\s+([!?.,…])/g, '$1').trim();
   out = out.split(' ').map((w) => mend(words, w)).join(' ');
   out = out.replace(/\b(IT|THAT|WHAT|THERE|HERE|HE|SHE|WHO|WHERE|LET)s\b/g, "$1'S").replace(/\b(DON|CAN|WON|DIDN|DOESN|ISN|WASN|AREN|COULDN|WOULDN|SHOULDN|HAVEN|HASN|AIN)[ .]?T\b/g, "$1'T").replace(/\bI[ ]?M\b(?= [A-Z])/g, "I'M").replace(/\b(YOU|WE|THEY)[ ]RE\b/g, "$1'RE");
   out = out.replace(/\bDAM IT\b/g, 'DAMMIT').replace(/\bATLEAST\b/g, 'AT LEAST').replace(/\bALOT\b/g, 'A LOT').replace(/\bGULF\b/g, 'GULP')
     // The two marks of ?! and !! are thin, and pass for a seven or an I.
-    .replace(/(?<=[.…]{2})7(?=!)/g, '?').replace(/ (?:II?|1)(?=!+$)/, '!').replace(/^["'\][(]+(?=[^"']*$)/, '').replace(/[\][]+$/, '');
+    .replace(/(?<=[.…]{2})7(?=!)/g, '?').replace(/ (?:II?|1)(?=!+$)/, '!').replace(/(?<=\p{L}[.']?)\s?(?:11|II|l1|1l|1I|I1)(?=!*$)/u, (at, i, all) => (/\b(?:CHAPTER|PART|NUMBER|NO\.?|VOL\.?|PAGE|AGE|WAR|FLOOR|LEVEL|UNIT|ROOM|KING|\d+)$/i.test(all.slice(0, i)) ? at : '!!')).replace(/^["'\][(]+(?=[^"']*$)/, '').replace(/[\][]+$/, '');
   // GRAB Y: a stroke of the drawing read as a letter.
   out = out.replace(/^([A-Z]{3,}) [B-HJ-Z]$/, '$1');
   // I'LL without its mark, and an I that was lost at the start.

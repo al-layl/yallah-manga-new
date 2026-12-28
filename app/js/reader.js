@@ -16,10 +16,11 @@ import { inArabic } from './names.js';
 import { loadSpelling, isKnown } from './read-fix.js';
 import { move, lately, isCalm } from './motion.js';
 import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
+import { cleaned } from './clean.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 10; // pages read by an older version are read again
+const PAGE_VERSION = 11; // pages read by an older version are read again
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -796,6 +797,9 @@ function drawPage() {
   if (current.page.text) return drawText(current.page, current.book);
   for (const s of sheets) if (s.page) drawSheet(s);
 }
+// A scream of thirty letters says no more than one of four, and fits its bubble.
+const calmer = (text) => text.replace(/(\p{L})\1{4,}/gu, '$1$1$1$1').replace(/([!?！？؟])\1{3,}/g, '$1$1$1');
+
 function drawSheet(sheet) {
   if (!current) return;
   const { page } = sheet;
@@ -828,7 +832,7 @@ function drawSheet(sheet) {
     if (Math.abs(room.dy) > room.h * 0.16) room.dy = 0;
     const letter = (b.letter || 0.011) * H;
     const limits = { least: zoomed ? 9 : 7.5, most: Math.max(15, Math.min(zoomed ? 60 : 34, H / 24)) };
-    let text = b.translations[to];
+    let text = calmer(b.translations[to]);
     let cut = splitWords(text, language);
     let plan = layOut(cut, language, room, Math.max(letter, 7), limits);
     // Too tight: a shorter way to say it, when that lets the letters be clearly larger.
@@ -836,12 +840,15 @@ function drawSheet(sheet) {
     if (short && short !== text && (!plan.fits || plan.size < plan.wanted * 0.8)) {
       const other = splitWords(short, language);
       const again = layOut(other, language, room, Math.max(letter, 7), limits);
-      if (again.fits && (!plan.fits || again.size > plan.size * 1.1)) { text = b.translations[to] = short; cut = other; plan = again; }
+      if (again.fits && (!plan.fits || again.size > plan.size * 1.1)) { b.translations[to] = short; text = calmer(short); cut = other; plan = again; }
     }
-    const patch = el('i', { className: b.dark ? 'dark' : '' });
-    Object.assign(patch.style, { left: `${ink.x * W - 2}px`, top: `${ink.y * H - 2}px`, width: `${ink.w * W + 4}px`, height: `${ink.h * H + 4}px` });
+    const tidy = cleaned(sheet.img, sheet.img.naturalWidth, sheet.img.naturalHeight, b);
+    const patch = tidy?.canvas || el('i', { className: b.dark ? 'dark' : '' });
+    const place = tidy || { x: ink.x - 2 / W, y: ink.y - 2 / H, w: ink.w + 4 / W, h: ink.h + 4 / H };
+    Object.assign(patch.style, { left: `${place.x * W}px`, top: `${place.y * H}px`, width: `${place.w * W}px`, height: `${place.h * H}px` });
     const spans = cut.flatMap((part, i) => { const s = el('span', { textContent: part }); return plan.breaks.has(i) ? [s, el('br')] : [s]; });
     const label = el('p', { lang: language, dir: 'auto', className: `${b.dark ? 'dark' : ''}${plan.fits ? '' : ' loose'}` }, el('span', {}, ...spans));
+    if (tidy) label.style.setProperty('--paper', tidy.paper);
     labels.set(b, label);
     label.style.font = fontOf(language, plan.size);
     label.style.lineHeight = lineOf(language);
@@ -1383,15 +1390,19 @@ async function panelPicture(page, b, shown) {
   const k = canvas.width / w;
   for (const other of shown ? page.bubbles : []) {
     const text = other.translations?.[shown];
-    if (text) letter(ctx, text, languageOf(shown), other, (v) => (v * width - x) * k, (v) => (v * height - y) * k, width * k, height * k);
+    if (text) letter(ctx, calmer(text), languageOf(shown), other, (v) => (v * width - x) * k, (v) => (v * height - y) * k, width * k, height * k);
   }
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
 }
 
 function letter(ctx, text, language, b, X, Y, sx, sy) {
   const ink = b.ink || b;
-  ctx.fillStyle = b.dark ? '#000' : '#fff';
-  ctx.fillRect(X(ink.x) - 3, Y(ink.y) - 3, ink.w * sx + 6, ink.h * sy + 6);
+  const tidy = cleaned(null, 0, 0, b); // the page on screen has made it already
+  if (tidy) ctx.drawImage(tidy.canvas, X(tidy.x), Y(tidy.y), tidy.w * sx, tidy.h * sy);
+  else {
+    ctx.fillStyle = b.dark ? '#000' : '#fff';
+    ctx.fillRect(X(ink.x) - 3, Y(ink.y) - 3, ink.w * sx + 6, ink.h * sy + 6);
+  }
   ctx.fillStyle = b.dark ? '#fff' : '#11141a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1410,7 +1421,10 @@ function letter(ctx, text, language, b, X, Y, sx, sy) {
     }
     if (lines.length * size * 1.2 <= h && lines.every((line) => ctx.measureText(line.trim()).width <= w)) break;
   }
-  lines.forEach((line, i) => ctx.fillText(line.trim(), X(b.x + b.w / 2), Y(b.y + b.h / 2) + (i - (lines.length - 1) / 2) * size * 1.2));
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.28;
+  ctx.strokeStyle = tidy?.paper || (b.dark ? '#000' : '#fff');
+  for (const way of ['strokeText', 'fillText']) lines.forEach((line, i) => ctx[way](line.trim(), X(b.x + b.w / 2), Y(b.y + b.h / 2) + (i - (lines.length - 1) / 2) * size * 1.2));
 }
 
 $('word-form').onsubmit = async (event) => {

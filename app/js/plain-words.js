@@ -16,6 +16,7 @@ const PLAIN = [
   [/\bthrow(s|n|ing)? (you|him|me|us|them) off\b/gi, 'confuse $2'], [/\bgo(ing)? all out\b/gi, 'fight hard'], [/\btake my chances\b/gi, 'try'], [/\btaken my chances\b/gi, 'tried'],
   [/\bhold (?:up|on)\b(?=[!.,\s]*$|[!.]|,)/gi, 'wait'], [/\bhang(?:ing)? (?:out )?around\b/gi, 'stay near'], [/\bcut (?:it|that) out\b/gi, 'stop it'], [/\bknock it off\b/gi, 'stop it'], [/\bspit it out\b/gi, 'say it'],
   [/\b(?:little |damn |spoiled )*brats\b/gi, 'annoying kids'], [/\b(?:little |damn |spoiled )*brat\b/gi, 'annoying kid'], [/\bsave (this|that|the|my|our|your|him|her|me|us|them)\b/gi, 'rescue $1'],
+  [/\bdo[- ]or[- ]die\b/gi, 'deciding'], [/\bso much as (touch|look|move|breathe|think)/gi, 'even $1'], [/\bjailer beasts?\b/gi, 'prison monsters'],
   [/\btough (guy|man|pirate|kid|one)\b/gi, 'strong $1'], [/\bafterall\b/gi, 'after all'], [/\bawhile\b/gi, 'a while'], [/\balot\b/gi, 'a lot'], [/\bdisgraceful\b/gi, 'shameful'],
   [/\bpurposely tease\b/gi, 'want to make fun of you'], [/\bteas(e|ing) (me|you|him|her|us|them)\b/gi, 'make fun of $2'], [/\bchallenge (us|me|him|you|them)\b/gi, 'fight $1'],
   [/\b(?:wild )?(?:baboon|ape|monkey)s?\b(?=\W*$)/gi, 'animal'], [/\bget(?:ting)? worked up\b/gi, 'get angry'], [/\bpiss(?:ed|es)? (you|me|him|her|us|them) off\b/gi, 'made $1 angry'], [/\bpissed(?: off)?\b/gi, 'angry'], [/\bscrew you\b/gi, 'go to hell'],
@@ -32,7 +33,7 @@ const PLAIN = [
 /** W... WHERE and PL... PLEASE: a word begun twice. */
 const begun = (line) => line.replace(/\b([a-z]{1,4})\s?(?:\.{2,}|…|-{1,2})\s*(?=\1[a-z'])/gi, '');
 export function plainer(line, dialect = true) {
-  const out = PLAIN.reduce((text, [is, as]) => text.replace(is, as), begun(dialect ? line.replace(/\bpistol(s?)\b/gi, 'gun$1') : plainest(line))).replace(/\s+/g, ' ').trim();
+  const out = PLAIN.reduce((text, [is, as]) => text.replace(is, as), begun(dialect ? line.replace(/\bpistol(s?)\b/gi, 'gun$1').replace(/\bstraw hat crew\b/gi, 'straw hat pirates').replace(/\bundergoe?s? (?:an )?awakening\b/gi, 'awakens').replace(/\b(\w+)[- ]type devil fruits?\b/gi, '$1 fruit of the devil').replace(/\bdevil fruits?\b/gi, 'fruit of the devil') : plainest(line))).replace(/\s+/g, ' ').trim();
   // The new words are in small letters: a line in capitals stays in capitals, so it is not left half and half.
   const small = (line.match(/[a-z]/g) || []).length;
   return small * 2 > (line.match(/[A-Z]/g) || []).length ? out : out.toUpperCase();

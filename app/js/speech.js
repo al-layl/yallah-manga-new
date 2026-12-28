@@ -32,10 +32,12 @@ const FEMALE = /\b(she|her|hers|girl|woman|lady|ladies|mom|mother|sister|miss|mr
 // Verbs that end in ي by themselves, whoever is spoken to.
 const OWN_YA = /(حك|مش|عط|بك|لاق|صل|خل|غن|شتر|ستن|نس|رم|قل|شو|طف|سو|ود|ورج|فرج|خب|سم|عب|جر|بن|كو|رو|هد|رض|صح|ضو|كف|ساو|داو|حم|رب|نق|قو|وع)ي$/;
 const TOLD = { اذهبي: 'اذهب', انظري: 'انظر', توقفي: 'توقف', انتظري: 'انتظر', أخبريني: 'أخبرني', اتركيني: 'اتركني', 'يومكِ': 'يومك', تقربي: 'تقرب', اتفضلي: 'اتفضل', تفضلي: 'تفضل', خدي: 'خد', خذي: 'خذ', كولي: 'كول', روحي: 'روح', شوفي: 'شوف', اسمعي: 'اسمع', وقفي: 'وقف', اطلعي: 'اطلع', ارجعي: 'ارجع', قومي: 'قوم', اقعدي: 'اقعد', اسكتي: 'اسكت', شايفة: 'شايف', عارفة: 'عارف', فاهمة: 'فاهم', حاسة: 'حاسس', بخيرة: 'بخير' };
-function asMan(word, english) {
+function asMan(word, english, before = '') {
   if (TOLD[word]) return TOLD[word];
   // “You did”: قتلتي. With “my” about it could be a thing of mine instead: مدينتي.
   if (/^[\p{L}]{2,}تي$/u.test(word) && !/^(ستي|بنتي|اختي|أختي|وقتي|بيتي|التي|اللتي|اللاتي|يأتي|ستأتي|سيأتي)$/.test(word) && /\b(you|your|you're|you've|excuse)\b/i.test(english) && !/\b(my|mine)\b/i.test(english)) return word.slice(0, -1);
+  // “If you touch my crew”: only a verb can follow these.
+  if (/^[\p{L}]{3,}تي$/u.test(word) && /^(لو|إذا|اذا|ليش|ما)$/.test(before) && /\byou\b/i.test(english)) return word.slice(0, -1);
   if (/تيش$/.test(word) && word.length > 5 && /\byou\b/i.test(english)) return word.replace(/تيش$/, 'تش');
   if (/^(ب?ت|حت|هت)\p{L}{3,}ي$/u.test(word) && !/ني$/.test(word) && !OWN_YA.test(word)) return word.slice(0, -1);
   return word;
@@ -56,7 +58,7 @@ export function toOne(text, english, parse) {
     // بتلاقي ends in its own ي, so only one that was added goes.
     return found.parts.filter((_, i) => i !== at).map((p) => p.text).join('');
   }).replace(/انت /g, 'إنت ')
-    .replace(/[\p{L}\p{M}]+/gu, (word) => asMan(word, english))
+    .replace(/[\p{L}\p{M}]+/gu, (word, at, all) => asMan(word, english, all.slice(0, at).trim().split(/\s+/).at(-1)))
     // An order at the start of a sentence: اشربي.
     .replace(/(^|[!؟.…،]\s*|\sو\s?)(ا\p{L}{3}ي)(?![\p{L}])/gu, (all, before, word) => (/^(اشتري|استني|اعملي|اساسي|اجنبي|انساني)$/.test(word) ? (word === 'اعملي' ? `${before}اعمل` : all) : before + word.slice(0, -1)))
     // How I or you feel: أنا خايفة.

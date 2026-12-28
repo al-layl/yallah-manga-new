@@ -263,7 +263,7 @@ function neat(text, language) {
   }).replace(/^¡([^!]*)$/, '$1').replace(/^¿([^?]*)$/, '$1').replace(/ {2,}/g, ' ').trim();
 }
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 11;
+export const EDITION = 12;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {

@@ -76,5 +76,7 @@ export function layOut(parts, language, room, letter, { least = 7, most = 26 } =
     }
     if (best) return best;
   }
+  // Smaller than is comfortable still beats lettering that runs out of its bubble.
+  if (least > 5) return { ...layOut(parts, language, room, letter, { least: 5, most: least }), wanted };
   return { size: least, breaks: new Set(), fits: false, wanted };
 }

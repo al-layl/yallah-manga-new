@@ -5,7 +5,7 @@ const VOWELS = 'aeiou';
 const PAIRS = { sh: 'ش', ch: 'تش', ts: 'تس', th: 'ث', kh: 'خ', gh: 'غ', ph: 'ف', ck: 'ك', ou: 'و', oo: 'و', uu: 'و', ee: 'ي', ii: 'ي', aa: 'ا', ai: 'اي', ei: 'ي', au: 'او', ya: 'يا', yo: 'يو', yu: 'يو', qu: 'كو' };
 const LETTERS = { a: 'ا', b: 'ب', c: 'ك', d: 'د', e: 'ي', f: 'ف', g: 'غ', h: 'ه', i: 'ي', j: 'ج', k: 'ك', l: 'ل', m: 'م', n: 'ن', o: 'و', p: 'ب', q: 'ق', r: 'ر', s: 'س', t: 'ت', u: 'و', v: 'ف', w: 'و', x: 'كس', y: 'ي', z: 'ز' };
 // Known by one spelling already.
-const USUAL = { luffy: 'لوفي', zoro: 'زورو', nami: 'نامي', usopp: 'أوسوب', sanji: 'سانجي', shanks: 'شانكس', robin: 'روبن', chopper: 'تشوبر', franky: 'فرانكي', brook: 'بروك', garp: 'غارب', ace: 'إيس', roger: 'روجر', gold: 'غولد', monkey: 'مونكي', roronoa: 'رورونوا', goku: 'غوكو', vegeta: 'فيجيتا', naruto: 'ناروتو', sasuke: 'ساسكي', sakura: 'ساكورا', kakashi: 'كاكاشي', ichigo: 'إيتشيغو', eren: 'إيرين', mikasa: 'ميكاسا', armin: 'أرمين', levi: 'ليفاي', tanjiro: 'تانجيرو', nezuko: 'نيزوكو', itadori: 'إيتادوري', gojo: 'غوجو', light: 'لايت', conan: 'كونان', gon: 'غون', killua: 'كيلوا' };
+const USUAL = { luffy: 'لوفي', monkey: 'مونكي', zoro: 'زورو', nami: 'نامي', usopp: 'أوسوب', sanji: 'سانجي', shanks: 'شانكس', robin: 'روبن', chopper: 'تشوبر', franky: 'فرانكي', brook: 'بروك', garp: 'غارب', ace: 'إيس', roger: 'روجر', gold: 'غولد', monkey: 'مونكي', roronoa: 'رورونوا', goku: 'غوكو', vegeta: 'فيجيتا', naruto: 'ناروتو', sasuke: 'ساسكي', sakura: 'ساكورا', kakashi: 'كاكاشي', ichigo: 'إيتشيغو', eren: 'إيرين', mikasa: 'ميكاسا', armin: 'أرمين', levi: 'ليفاي', tanjiro: 'تانجيرو', nezuko: 'نيزوكو', itadori: 'إيتادوري', gojo: 'غوجو', light: 'لايت', conan: 'كونان', gon: 'غون', killua: 'كيلوا' };
 
 export function inArabic(name, egyptian = false) {
   if (/\s/.test(name)) return name.split(/\s+/).map((word) => (/^d\.?$/i.test(word) ? 'دي' : inArabic(word, egyptian))).join(' ');
@@ -90,6 +90,8 @@ export function hideNames(line, names, language, egyptian) {
   let text = line;
   const few = line.trim().split(/\s+/).length < 4 && line.trim().split(/\s+/).length > 1;
   if (spots) for (const [is, real] of names.whole || []) text = text.replace(is, () => stand(real));
+  // “Monkey D. Luffy” is one name, also where the list of characters has it in another order.
+  text = text.replace(/\b([A-Za-z]{3,})[ .]+D[ .]+([A-Za-z]{3,})\b/g, (all, one, two) => { const own = (w) => names.has(w.toLowerCase()); const nice = (w) => w[0].toUpperCase() + w.slice(1).toLowerCase(); return spots && (own(one) || own(two)) && !/^(and|the|you)$/i.test(one) ? stand(`${nice(one)} D. ${nice(two)}`) : all; });
   text = text.replace(/[A-Za-z]{3,}(?![A-Za-z]|['’](?!s\b)[A-Za-z])/gi, (word, at) => {
     if (/['’]/.test(text[at - 1] || '')) return word;
     if (spots?.some(([name]) => name === word)) return word;
