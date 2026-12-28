@@ -60,6 +60,27 @@ jobs:
             ios/build/test.log
             ios/build/results.xcresult
           retention-days: 7
+      # Not signed: whoever installs it signs it with their own Apple ID, with a tool like Sideloadly. No ids or keys inside.
+      - name: Make a file to install by hand
+        if: ${{ !inputs.send }}
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          rm -f build/web/app-ids.json
+          xcodebuild build -project Reader.xcodeproj -scheme Reader -configuration Release -destination generic/platform=iOS \
+            -derivedDataPath build/phone CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO -quiet
+          APP=$(find build/phone/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          [ ! -e "$(find "$APP" -name app-ids.json | head -1)" ] || { echo "There are ids inside"; exit 1; }
+          mkdir -p build/hand/Payload; cp -R "$APP" build/hand/Payload/
+          (cd build/hand && zip -qry Hakoon.ipa Payload && rm -rf Payload); ls -lh build/hand
+      - name: Keep the file to install
+        if: ${{ !inputs.send }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hakoon-to-install
+          path: ios/build/hand/Hakoon.ipa
+          compression-level: 0
+          retention-days: 7
       - name: Send to TestFlight
         if: inputs.send
         working-directory: ios
