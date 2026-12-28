@@ -48,7 +48,7 @@ Each step is done once. Only step 6 is repeated for each new version.
 - `ios/Sources/Rules.swift`: which addresses the app answers to and goes to. `Relay.swift`: the same two doors as the PC starter. `AppFiles.swift`: answers the page. `Screen.swift`: the web view, sign-in, sharing.
 - `ios/Engine`: C++ around ONNX Runtime. `app/js/native.js` calls it. If it fails, the app falls back to the web engine by itself.
 - What people keep is filed by iOS under `reader://app`. **Never change that address**, or everyone's library is gone. The same goes for `com.allayl.reader`. The name under the icon is `READER_NAME` in `ios/project.yml` and can change.
-- After the first good build, copy the checksum it prints into `ios/ort.sha256`. The build then refuses any other file.
+- The reading engine comes from Microsoft's package at nuget.org, because their own download address broke in November 2026. Its checksum is in `ios/prepare.sh`, and the build refuses any other file.
 
 ## Checks
 
