@@ -17,6 +17,7 @@ import { loadOwn, ownDictionaries, addOwn, removeOwn } from './own-dictionary.js
 import { KINDS, loadSources, connected, freeSources, added, addSource, open, connect, disconnect, addLink, plainly, shutIn } from './sources.js';
 import { withCard, queue, nextDue, choices, wait } from './study.js';
 import { canSave, saveFile, throughHost } from './save-file.js';
+import { isNative } from './native.js';
 import { target } from './target.js';
 import { DOODLES, drawDoodles, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
@@ -548,7 +549,7 @@ function openConnect() {
   // No point in asking for a key that cannot be used here.
   $('connect-go').disabled = $('key').disabled = $('user').disabled = shutIn();
   drawKinds();
-  if (relay()) $('address').placeholder = 'localhost:8080';
+  if (relay()) $('address').placeholder = isNative() ? '192.168.1.20:8080' : 'localhost:8080';
   $('connect-sheet').showModal();
 }
 $('connect-form').onsubmit = async (event) => {
@@ -1296,7 +1297,7 @@ $('backup-save').onclick = async () => {
     const day = new Date().toLocaleDateString('sv');
     const file = new File([await makeBackup(words, books)], `yallamanga-backup-${day}.zip`, { type: 'application/zip' });
     // On a phone the share list has Save to Files in it. A plain download is easy to lose there.
-    if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+    if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] }) && !isNative()) {
       try { await navigator.share({ files: [file] }); } catch (error) { if (error?.name === 'AbortError') return say('Not saved.'); await saveFile(file.name, file); }
     } else await saveFile(file.name, file);
     remember('backed-up', Date.now());

@@ -1,6 +1,7 @@
 // Spoken Arabic, on the device: turns English lines into a dialect with a small model
 // (guymorlan/English2Dialect, MIT, shrunk for phones), run by ONNX Runtime.
 import * as ort from '../vendor/ort.wasm.min.mjs';
+import { askApp, packed, unpacker } from './native.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('../vendor/', import.meta.url).href;
@@ -15,14 +16,17 @@ let decoder;
 let pieces; // piece -> [id, score]
 let shown; // id -> piece
 let longest = 0;
+let app = ''; // the key to the iPhone app's own engine, when there is one
 
-async function start({ encoder: e, decoder: d, vocab }, engine) {
+async function start({ encoder: e, decoder: d, vocab }, engine, native) {
+  app = native || '';
   self.yallaModule = engine;
   self.yallaMegabytes = 512;
   const { source, target } = JSON.parse(new TextDecoder().decode(vocab));
   pieces = new Map(source.map(([piece, score], id) => [piece, [id, score]]).slice(3));
   longest = Math.max(...source.map(([piece]) => piece.length));
   shown = target;
+  if (app) { await Promise.all([askApp('open/encoder', null, app), askApp('open/decoder', null, app)]); return; }
   const options = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
   encoder = await ort.InferenceSession.create(new Uint8Array(e), options);
   decoder = await ort.InferenceSession.create(new Uint8Array(d), options);
@@ -112,13 +116,19 @@ async function run(line) {
   return done.sort((a, b) => b.score - a.score).map(({ row, score }) => ({ text: clean(row), score })).filter((d) => d.text);
 }
 
+/** The same, all lines at once, by the iPhone app itself. */
+async function runInApp(lines) {
+  const given = unpacker(await askApp('say', packed([lines.length, ...lines.flatMap((line) => { const ids = [...cut(line), END]; return [ids.length, Int32Array.from(ids)]; })]), app));
+  return lines.map(() => Array.from({ length: given.whole() }, () => { const score = given.part(); return { score, text: clean([...given.wholes(given.whole())]) }; }).filter((d) => d.text));
+}
+
 self.onmessage = async ({ data: { id, type, ...rest } }) => {
   try {
     let result = null;
-    if (type === 'start') await start(rest.files, rest.engine);
+    if (type === 'start') await start(rest.files, rest.engine, rest.native);
     if (type === 'translate') {
-      result = [];
-      for (const line of rest.lines) result.push(await run(line));
+      result = app ? await runInApp(rest.lines) : [];
+      if (!app) for (const line of rest.lines) result.push(await run(line));
     }
     self.postMessage({ id, result });
   } catch (error) {

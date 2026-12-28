@@ -44,7 +44,7 @@ async function download(url, max, signal, options = {}) {
     response = await publicReach(url, { ...options, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
       signal: signal || AbortSignal.timeout(30000) });
   } catch { throw fail('The source could not be reached. If its server blocks browser access (CORS), use the updated PC starter.'); }
-  if (response.headers.get('X-Yalla-Problem')) throw fail('The PC starter could not reach this public HTTPS source.');
+  if (response.headers.get('X-Yalla-Problem')) throw fail(`${document.documentElement.dataset.native ? 'The app' : 'The PC starter'} could not reach this public HTTPS source.`);
   if (Number(response.headers.get('Content-Length')) > max) throw fail('The source response is too large.');
   const reader = response.body?.getReader();
   if (!reader) throw fail('The source returned no data.');

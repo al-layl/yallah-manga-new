@@ -1,5 +1,6 @@
 // Page translation on the device. Models are fetched once, then kept in storage.
 // Everything goes through English: Japanese to Arabic is ja-en, then en-ar.
+import { isNative, appEngine, engineFailed } from './native.js';
 import { get, put, all, remove } from './db.js';
 import { engineFor } from './kept-files.js';
 import { spokenLetter, languageOf } from './dialects.js';
@@ -35,7 +36,7 @@ export const canTranslate = (pairs) => pairs.length > 0 && pairs.every((pair) =>
 
 export async function megabytesNeeded(pairs) {
   let total = 0;
-  for (const pair of pairs) if (!(await get('models', pair))) total += SIZES[pair];
+  for (const pair of pairs) if (!inside(pair) && !(await get('models', pair))) total += SIZES[pair];
   return total;
 }
 
@@ -66,11 +67,14 @@ async function fetchBytes(path) {
   return res.arrayBuffer();
 }
 
+/** Whether the files are part of the app, with nothing to download or keep. */
+const inside = (pair) => isNative() && !ELSEWHERE[pair];
 async function fetchModel(pair, onBytes) {
   const home = homeOf(pair);
   const manifest = await (await fetch(`${home}manifest.json`)).json();
   const files = {};
   for (const [name, file] of Object.entries(manifest.files)) {
+    if (pair === SPOKEN && name !== 'vocab' && appEngine()) continue; // the app opens these itself
     const chunks = [];
     for (const part of file.parts) {
       const chunk = await fetchBytes(home + part.path);
@@ -84,8 +88,8 @@ async function fetchModel(pair, onBytes) {
     files[name] = bytes;
   }
   const model = { id: pair, precision: manifest.gemmPrecision, files };
-  // If there is no room to keep it, it still works for this visit.
-  await put('models', model);
+  // If there is no room to keep it, it still works for this visit. Inside the app every file is there already.
+  if (!inside(pair)) await put('models', model);
   return model;
 }
 
@@ -119,7 +123,7 @@ async function prepareSpeaker(files) {
     error ? waiting?.reject(new Error(error)) : waiting?.resolve(result);
   };
   speaker.onerror = () => hush();
-  try { const engine = await engineFor(); await speak('start', { files, engine }, Object.values(files).filter((f) => f instanceof ArrayBuffer)); } catch (error) { hush(); throw error; }
+  try { const native = appEngine(); const engine = native ? null : await engineFor(); await speak('start', { files, engine, native }, Object.values(files).filter((f) => f instanceof ArrayBuffer)); } catch (error) { hush(); throw error; }
 }
 const SENTENCE = /[^.!?…]+[.!?…]*["”’]?\s*/g;
 /** English lines into spoken Arabic. The model was taught one sentence at a time, so it is asked that way.
@@ -171,7 +175,10 @@ async function makeReady(steps, onProgress = () => {}) {
   let got = 0;
   const models = [];
   const counted = (n) => { got += n / 1e6; onProgress(Math.min(Math.round(got), total), total); };
-  if (spoken && !speaker) await prepareSpeaker(((await get('models', SPOKEN)) || (await fetchModel(SPOKEN, counted))).files);
+  if (spoken && !speaker) {
+    const wake = async () => prepareSpeaker(((await get('models', SPOKEN)) || (await fetchModel(SPOKEN, counted))).files);
+    try { await wake(); } catch (error) { if (!appEngine()) throw error; engineFailed(error); await wake(); }
+  }
   if (ready()) return;
   for (const pair of pairs) {
     models.push((await get('models', pair)) || (await fetchModel(pair, counted)));

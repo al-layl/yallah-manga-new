@@ -1,4 +1,5 @@
 // Reads a comic page line by line: finds every line of lettering, reads it, and puts the lines of one bubble together.
+import { appEngine, engineFailed } from './native.js';
 import { keptFiles, engineFor, isPhone } from './kept-files.js';
 import { findBubbles } from './ocr.js';
 import { roomFor } from './text-finder.js';
@@ -31,7 +32,8 @@ let news = () => {};
 export function prepare(onProgress = null) {
   if (onProgress) news = onProgress;
   ready ||= (async () => {
-    const [{ find, read }, letters, engine] = await Promise.all([keptFiles(['find', 'read', 'engine'], (mb, total) => news(mb, total)), fetch(url('models/reading/latin.json')).then((r) => r.json()), engineFor()]);
+    const native = appEngine();
+    const [{ find, read }, letters, engine] = native ? [{}, await fetch(url('models/reading/latin.json')).then((r) => r.json())] : await Promise.all([keptFiles(['find', 'read', 'engine'], (mb, total) => news(mb, total)), fetch(url('models/reading/latin.json')).then((r) => r.json()), engineFor()]);
     const hire = () => {
       const worker = new Worker(url('js/reading-worker.js'), { type: 'module' });
       worker.onmessage = ({ data: { id, result, error } }) => { const w = calls.get(id); calls.delete(id); error ? w?.reject(new Error(error)) : w?.resolve(result); };
@@ -39,6 +41,9 @@ export function prepare(onProgress = null) {
       return worker;
     };
     team = [hire()];
+    if (native) {
+      try { readerState.memory = await call('start', { letters, native }); return; } catch (error) { engineFailed(error); team[0]?.terminate(); team = []; ready = null; return prepare(); }
+    }
     const helped = !isPhone() && navigator.hardwareConcurrency > 3;
     // The files move to the worker, so a phone does not hold them twice.
     readerState.memory = await call('start', { find, read, letters, engine, megabytes: 384 }, helped ? [find] : [find, read]);

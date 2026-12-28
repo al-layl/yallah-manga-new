@@ -1,0 +1,92 @@
+name: iPhone app
+# Builds the app on a Mac at GitHub and tries it on a simulated iPhone. With "Send to TestFlight" ticked it then
+# goes to Apple, signed with the key kept in this repository's secrets. See docs/iPhone app.md.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'app/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+    inputs:
+      send:
+        description: Send to TestFlight
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that everything needed is there
+        if: inputs.send
+        env:
+          KEY: ${{ secrets.APPLE_KEY }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in KEY KEY_ID ISSUER TEAM; do
+            if [ -z "${!name}" ]; then echo "::error::The secret for $name is missing. See docs/iPhone app.md, step 4."; exit 1; fi
+          done
+      - name: Gather the parts
+        env:
+          APP_IDS: ${{ secrets.APP_IDS }}
+        run: |
+          xcodebuild -version
+          bash ios/prepare.sh
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Try it on a simulated iPhone
+        working-directory: ios
+        run: |
+          set -o pipefail
+          PHONE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([p["udid"] for k in sorted(d) if "iOS" in k for p in d[k] if p["name"].startswith("iPhone")][-1])')
+          xcrun simctl boot "$PHONE" || true
+          xcodebuild test -project Reader.xcodeproj -scheme Reader -destination "id=$PHONE" -derivedDataPath build/made \
+            -resultBundlePath build/results.xcresult ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO | tee build/test.log | grep -E "CHECK|error:|warning: .*Sources|Test Case|TEST" 
+          xcrun simctl launch "$PHONE" com.allayl.reader || true
+          sleep 12; xcrun simctl io "$PHONE" screenshot build/home.png || true
+      - name: Keep the pictures and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-check
+          path: |
+            ios/build/home.png
+            ios/build/test.log
+            ios/build/results.xcresult
+          retention-days: 7
+      - name: Send to TestFlight
+        if: inputs.send
+        working-directory: ios
+        env:
+          KEY: ${{ secrets.APPLE_KEY }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077; KEY_FILE="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$KEY" > "$KEY_FILE"
+          # Signed only at the end, by Apple's own cloud signing, so no certificate has to be made or kept.
+          xcodebuild archive -project Reader.xcodeproj -scheme Reader -destination generic/platform=iOS -archivePath build/Reader.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO -quiet
+          cat > build/send.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Reader.xcarchive -exportOptionsPlist build/send.plist -exportPath build/out \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY_FILE" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          echo "Sent. Apple takes a few minutes to an hour, then it shows up in TestFlight." >> "$GITHUB_STEP_SUMMARY"

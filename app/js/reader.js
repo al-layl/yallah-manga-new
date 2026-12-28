@@ -19,6 +19,7 @@ import { layOut, fontOf, lineOf, loadFonts } from './letterer.js';
 import { cleaned } from './clean.js';
 import { isMarked, markKnown } from './known.js';
 import { lift } from './turn.js';
+import { isNative, keepAwake } from './native.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
@@ -646,13 +647,14 @@ function setPace(name) {
 let lock = null;
 async function stayAwake() {
   if (!wanted('awake') || lock || document.hidden) return;
+  if (isNative()) return keepAwake(true);
   try {
     lock = await navigator.wakeLock?.request('screen') || null;
     lock?.addEventListener('release', () => { lock = null; });
     if (!current) letSleep();
   } catch { lock = null; }
 }
-function letSleep() { lock?.release().catch(() => {}); lock = null; }
+function letSleep() { keepAwake(false); lock?.release().catch(() => {}); lock = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && current) stayAwake(); });
 $('smaller').onclick = () => sizeText(-2);
 $('larger').onclick = () => sizeText(2);

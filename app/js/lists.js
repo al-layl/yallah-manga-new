@@ -4,6 +4,7 @@ import { all, put, remove } from './db.js';
 import { shutIn } from './sources.js';
 import { recall, remember } from './ui.js';
 import { reach, relay } from './relay.js';
+import { isNative } from './native.js';
 
 export const SITES = {
   // `logo` is the site's own mark, unchanged, from Simple Icons, shown in the site's own colours.
@@ -157,11 +158,11 @@ const namesOfMal = (node) => [node.alternative_titles?.en, node.alternative_titl
 // as MyAnimeList asks. Without that file each person enters their own. Never a secret here.
 const IDS = { anilist: '', mal: '', anilistReturns: '' };
 /** AniList comes straight back only to the address its id was made with. Elsewhere it shows a code to copy. */
-export const comesBack = (kind) => kind === 'mal' || (kind === 'anilist' && !!IDS.anilistReturns && location.hostname === 'localhost');
+export const comesBack = (kind) => kind === 'mal' || (kind === 'anilist' && !!IDS.anilistReturns && (isNative() || location.hostname === 'localhost'));
 export const appId = (kind) => (kind === 'anilist' && comesBack(kind) ? IDS.anilistReturns : IDS[kind]) || recall(`app-id-${kind}`) || '';
 export const setAppId = (kind, id) => remember(`app-id-${kind}`, id.trim());
 export const needsAppId = (kind) => ['anilist', 'mal'].includes(kind) && !(IDS[kind] || comesBack(kind) && IDS.anilistReturns && kind === 'anilist');
-export const homeAddress = () => location.origin + location.pathname;
+export const homeAddress = () => (isNative() ? 'yallamanga://login' : location.origin + location.pathname);
 
 /** The site's own page to sign in on. Null for sites that take what is typed here. */
 export function signInPage(kind) {

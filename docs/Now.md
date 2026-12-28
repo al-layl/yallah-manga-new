@@ -31,7 +31,12 @@ Updated 2026-12-27
 - Held English words have meanings, from WordNet (`tools/make-english.py`)
 - Hosted copy on GitHub Pages. Extension sources and libraries at home need the PC version
 
+- Known words: a ring on chapters, the series sheet, Home and in the reader shows how much of a chapter is made of words the reader logged (`js/known.js`). "I know this" marks a word without a card
+- Page turn: flip, slide, fade or none, and Animations: match this device, on, only fades or off, both under You (`js/turn.js`, `js/motion.js`)
+- iPhone app in `ios/`, built at GitHub: the web files in a web view, with reading and spoken Arabic done by the app's own engine. See [[iPhone app]]
+
 ## Never tried for real
+- The iPhone app has never been built. Its rules, relay and engine pass their checks on Linux, its screens were only type-checked, and the page works with the engine in a browser. The first run at GitHub is the real test
 - iPhone: pages read and translate in Safari, but take 1 to 3 minutes. Speed waits for the native app
 - MyAnimeList sign-in works for real. AniList, Kitsu, MangaUpdates and Bangumi were only tried with stand-ins
 - Real tracking accounts, real Komga, Kavita or Suwayomi. MangaUpdates was asked for real for anime endings, never signed in to
@@ -44,7 +49,7 @@ Updated 2026-12-27
 - The app no longer fits the Claude artifact's 256 MiB limit. The PC version is the main one
 
 ## Next
-1. The iPhone app itself, with reading and translating on the phone's own chips
+1. Build the iPhone app at GitHub, fix what comes up, then TestFlight: the steps are in [[iPhone app]]. Then time a page on a real iPhone
 2. The app's own buttons and texts in more languages. They are English only, which a native iPhone app should fix first
 3. Only in an iPhone app: widgets, Siri, notifications while closed, saving in the background, locking the rotation
 4. More legal sources. Ask which languages first

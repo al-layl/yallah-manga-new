@@ -1,0 +1,74 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+// Checks the parts of the app that have no screen, on any computer. See check.sh.
+var bad = 0
+func same<T: Equatable>(_ a: T, _ b: T, _ what: String) { if a != b { bad += 1; print("BAD \(what): \(a) is not \(b)") } }
+func u(_ s: String) -> URL { URL(string: s)! }
+
+let root = URL(fileURLWithPath: "/tmp/web")
+same(Rules.file(for: u("reader://app/"), in: root)?.path, "/tmp/web/index.html", "home")
+same(Rules.file(for: u("reader://app/js/a.js?x=1"), in: root)?.path, "/tmp/web/js/a.js", "file")
+for path in ["reader://app/../secret", "reader://app/%2e%2e/secret", "reader://app/js/..%2f..%2f..%2fetc/passwd", "reader://app/../web2/x"] { same(Rules.file(for: u(path), in: root), nil, path) }
+same(Rules.page("<html lang=\"en\"><b>", key: "k").contains("data-native=\"ios\""), true, "page")
+same(Rules.newKey().count, 64, "key"); same(Rules.newKey() == Rules.newKey(), false, "keys differ")
+same(Rules.safeName("../../a/b:c.json"), "a b c.json", "name"); same(Rules.safeName("..."), "YallaManga", "no name")
+same(Rules.query("url", in: u("reader://app/relay?url=https%3A%2F%2Fa.b%2Fc%3Fd%3D1%26e%3D2%2B3")), "https://a.b/c?d=1&e=2+3", "query")
+
+same(Rules.door(for: u("reader://app/terms.html")), .inside, "terms"); same(Rules.door(for: u("reader://evil/")), .closed, "other host")
+same(Rules.door(for: u("https://myanimelist.net/v1/oauth2/authorize?client_id=1")), .login, "mal"); same(Rules.door(for: u("https://myanimelist.net/manga/13")), .outside, "mal page")
+same(Rules.door(for: u("https://myanimelist.net.evil.com/v1/oauth2/authorize?client_id=1")), .outside, "not mal")
+same(Rules.door(for: u("anki://x-callback-url/study?deck=a")), .outside, "anki")
+for path in ["javascript:alert(1)", "file:///etc/passwd", "tel:1", "itms-services://?x"] { same(Rules.door(for: u(path)), .closed, path) }
+same(Rules.returning(u("yallamanga://login?code=a%2Bb&state=mal"))?.absoluteString, "reader://app/?code=a%2Bb&state=mal", "mal back")
+same(Rules.returning(u("yallamanga://login#access_token=x.y&token_type=Bearer"))?.absoluteString, "reader://app/#access_token=x.y&token_type=Bearer", "anilist back")
+same(Rules.returning(u("https://login?code=1")), nil, "wrong back")
+
+for ip in ["127.0.0.1", "10.0.0.1", "169.254.169.254", "192.168.1.1", "172.20.0.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fc00::1", "fe80::1%en0", "::ffff:127.0.0.1", "2001:db8::1", "2002:7f00:1::", "64:ff9b::7f00:1", "64:ff9b::c0a8:101"] { same(Rules.isPublic(address: Rules.bytes(of: ip)), false, ip) }
+for ip in ["1.1.1.1", "172.32.0.1", "100.128.0.1", "192.0.66.1", "2606:4700::1", "64:ff9b::101:101"] { same(Rules.isPublic(address: Rules.bytes(of: ip)), true, ip) }
+let out: (String) -> [[UInt8]] = { _ in [[1, 1, 1, 1]] }
+for a in ["https://a.com/x", "https://a.com:443/", "https://a.com."] { same(Rules.isPublic(u(a), resolve: out), true, a) }
+for a in ["http://a.com", "https://a.com:8443", "https://me:pw@a.com", "https://1.1.1.1", "https://[::1]/", "https://localhost", "https://nas.local", "https://x.internal", "https://router.home"] { same(Rules.isPublic(u(a), resolve: out), false, a) }
+same(Rules.isPublic(u("https://a.com"), resolve: { _ in [[1, 1, 1, 1], [10, 0, 0, 1]] }), false, "mixed answers"); same(Rules.isPublic(u("https://a.com"), resolve: { _ in [] }), false, "no answer")
+same(Rules.addresses(of: "localhost").isEmpty, false, "looks names up")
+
+/* The relay, against a small server on this computer (Check/library.py). */
+final class Note: Asker {
+    var status = 0, headers: [String: String] = [:], data = Data(); let done = DispatchSemaphore(value: 0)
+    func head(_ s: Int, _ h: [String: String]) { status = s; headers = h }
+    func body(_ d: Data) { data.append(d) }
+    func end() { done.signal() }
+    var text: String { String(decoding: data, as: UTF8.self) }
+}
+func ask(_ relay: Relay, _ kind: Relay.Kind, _ address: String?, _ method: String = "GET", _ headers: [String: String] = [:], _ body: String = "") -> Note {
+    let note = Note(); relay.fetch(kind, address, method: method, headers: headers, body: Data(body.utf8), for: note)
+    if note.done.wait(timeout: .now() + 20) == .timedOut { bad += 1; print("BAD no answer: \(address ?? "")") }
+    return note
+}
+if CommandLine.arguments.count > 1 {
+    let here = CommandLine.arguments[1], there = CommandLine.arguments[2], relay = Relay()
+    var n = ask(relay, .open, "\(here)/echo", "POST", ["authorization": "Bearer x", "Content-Type": "application/json", "Cookie": "a=1", "X-Yalla": "k"], "{\"a\":1}")
+    same(n.status, 200, "post"); same(n.text.contains("Bearer x"), true, "signed in"); same(n.text.contains("{\\\"a\\\":1}"), true, "body \(n.text)"); same(n.text.lowercased().contains("cookie") || n.text.contains("X-Yalla"), false, "nothing extra")
+    n = ask(relay, .open, "\(here)/page"); same(n.headers["Content-Type"], "application/octet-stream", "never a page"); same(n.headers["X-Yalla-Type"], "text/html", "real type")
+    n = ask(relay, .open, "\(here)/to?\(here)/echo", "GET", ["Authorization": "Bearer x"]); same(n.text.contains("Bearer x"), true, "sign-in stays at home")
+    n = ask(relay, .open, "\(here)/to?\(there)/echo", "GET", ["Authorization": "Bearer x", "X-API-Key": "y"]); same(n.status, 200, "moved"); same(n.text.contains("Bearer x") || n.text.contains("\"y\""), false, "sign-in does not travel")
+    n = ask(relay, .open, "\(here)/loop"); same(n.headers["X-Yalla-Problem"], "silent", "loop")
+    n = ask(relay, .open, "\(here)/missing"); same(n.status, 404, "its own errors pass")
+    n = ask(relay, .open, "http://127.0.0.1:9/"); same(n.headers["X-Yalla-Problem"], "silent", "nobody there")
+    for a in [nil, "file:///etc/passwd", "nonsense"] as [String?] { same(ask(relay, .open, a).headers["X-Yalla-Problem"], "address", "refused \(a ?? "")") }
+    same(ask(relay, .narrow, "\(here)/echo").headers["X-Yalla-Problem"], "address", "extensions stay out of the home")
+    relay.allowed = { _ in true }
+    n = ask(relay, .narrow, "\(here)/echo", "GET", ["Authorization": "Bearer x"]); same(n.status, 200, "narrow"); same(n.text.contains("Bearer x"), false, "extensions carry no sign-in")
+    same(ask(relay, .narrow, "\(here)/to?\(there)/echo").headers["X-Yalla-Problem"], "silent", "extensions stay at their origin")
+    same(ask(relay, .narrow, "\(here)/big").status, 413, "too big"); same(ask(relay, .narrow, "\(here)/echo", "PUT").status, 405, "method")
+}
+if CommandLine.arguments.count > 3 {
+    let engine = Engine(web: URL(fileURLWithPath: CommandLine.arguments[3]))
+    var strip = Data(); for v in [1, 64] as [UInt32] { withUnsafeBytes(of: v.littleEndian) { strip.append(contentsOf: $0) } }; strip.append(Data(repeating: 255, count: 64 * 48 * 4))
+    do { let out = try engine.run("read", strip); same(out.count > 8, true, "engine reads"); engine.close(); same(try engine.run("read", strip).count, out.count, "and again after making room") } catch { bad += 1; print("BAD engine \(error)") }
+    do { _ = try engine.run("read", Data([1, 0, 0, 0, 255, 255, 0, 0])); bad += 1; print("BAD short request taken") } catch {}
+    do { try engine.open("../x"); bad += 1; print("BAD odd model") } catch {}
+}
+print(bad == 0 ? "all good" : "\(bad) wrong")
+exit(bad == 0 ? 0 : 1)

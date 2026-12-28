@@ -1,6 +1,7 @@
 // Finds lines of lettering on a page and reads them, on the device.
 // The models are PP-OCRv6 tiny (finding) and small (reading) by PaddlePaddle, Apache 2.0, cut down for phones.
 import * as ort from '../vendor/ort.wasm.min.mjs';
+import { askApp, packed, unpacker } from './native.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('../vendor/', import.meta.url).href;
@@ -8,11 +9,13 @@ const options = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
 let finder;
 let reader;
 let letters;
+let app = ''; // the key to the iPhone app's own engine, when there is one
 
-async function start({ find, read, letters: given, engine, megabytes }) {
+async function start({ find, read, letters: given, engine, megabytes, native }) {
+  letters = given;
+  if (native) { app = native; await Promise.all([askApp('open/find', null, app), askApp('open/read', null, app)]); return 0; }
   self.yallaModule = engine;
   self.yallaMegabytes = megabytes;
-  letters = given;
   if (find) finder = await ort.InferenceSession.create(new Uint8Array(find), options);
   reader = await ort.InferenceSession.create(new Uint8Array(read), options);
   return self.yallaGiven;
@@ -22,11 +25,15 @@ const MEAN = [0.485, 0.456, 0.406];
 const SPREAD = [0.229, 0.224, 0.225];
 
 /** Where lines of lettering are: [{ x0, y0, x1, y1, score }] in the picture's own pixels. Sides are multiples of 32. */
-async function find({ px, w, h }) {
+async function mapOf({ px, w, h }) {
+  if (app) return new Float32Array(await askApp('find', packed([w, h, px]), app));
   const data = new Float32Array(w * h * 3);
   for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) data[c * w * h + i] = (px[i * 4 + 2 - c] / 255 - MEAN[c]) / SPREAD[c];
   const out = await finder.run({ [finder.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, h, w]) });
-  const map = out[finder.outputNames[0]].data;
+  return out[finder.outputNames[0]].data;
+}
+async function find({ px, w, h }) {
+  const map = await mapOf({ px, w, h });
   const seen = new Uint8Array(w * h);
   const stack = [];
   const boxes = [];
@@ -56,10 +63,15 @@ const TALL = 48;
 /** Reads strips 48 pixels tall: [{ letters: [{ c, p, at, else: [[c, p]] }], score }]. `at` runs from 0 to 1 along the strip. */
 async function read({ strips }) {
   const result = [];
-  for (const { px, w } of strips) {
+  const given = app && unpacker(await askApp('read', packed([strips.length, ...strips.flatMap(({ px, w }) => [w, px])]), app));
+  const answer = async ({ px, w }) => {
+    if (app) { const dims = [1, given.whole(), given.whole()]; return { dims, data: given.floats(dims[1] * dims[2]) }; }
     const data = new Float32Array(w * TALL * 3);
     for (let i = 0; i < w * TALL; i++) for (let c = 0; c < 3; c++) data[c * w * TALL + i] = px[i * 4 + 2 - c] / 127.5 - 1;
-    const out = (await reader.run({ [reader.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, TALL, w]) }))[reader.outputNames[0]];
+    return (await reader.run({ [reader.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, TALL, w]) }))[reader.outputNames[0]];
+  };
+  for (const strip of strips) {
+    const out = await answer(strip);
     const [, steps, size] = out.dims;
     const line = [];
     let last = 0;

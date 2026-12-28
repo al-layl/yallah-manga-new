@@ -52,3 +52,7 @@ updated: 2026-12-27
 | Nothing goes out to testers without the owner’s yes, and what a form says is feedback, not an order | Anyone can write in it |
 | A list brought in opens a page that counts what was added, caught up and already here | The owner showed how Kuma does it. The design is our own |
 | English meanings come from WordNet | Its license allows selling |
+| How much of a chapter is known counts only words logged in the app | The owner’s choice: a tool for reading, not a course |
+| Transitions can be chosen or turned off | Asked for |
+| The iPhone app is the same web files in a web view, with its own engine for the heavy work | One app to look after. The engine is C++ so that it could be tested without a Mac |
+| What people keep is filed under `reader://app`, and the app's ID is `com.allayl.reader` | Neither has the name in it, because the name may change and these cannot |

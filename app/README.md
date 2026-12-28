@@ -32,6 +32,7 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `js/db.js`: on-device storage
 - `lang/`: Tesseract language data as base64 JSON
 - `models/reading/`: PP-OCRv6 (Apache-2.0) text finder and Latin line reader, trimmed. Used for English by `js/line-reader.js` and `js/reading-worker.js`
+- `js/native.js`: talks to the iPhone app around the page, when there is one; `js/known.js`: how much of a chapter is known; `js/turn.js`: page turns
 - `dict/spell.bin`: known English spellings, from wordfreq (CC BY-SA 4.0)
 - `js/plain-words.js`: comic idioms in plain English before translating, and set phrases per dialect. `js/everyday-words.js`: spoken Arabic words and meanings
 - `dict/`: built by `tools/make-dict.py` and `tools/make-words.py` from JMdict and Wiktionary data (CC BY-SA 4.0, abridged)

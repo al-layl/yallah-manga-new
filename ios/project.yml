@@ -1,0 +1,81 @@
+# The iPhone app, described for XcodeGen, which makes the Xcode project from it. The build does all this itself:
+#   bash ios/prepare.sh && cd ios && xcodegen
+name: Reader
+options:
+  bundleIdPrefix: com.allayl
+  deploymentTarget: { iOS: "17.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Never change this once the app is on App Store Connect. The name under the icon is free to change.
+    READER_ID: com.allayl.reader
+    READER_NAME: YallaManga
+targets:
+  Reader:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Engine
+      - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: build/web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: build/onnxruntime.xcframework
+        embed: false
+      - sdk: libz.tbd
+      - sdk: libc++.tbd
+      - sdk: CoreML.framework
+        weak: true
+      - sdk: Accelerate.framework
+      - sdk: WebKit.framework
+      - sdk: AuthenticationServices.framework
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: $(READER_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: Paper }
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # A library at home is seldom https. This opens the home network only, not the rest of the internet.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: Lets you read from a manga library on your home network, if you add one.
+        NSCameraUsageDescription: Lets you photograph a page to read it. The picture stays on this device.
+        LSApplicationQueriesSchemes: [anki]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(READER_ID)
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Engine/engine.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/build/ort-headers
+        OTHER_CPLUSPLUSFLAGS: -fvisibility=hidden
+        ENABLE_USER_SCRIPT_SANDBOXING: true
+  ReaderTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Reader }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        PRODUCT_BUNDLE_IDENTIFIER: $(READER_ID).tests
+schemes:
+  Reader:
+    build: { targets: { Reader: all, ReaderTests: [test] } }
+    run: { config: Debug }
+    test: { config: Release, targets: [ReaderTests] }
+    archive: { config: Release }

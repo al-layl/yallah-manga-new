@@ -1,3 +1,4 @@
+import { isNative, shareFile } from './native.js';
 // Hosted on claude.ai a page may only save files through the host, elsewhere a plain link works.
 let host = null;
 export const canSave = (async () => {
@@ -10,6 +11,7 @@ export const canSave = (async () => {
 export const throughHost = () => !!host;
 
 export async function saveFile(filename, text) {
+  if (isNative()) return shareFile(filename, text instanceof Blob ? text : new Blob([text]));
   if (host) return host.save({ filename, data: text });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: 'text/plain' }));

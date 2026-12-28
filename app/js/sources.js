@@ -5,7 +5,7 @@
 //   pages(chapter)   -> [() => Blob]  or  { file: () => Blob } for a CBZ
 import { all, put, remove } from './db.js';
 import { newId } from './ui.js';
-import { reach, relay } from './relay.js';
+import { fetcher, reach, relay } from './relay.js';
 import { target } from './target.js';
 import { languageOf } from './dialects.js';
 import { extension, extensionEntry } from './extensions.js';
@@ -34,7 +34,7 @@ async function request(url, options = {}) {
     res = await reach(url, { ...options, signal: AbortSignal.timeout(options.wait || 30000), credentials: 'omit', referrerPolicy: 'no-referrer' });
   } catch (error) {
     if (error?.name === 'TimeoutError') throw problem('That address took too long to answer.');
-    throw problem(relay() ? 'Your PC could not reach that address. Check that the library is on, and that the address is right.' : location.protocol === 'https:' && url.startsWith('http:')
+    throw problem(relay() ? `${fetcher() === 'the app' ? 'The app' : 'Your PC'} could not reach that address. Check that the library is on, and that the address is right.${fetcher() === 'the app' ? ' For a library at home, use its number address, and allow Local Network for this app in iPhone Settings.' : ''}` : location.protocol === 'https:' && url.startsWith('http:')
       ? 'This page is secure, so it can only reach addresses that start with https.'
       : 'That address did not answer. It may be offline, or it may not allow other apps to connect (its CORS setting).');
   }
