@@ -342,9 +342,20 @@ function overview() {
   const others = [work.native, ...work.names].filter((n) => { const p = n && plainTitle(n); if (!p || met.has(p)) return false; met.add(p); return true; });
   if (others.length) out.push(el('p', { className: 'note', textContent: `Also known as ${others.slice(0, 3).join(', ')}` }));
   if (copy && copy.source.kind !== 'extension' && copy.source.license) out.push(el('p', { className: 'note', textContent: `License: ${copy.source.license}` }));
+  out.push(...ownNotes(work));
   if (!work.art) out.push(tracking());
   out.push(...chaptersPanel(6));
   return out;
+}
+
+/** The score, dates and notes somebody keeps on their own list. */
+function ownNotes(work) {
+  const all = Object.values(shelfOf(work)?.mine || {});
+  if (!all.length) return [];
+  const mine = Object.assign({}, ...all);
+  const day = (d) => (d.length === 10 ? new Date(`${d}T12:00`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : d.slice(0, 4));
+  const facts = [mine.score && ['Your score', `${mine.score} of 10`], mine.started && ['Started', day(mine.started)], mine.finished && ['Finished', day(mine.finished)], mine.volumes && ['Volumes read', mine.volumes], mine.again && ['Read again', mine.again === 1 ? 'Once' : `${mine.again} times`], mine.tags && ['Tags', mine.tags]].filter(Boolean);
+  return [el('section', { className: 'own' }, el('h2', { textContent: 'From your list' }), el('dl', {}, ...facts.map(([name, value]) => el('div', {}, el('dt', { textContent: name }), el('dd', { textContent: value })))), mine.notes ? el('p', { className: 'about all', textContent: mine.notes, dir: 'auto' }) : '')];
 }
 
 /** The synopsis in the language being learned, and back again. */

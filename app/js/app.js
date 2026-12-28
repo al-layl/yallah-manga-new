@@ -27,7 +27,7 @@ import { openMore, readMore } from './anki-screen.js';
 import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
-import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
+import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, comesBack, appId, setAppId, homeAddress } from './lists.js';
 import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
 import { openBox } from './suggest.js';
 import { openReport, setUpReports, reportsWaiting } from './report.js';
@@ -143,6 +143,27 @@ function sharpen(book, img) {
   }).catch(() => {});
   return img;
 }
+/** The cover for the top of Home: the largest there is, and on a wide window sharp beside a blur of itself. */
+function bigCover(shown, next) {
+  const made = () => (shown.work?.cover ? bigFace(faceOf(shown)) : sharpen(next, coverOf(next)));
+  const back = made();
+  back.classList?.add('back');
+  const front = made();
+  front.classList?.add('front');
+  const both = document.createDocumentFragment();
+  both.append(back, front);
+  return both;
+}
+/** AniList keeps each cover twice as large under another name. */
+function bigFace(img) {
+  const small = img.src;
+  if (!/anilistcdn\/.*\/cover\/medium\//.test(small)) return img;
+  const full = new Image();
+  full.referrerPolicy = 'no-referrer';
+  full.onload = () => { img.src = full.src; };
+  full.src = small.replace('/cover/medium/', '/cover/large/');
+  return img;
+}
 // The manga you were in, large, or a way in when there is none.
 function drawHero(group, on, all) {
   $('hero').hidden = !on || (!group && all.length > 0 && all.every((g) => g.opened));
@@ -156,7 +177,7 @@ function drawHero(group, on, all) {
   }
   const bar = el('i');
   bar.style.width = `${next.opened ? ((next.last + 1) / next.pages) * 100 : 0}%`;
-  const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, shown.work?.cover ? faceOf(shown) : sharpen(next, coverOf(next))),
+  const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, bigCover(shown, next)),
     el('span', { className: 'lead-text' }, el('strong', { textContent: shown.name }), el('span', { className: 'where', textContent: placeText(shown) }),
       el('span', { className: 'act' }, el('b', { textContent: next.opened ? 'Keep reading' : 'Start reading' }), next.opened ? el('span', { className: 'progress' }, bar) : '')));
   lead.dataset.book = next.id;
@@ -575,6 +596,24 @@ async function askAnki(now = false) {
   } catch (error) { ankiNumbers = null; console.warn(error); }
 }
 $('study-deck').onchange = () => { const { deck } = anki.settings(); anki.saveSettings({ study: $('study-deck').value === deck ? '' : $('study-deck').value }); ankiNumbers = null; drawWords(); askAnki(true); };
+// The plug in Vocab: whether Anki on the computer answers right now, not only whether it once did.
+let plugged = 'off';
+function drawPlug(state = plugged) {
+  plugged = state;
+  const button = $('vocab-anki');
+  button.dataset.state = state;
+  button.lastElementChild.textContent = state === 'on' ? 'Anki' : state === 'asking' ? 'Checking' : innerWidth < 480 ? 'Anki' : 'Connect Anki';
+  button.setAttribute('aria-label', state === 'on' ? 'Anki is connected. Open its settings' : state === 'asking' ? 'Checking Anki' : 'Anki is not connected. Connect it');
+}
+let plugAsked = 0;
+async function checkPlug(now = false) {
+  if (!ankiOpen()) return drawPlug('off');
+  if (!now && Date.now() - plugAsked < 20000) return null;
+  plugAsked = Date.now();
+  if (plugged !== 'on') drawPlug('asking');
+  try { await anki.decks(); drawPlug('on'); } catch { drawPlug('off'); if (now && $('anki-sheet').open && !$('anki-note').textContent) $('anki-note').textContent = 'Anki isn’t answering. Open it on your computer, then press Connect.'; }
+  return null;
+}
 const ankiOpen = () => anki.settings().way === 'computer' && !shutIn();
 const ankiLeads = () => ankiOpen() && anki.settings().lead === 'anki';
 const many = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -609,6 +648,7 @@ function dueText(w) {
 }
 
 function drawWords() {
+  if (!$('vocab').hidden) checkPlug();
   askAnki();
   drawAnki();
   updateBadge();
@@ -620,11 +660,8 @@ function drawWords() {
   const { way: to, lead } = anki.settings();
   const other = !!to && !shutIn();
   const inTheirs = other && lead === 'anki';
-  $('study-first').hidden = !waiting || inTheirs;
-  $('study-first').lastElementChild.textContent = `Study ${many(waiting, 'card')}`;
-  $('study-first').onclick = () => $('study-go').click();
   $('study-go').hidden = !inTheirs && !waiting;
-  $('study-go').textContent = inTheirs ? 'Study in Anki' : other ? 'Study here' : 'Study';
+  $('study-go').lastElementChild.textContent = inTheirs ? 'Study in Anki' : other ? `Study ${many(waiting, 'card')} here` : `Study ${many(waiting, 'card')}`;
   $('study-here').hidden = !other || (inTheirs && !waiting);
   const theirs = ankiNumbers ? ankiNumbers.fresh + ankiNumbers.learning + ankiNumbers.due : 0;
   $('study-here').textContent = inTheirs ? 'Study here' : `Study in Anki${ankiOpen() && theirs ? `, ${theirs} ready` : ''}`;
@@ -976,7 +1013,7 @@ function siteMark({ letters, icon, logo, color, ground }) {
 }
 
 function drawTracking() {
-  $('trackers').replaceChildren(...Object.entries(SITES).map(([kind, info]) => {
+  const row = ([kind, info]) => {
     const list = linked().find((l) => l.kind === kind);
     if (!list) return el('li', {}, el('button', { className: 'set', onclick: () => openList(kind) }, siteMark(info), el('span', { textContent: `Connect ${info.name}` })));
     const off = el('button', { className: 'plain off', textContent: 'Disconnect', onclick: async () => {
@@ -989,7 +1026,13 @@ function drawTracking() {
     const who = el('span', {}, [info.name, list.user].filter(Boolean).join(' · '), el('small', { textContent: small }));
     if (list.auth) return el('li', { className: 'set' }, siteMark(info), who, off);
     return el('li', { className: 'set' }, siteMark(info), who, el('button', { className: 'plain off', textContent: 'Sign in', onclick: () => openList(kind) }));
-  }));
+  };
+  // The two most people use come first. The rest wait in a drawer, unless one is connected.
+  const sites = Object.entries(SITES);
+  const main = sites.filter(([kind]) => ['mal', 'anilist'].includes(kind) || linked().some((l) => l.kind === kind)).sort(([x], [y]) => (y === 'mal') - (x === 'mal'));
+  $('trackers').replaceChildren(...main.map(row));
+  $('more-trackers').replaceChildren(...sites.filter((s) => !main.includes(s)).map(row));
+  $('more-sites').hidden = !$('more-trackers').children.length;
   $('track-auto').checked = automatic();
   const asks = linked().filter((l) => l.auth).flatMap((l) => Object.entries(l.asks || {}).map(([key, ask]) => ({ list: l, key, ...ask })));
   $('list-asks').hidden = !asks.length;
@@ -1177,13 +1220,13 @@ const SIGN_IN = {
 function openList(kind, file = false) {
   site = kind;
   const { name } = SITES[kind];
-  const how = SIGN_IN[kind];
+  const how = comesBack(kind) ? { away: true } : SIGN_IN[kind];
   const shut = !file && (shutIn() ? 'Inside Claude, the app isn’t allowed to contact other websites. You can sign in once YallaManga runs from your PC or its own website.'
     : ['mal', 'mangaupdates'].includes(kind) && !relay() ? `${name} only answers programs, not web pages. You can sign in when the app runs from the PC starter.` : '');
   $('list-form').reset();
   $('list-form').dataset.file = file ? 'yes' : '';
-  $('list-title').textContent = file ? 'Import from MyAnimeList' : `Sign in to ${name}`;
-  $('list-go').textContent = file ? 'Import' : how.away ? `Open ${name}` : 'Sign in';
+  $('list-title').textContent = file ? 'Import from MyAnimeList' : `Connect ${name}`;
+  $('list-go').textContent = file ? 'Import' : how.away ? `Continue to ${name}` : 'Connect';
   $('list-file-row').hidden = !file;
   $('list-why').hidden = file;
   $('list-id-row').hidden = file || !needsAppId(kind);
@@ -1217,7 +1260,7 @@ $('list-form').onsubmit = async (event) => {
   const file = $('list-form').dataset.file && $('list-file').files[0];
   if ($('list-form').dataset.file && !file) return say('Choose the export file first.');
   if (!file && !idGiven()) return;
-  if (!file && site === 'mal') return location.assign(signInPage('mal'));
+  if (!file && comesBack(site)) return location.assign(signInPage(site));
   $('list-go').disabled = true;
   say(file ? 'Reading your list…' : 'Signing in…');
   try {
@@ -1275,18 +1318,26 @@ $('list-bring').onclick = async () => {
 };
 /** Looks at every list again now and then, for chapters read somewhere else. */
 let asking = null;
-function refreshLists() {
+function refreshLists(only) {
   asking ||= (async () => {
-    remember('lists-looked', Date.now());
-    const { moved, failed } = await checkAll();
+    const { moved, failed } = await checkAll(only);
     let brought = 0;
     for (const list of linked().filter((l) => l.auth || l.kind !== 'mal')) { const news = await bringList(list); brought += news.added.length + news.moved.length + news.bare.length; }
-    if (brought && $('reader').hidden) drawLibrary();
+    if ((brought || moved) && $('reader').hidden) drawLibrary();
+    if (!$('tracking').hidden) drawTracking();
     return { moved, failed, brought };
   })().finally(() => { asking = null; });
   return asking;
 }
-const listsSoon = () => { if (!shutIn() && !document.hidden && navigator.onLine !== false && linked().some((l) => l.auth || l.kind !== 'mal') && Date.now() - (Number(recall('lists-looked')) || 0) > 3 * 3600000) refreshLists().catch((error) => console.warn(error)); };
+// The big two answer in one go, so they are asked whenever the app is opened. The others take many small steps.
+const due = (l) => Date.now() - Math.max(l.at || 0, tried.get(l.kind) || 0) > (['mal', 'anilist'].includes(l.kind) ? 3 : 45) * 60000;
+const tried = new Map();
+const listsSoon = () => {
+  if (shutIn() || document.hidden || navigator.onLine === false) return;
+  const now = linked().filter((l) => (l.auth || l.kind !== 'mal') && due(l)).map((l) => l.kind);
+  for (const kind of now) tried.set(kind, Date.now());
+  if (now.length) refreshLists((l) => now.includes(l.kind)).catch((error) => console.warn(error));
+};
 document.addEventListener('visibilitychange', listsSoon);
 
 // Sends what was finished before signing in, or while offline.
@@ -1298,16 +1349,19 @@ async function catchUp() {
   if (moved.length) $('list-news').textContent = `Sent ${many(moved.length, 'update')}.`;
 }
 addEventListener('online', catchUp);
-// Coming back from MyAnimeList's own sign-in page.
+// Coming back from the sign-in page of MyAnimeList or AniList.
 async function finishMal() {
   const back = new URLSearchParams(location.search);
-  if (back.get('state') !== 'mal') return;
+  const ani = location.hash.match(/access_token=([^&]+)/)?.[1];
+  if (back.get('state') !== 'mal' && !ani) return;
+  const kind = ani ? 'anilist' : 'mal';
+  const { name } = SITES[kind];
   history.replaceState(null, '', location.pathname);
   showTab('you');
   openTracking();
-  if (!back.get('code')) { $('list-news').textContent = 'MyAnimeList wasn’t connected.'; return; }
-  $('list-news').textContent = 'Signing in to MyAnimeList…';
-  try { const news = await bringIn(await signIn('mal', { code: back.get('code') }), (text) => { $('list-news').textContent = text; }); drawTracking(); $('list-news').textContent = `MyAnimeList is connected. ${news}`; await catchUp(); } catch (error) { $('list-news').textContent = plainly(error); }
+  if (!ani && !back.get('code')) { $('list-news').textContent = `${name} wasn’t connected.`; return; }
+  $('list-news').textContent = `Signing in to ${name}…`;
+  try { const news = await bringIn(await signIn(kind, ani ? { token: ani } : { code: back.get('code') }), (text) => { $('list-news').textContent = text; }); drawTracking(); $('list-news').textContent = `${name} is connected. ${news}`; await catchUp(); } catch (error) { $('list-news').textContent = plainly(error); }
 }
 
 function openMatch({ list, key, name, options }) {
@@ -1371,6 +1425,7 @@ function openAnkiSheet() {
   $('anki-lead').value = now.lead;
   pickWay(now.way || (shutIn() || /iPhone|iPad/.test(navigator.userAgent) ? 'phone' : 'computer'));
   $('anki-sheet').showModal();
+  checkPlug(true);
 }
 $('you-anki').onclick = $('vocab-anki').onclick = $('rocket-connect').onclick = openAnkiSheet;
 
@@ -1410,6 +1465,7 @@ $('anki-form').onsubmit = async (event) => {
       say('Look at Anki. It may be asking you to allow this.');
       await anki.connectComputer({ address: value('address'), key: $('anki-key').value, deck });
       await more.after(words);
+      drawPlug('on');
     }
     $('anki-sheet').close();
     showTab('vocab');
@@ -1435,7 +1491,7 @@ $('anki-restore').onclick = async () => {
   } catch (error) { say(plainly(error)); }
   $('anki-restore').disabled = false;
 };
-$('anki-off').onclick = () => { anki.saveSettings({ way: '' }); $('anki-sheet').close(); drawYou(); drawWords(); };
+$('anki-off').onclick = () => { anki.saveSettings({ way: '' }); drawPlug('off'); $('anki-sheet').close(); drawYou(); drawWords(); };
 $('anki-sync').onclick = async () => {
   $('anki-note').textContent = 'Syncing…';
   try { await anki.sync(); $('anki-note').textContent = 'Synced.'; } catch (error) { $('anki-note').textContent = plainly(error); }
@@ -1794,7 +1850,7 @@ navigator.storage?.persist?.().catch(() => {});
 await finishMal();
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
-setTimeout(listsSoon, 4000);
+setTimeout(listsSoon, 1500);
 setTimeout(() => warmUp(groupsOf(books).filter((g) => g.opened && !atEnd(g.at)).sort(SORTS['Last read'])[0]?.at || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

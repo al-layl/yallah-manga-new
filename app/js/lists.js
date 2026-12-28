@@ -20,7 +20,11 @@ const problem = (message) => Object.assign(new Error(message), { plain: true });
 const NOBODY = 'No public list was found for that name. Check the spelling, and that the list is not private.';
 let lists = [];
 export const linked = () => lists;
-export async function loadLists() { lists = await all('lists'); }
+export async function loadLists() {
+  lists = await all('lists');
+  // The app's own ids are in a file beside it that is never published: { mal, anilist, anilistReturns }.
+  Object.assign(IDS, await fetch(new URL('app-ids.json', document.baseURI)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+}
 export async function unlink(list) {
   await remove('lists', list.id);
   lists = lists.filter((l) => l !== list);
@@ -61,13 +65,17 @@ const graph = async (query, variables, auth) => {
 };
 const form = (fields) => ({ headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
 
+const dayOf = (d) => (d?.year ? [d.year, d.month, d.day].filter(Boolean).map((n) => String(n).padStart(2, '0')).join('-') : '');
+/** What somebody keeps about a title on another site, without the empty parts. Scores are out of ten. */
+const own = (fields) => Object.fromEntries(Object.entries({ ...fields, tags: (fields.tags || []).join(', ') }).filter(([, v]) => v));
+
 const fromAniList = async (user, auth) => {
   const state = { CURRENT: 'reading', REPEATING: 'reading', PLANNING: 'planned', COMPLETED: 'done', PAUSED: 'paused', DROPPED: 'dropped' };
-  const { data } = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){MediaListCollection(userName:$user,type:MANGA){lists{isCustomList entries{status progress updatedAt media{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) });
+  const { data } = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){MediaListCollection(userName:$user,type:MANGA){lists{isCustomList entries{status progress progressVolumes updatedAt score(format:POINT_100) repeat notes startedAt{year month day} completedAt{year month day} media{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) });
   if (!data?.MediaListCollection) throw problem(NOBODY);
   const found = new Map();
-  for (const { status, progress, updatedAt, media } of data.MediaListCollection.lists.flatMap((l) => l.entries)) {
-    found.set(media.id, { id: media.id, title: media.title.english || media.title.romaji || media.title.native, other: [media.title.romaji, media.title.native].filter(Boolean), state: state[status], progress, at: (updatedAt || 0) * 1000, total: media.chapters || 0, cover: media.isAdult ? '' : media.coverImage?.large });
+  for (const { status, progress, updatedAt, media, ...more } of data.MediaListCollection.lists.flatMap((l) => l.entries)) {
+    found.set(media.id, { id: media.id, title: media.title.english || media.title.romaji || media.title.native, other: [media.title.romaji, media.title.native].filter(Boolean), state: state[status], progress, at: (updatedAt || 0) * 1000, mine: own({ score: more.score / 10, volumes: more.progressVolumes, started: dayOf(more.startedAt), finished: dayOf(more.completedAt), again: more.repeat, notes: more.notes }), total: media.chapters || 0, cover: media.isAdult ? '' : media.coverImage?.large });
   }
   // The hearts on their profile. Without them the list still works.
   const loved = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){User(name:$user){favourites{manga(page:1,perPage:50){nodes{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) }).catch(() => null);
@@ -93,7 +101,7 @@ const fromKitsu = async (user, auth, id) => {
     const manga = new Map(included.filter((x) => x.type === 'manga').map((x) => [x.id, x.attributes]));
     for (const { attributes, relationships } of data) {
       const m = manga.get(relationships?.manga?.data?.id);
-      if (m) out.push({ id: relationships.manga.data.id, title: m.titles?.en || m.canonicalTitle, other: Object.values(m.titles || {}).filter(Boolean), state: state[attributes.status], progress: attributes.progress || 0, total: m.chapterCount || 0, cover: m.posterImage?.small });
+      if (m) out.push({ id: relationships.manga.data.id, title: m.titles?.en || m.canonicalTitle, other: Object.values(m.titles || {}).filter(Boolean), state: state[attributes.status], progress: attributes.progress || 0, at: Date.parse(attributes.updatedAt) || 0, mine: own({ score: attributes.ratingTwenty / 2, volumes: attributes.volumesOwned, started: attributes.startedAt?.slice(0, 10), finished: attributes.finishedAt?.slice(0, 10), again: attributes.reconsumeCount, notes: attributes.notes }), total: m.chapterCount || 0, cover: m.posterImage?.small });
     }
     next = links?.next && new URL(links.next).origin === new URL(api).origin ? links.next : '';
   }
@@ -106,7 +114,7 @@ const fromBangumi = async (user, auth) => {
   for (let offset = 0, total = 1; offset < total && offset < 5000; offset += 50) {
     const page = await ask(`https://api.bgm.tv/v0/users/${encodeURIComponent(user)}/collections?subject_type=1&limit=50&offset=${offset}`, { auth });
     total = page.total;
-    for (const { type, ep_status: progress, subject: s } of page.data) out.push({ id: s.id, title: s.name_cn || s.name, other: [s.name], state: state[type], progress: progress || 0, total: s.eps || 0, cover: s.images?.common?.replace(/^http:/, 'https:') });
+    for (const { type, ep_status: progress, subject: s, ...more } of page.data) out.push({ id: s.id, title: s.name_cn || s.name, other: [s.name], state: state[type], progress: progress || 0, at: Date.parse(more.updated_at) || 0, mine: own({ score: more.rate, volumes: more.vol_status, notes: more.comment, tags: more.tags }), total: s.eps || 0, cover: s.images?.common?.replace(/^http:/, 'https:') });
   }
   return out;
 };
@@ -123,7 +131,7 @@ const fromMu = async (auth) => {
     if (!state) continue;
     for (let page = 1; page <= 50; page++) {
       const { results = [], total_hits: total = 0 } = await mu(`/lists/${list.list_id}/search`, auth, { page, perpage: 100 });
-      for (const { record: r, metadata: m } of results) out.push({ id: r.series.id, title: r.series.title, other: [], state, progress: r.status?.chapter || 0, total: 0, cover: m?.series?.image?.url?.thumb || '' });
+      for (const { record: r, metadata: m } of results) out.push({ id: r.series.id, title: r.series.title, other: [], state, progress: r.status?.chapter || 0, mine: own({ score: m?.user_rating, volumes: r.status?.volume }), total: 0, cover: m?.series?.image?.url?.thumb || '' });
       if (!results.length || page * 100 >= total) break;
     }
   }
@@ -135,8 +143,8 @@ const MAL_STATE = { reading: 'reading', completed: 'done', on_hold: 'paused', dr
 const fromMal = async (auth) => {
   const out = [];
   for (let offset = 0; offset < 10000; offset += 500) {
-    const { data, paging } = await ask(`${MAL}/users/@me/mangalist?fields=list_status,num_chapters,alternative_titles&limit=500&nsfw=true&offset=${offset}`, { auth });
-    for (const { node, list_status: mine } of data) out.push({ id: node.id, title: node.title, other: namesOfMal(node), state: MAL_STATE[mine.status], progress: mine.num_chapters_read || 0, at: Date.parse(mine.updated_at) || 0, total: node.num_chapters || 0, cover: node.main_picture?.medium });
+    const { data, paging } = await ask(`${MAL}/users/@me/mangalist?fields=list_status{status,score,num_volumes_read,num_chapters_read,start_date,finish_date,num_times_reread,tags,comments,updated_at},num_chapters,alternative_titles&limit=500&nsfw=true&offset=${offset}`, { auth });
+    for (const { node, list_status: mine } of data) out.push({ id: node.id, title: node.title, other: namesOfMal(node), state: MAL_STATE[mine.status], progress: mine.num_chapters_read || 0, at: Date.parse(mine.updated_at) || 0, mine: own({ score: mine.score, volumes: mine.num_volumes_read, started: mine.start_date, finished: mine.finish_date, again: mine.num_times_reread, notes: mine.comments, tags: mine.tags }), loved: mine.score >= 9, total: node.num_chapters || 0, cover: node.main_picture?.medium });
     if (!paging?.next) break;
   }
   return out;
@@ -145,11 +153,14 @@ const namesOfMal = (node) => [node.alternative_titles?.en, node.alternative_titl
 
 /* ---------- Signing in ---------- */
 
-// The ids this app is registered under. They are public by design; there is no secret to keep.
-const IDS = { anilist: '', mal: '' };
-export const appId = (kind) => IDS[kind] || recall(`app-id-${kind}`) || '';
+// The ids this app is registered under. They come from app-ids.json and stay out of the public code,
+// as MyAnimeList asks. Without that file each person enters their own. Never a secret here.
+const IDS = { anilist: '', mal: '', anilistReturns: '' };
+/** AniList comes straight back only to the address its id was made with. Elsewhere it shows a code to copy. */
+export const comesBack = (kind) => kind === 'mal' || (kind === 'anilist' && !!IDS.anilistReturns && location.hostname === 'localhost');
+export const appId = (kind) => (kind === 'anilist' && comesBack(kind) ? IDS.anilistReturns : IDS[kind]) || recall(`app-id-${kind}`) || '';
 export const setAppId = (kind, id) => remember(`app-id-${kind}`, id.trim());
-export const needsAppId = (kind) => kind in IDS && !IDS[kind];
+export const needsAppId = (kind) => ['anilist', 'mal'].includes(kind) && !(IDS[kind] || comesBack(kind) && IDS.anilistReturns && kind === 'anilist');
 export const homeAddress = () => location.origin + location.pathname;
 
 /** The site's own page to sign in on. Null for sites that take what is typed here. */
@@ -356,14 +367,15 @@ export function mismatches(books) {
 }
 
 /** Asks every site again. Resolves with how many titles moved, and the sites that could not answer. */
-export async function checkAll() {
+export async function checkAll(only = () => true) {
   let moved = 0;
   const failed = [];
-  for (const old of lists.filter((l) => l.auth || l.kind !== 'mal')) {
-    const before = new Map(old.entries.map((e) => [String(e.id), `${e.progress}|${e.state}`]));
+  for (const old of lists.filter((l) => (l.auth || l.kind !== 'mal') && only(l))) {
+    const said = (e) => `${e.progress}|${e.state}|${JSON.stringify(e.mine || {})}`;
+    const before = new Map(old.entries.map((e) => [String(e.id), said(e)]));
     try {
       const latest = old.auth ? await load(old.kind, await fresh(old)) : await link(old.kind, old.user);
-      moved += latest.entries.filter((e) => before.get(String(e.id)) !== `${e.progress}|${e.state}`).length;
+      moved += latest.entries.filter((e) => before.get(String(e.id)) !== said(e)).length;
     } catch (error) { failed.push({ name: SITES[old.kind].name, error }); }
   }
   return { moved, failed };

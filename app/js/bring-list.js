@@ -34,10 +34,11 @@ export async function bringList(list, onStep = () => {}) {
     const next = {
       ...old, work, read, state, loved: !!entry.loved || !!old?.loved, total: entry.total || old?.total || 0,
       lists: { ...old?.lists, [kind]: { id: String(entry.id), progress, state: entry.state } },
+      ...(entry.mine && Object.keys(entry.mine).length && { mine: { ...old?.mine, [kind]: entry.mine } }),
       caught: Math.max(old?.caught || 0, progress), added: old?.hidden ? 0 : old?.added || entry.at || Date.now(),
       last: Math.max(old?.last || 0, entry.at || 0), ...(progress > here && { place: `#${progress}` }),
     };
-    if (now && now.progress === progress && now.state === entry.state && next.loved === old.loved && !(progress > here)) continue;
+    if (now && now.progress === progress && now.state === entry.state && next.loved === old.loved && !(progress > here) && JSON.stringify(old.mine?.[kind] || {}) === JSON.stringify(entry.mine || {})) continue;
     write.set(work.key, next);
     if (entry.id && !entry.unlisted) list.matches[plainTitle(work.title)] = String(entry.id);
   }

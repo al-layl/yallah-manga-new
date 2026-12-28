@@ -763,8 +763,6 @@ html{background:var(--bg)}
 html:has(#title-page:not([hidden])),html:has(#reader:not([hidden])){overflow:hidden}
 :root:not([data-look=dark]) #study-actions .danger{color:#a82414}
 
-#study-first{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;border-radius:var(--round);background:var(--go);color:var(--on-go);font-size:17px}
-#study-first svg{width:20px;height:20px}
 #series-list li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 #series-list{list-style:none;margin:0 0 14px;padding:0}
 #series-list li>button:first-child{flex:1;min-height:60px;padding:8px 4px;background:none;border-radius:12px;text-align:start;font-weight:500}
@@ -795,3 +793,34 @@ html:has(#title-page:not([hidden])),html:has(#reader:not([hidden])){overflow:hid
 #brought-groups li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 #brought-groups small{flex:none;color:var(--soft);font-size:14px}
 #brought-done{margin-top:auto;flex:none}
+
+#more-sites>summary{list-style:none;cursor:pointer}
+#more-sites>summary::-webkit-details-marker{display:none}
+#more-sites[open]>summary{border-bottom:1px solid var(--line)}
+.own dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px 16px;margin:10px 0}
+.own dt{color:var(--mid);font-size:14px}
+.own dd{margin:0;font-weight:600}
+#more-sites>summary{color:var(--ink);font-weight:inherit;font-size:inherit}
+
+#study-go{display:flex;align-items:center;justify-content:center;gap:10px}
+#study-go[hidden]{display:none}
+#study-go svg{width:20px;height:20px}
+.plug{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--mid)}
+.plug svg{flex:none;width:28px;height:24px}
+.plug g{transition:translate .35s var(--ease)}
+.plug g:first-child{translate:-1px 0}
+.plug g:last-child{translate:3px 0}
+.plug[data-state=on]{color:var(--ink)}
+.plug[data-state=on] g{translate:0 0}
+.plug[data-state=on]::after{content:'';width:8px;height:8px;border-radius:50%;background:#2f9e5b;box-shadow:0 0 0 3px color-mix(in srgb,#2f9e5b 22%,transparent)}
+.plug[data-state=asking] g:last-child{animation:plug .8s ease-in-out infinite alternate}
+@keyframes plug{from{translate:3px 0}to{translate:.5px 0}}
+[data-calm] .plug g{animation:none;transition:none}
+.lead .art .front{display:none}
+@media(min-width:700px){
+.lead .art .back{filter:blur(28px) saturate(1.15);scale:1.12;opacity:.75}
+.lead .art .front{display:block;position:absolute;inset:auto 36px 52px auto;z-index:1;width:auto;height:min(78%,430px);object-fit:contain;border-radius:22px;box-shadow:0 18px 50px rgb(0 0 0/.35)}
+.lead .art{overflow:hidden}
+.lead-text{z-index:2;max-width:calc(100% - 350px)}
+.lead.blank .lead-text{max-width:none}
+}

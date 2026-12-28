@@ -49,8 +49,7 @@
   </section>
 
   <section id="vocab" class="screen" hidden>
-    <header><h1>Vocab</h1><div class="tools"><button id="vocab-design" class="pill">Cards</button><button id="vocab-anki" class="pill">Anki</button></div></header>
-    <button id="study-first" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span></span></button>
+    <header><h1>Vocab</h1><div class="tools"><button id="vocab-design" class="pill">Cards</button><button id="vocab-anki" class="pill plug" data-state="off"><svg viewBox="0 0 28 24" aria-hidden="true"><g><path d="M2 12h5M7 7h3.500a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7z"/></g><g><path d="M26 12h-5M21 7h-3.500a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H21zM15.500 10h-3M15.500 14h-3"/></g></svg><span>Connect Anki</span></button></div></header>
     <div id="stash">
       <section id="rocket" aria-label="Words for Anki">
         <div id="rocket-art"></div>
@@ -68,7 +67,7 @@
       <p id="study-note"></p>
       <div id="study-deck-row" hidden><select id="study-deck" aria-label="Deck to study"></select></div>
       <ol id="week" aria-label="Days you studied this week"></ol>
-      <button id="study-go" class="wide go">Study</button>
+      <button id="study-go" class="wide go"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span>Study</span></button>
       <button id="study-here" class="wide" hidden>Study in Anki</button>
     </div>
     <p id="anki-status" class="note" role="status" hidden></p>
@@ -122,7 +121,7 @@
     <header><h1>Tracking</h1></header>
     <div class="rows"><label class="set" for="track-auto"><span>Update my lists as I read<small>Finish a chapter and it goes to every site you’re signed in to.</small></span><input type="checkbox" id="track-auto"></label></div>
     <section class="group" id="list-asks" hidden><h2>Needs your help</h2><div class="rows inset"><ul id="asks"></ul></div></section>
-    <div class="rows inset"><ul id="trackers"></ul><button class="set" id="list-import"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3"/></svg></span><span>Import a list file</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="rows inset"><ul id="trackers"></ul><details id="more-sites"><summary class="set"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>More sites<small>Kitsu, MangaUpdates, Bangumi</small></span></summary><ul id="more-trackers"></ul></details><button class="set" id="list-import"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3"/></svg></span><span>Import a list file</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <section class="group"><h2>Changes</h2><div class="rows inset"><button class="set" id="list-check"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/></svg></span><span>Check for changes</span></button></div><p id="list-news" class="note" role="status">Finds chapters you read somewhere else.</p></section>
     <section class="group" id="list-sync" hidden><h2>Sync</h2><div class="rows inset"><ul id="mismatches"></ul></div></section>
   </section>
@@ -373,14 +372,15 @@
 <dialog id="list-sheet" class="sheet" aria-label="Sign in to a reading list">
   <form id="list-form">
     <div class="top"><h2 id="list-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p id="list-why" class="note">Every manga on your list is added here, caught up to your chapter. Finish a chapter here and your list moves up by itself. It never moves back.</p>
+    <p id="list-why" class="note">Every manga on your list is added here with your chapter, score, dates and notes. Finish a chapter here and your list moves up by itself. It never moves back.</p>
     <div id="list-id-row"><label for="list-id">App ID</label><input id="list-id" autocomplete="off" autocapitalize="off" spellcheck="false"><p id="list-id-help" class="note"></p></div>
     <div id="list-person-row"><label for="list-person">Email or user name</label><input id="list-person" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="list-password">Password</label><input id="list-password" type="password" autocomplete="current-password"><p id="list-person-note" class="note"></p></div>
     <div id="list-code-row"><ol id="list-steps" class="how"></ol><button type="button" id="list-open" class="wide"></button><label id="list-code-label" for="list-code"></label><input id="list-code" type="password" autocomplete="off"></div>
     <details id="list-public" hidden><summary>Only bring my list in, without signing in</summary><p class="note">Enter your AniList user name. Your list has to be public, and it won’t move up as you read.</p><label for="list-name">User name</label><input id="list-name" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" id="list-bring" class="wide">Bring it in</button></details>
     <div id="list-file-row"><ol class="how"><li>Open <a id="mal-export" target="_blank" rel="noopener">MyAnimeList’s export page</a> and sign in there.</li><li>Choose Manga List, then Export My List.</li><li>Pick the file it gives you here.</li></ol><label for="list-file">Export file</label><input id="list-file" type="file" accept=".xml,.gz,application/gzip,application/x-gzip,text/xml,application/xml"></div>
     <p id="list-status" class="problem" role="status"></p>
-    <button class="wide go" id="list-go">Sign in</button>
+    <button class="wide go" id="list-go">Connect</button>
+    <p class="note">By continuing you agree to the <a href="terms.html" target="_blank">terms</a> and the <a href="privacy.html" target="_blank">privacy policy</a>. Your sign-in and list stay on this device. You can disconnect at any time.</p>
   </form>
 </dialog>
 <dialog id="sources-sheet" class="sheet" aria-label="Places to read from">
