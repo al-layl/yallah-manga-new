@@ -25,7 +25,7 @@ def sack(bag,shade,ink,arm,paw,tie):
     f=lambda x,y,r:f'<rect x="{x}" y="{y}" width="150" height="66" rx="33" transform="rotate({r} {x+75} {y+33})" fill="{paw}"/>'
     return o+f'<path d="M452 846C478 828 520 822 560 832L600 850L600 1000C560 1034 490 1030 450 1010Z" fill="{paw}"/>'+f(500,832,10)+f(512,892,4)+f(500,950,-4)
 GREY=('#a99e90','#8f8476','#4a3a33'); RED=('#f4644c','#d94f39','#3f2d28')
-OPT=[('A','Sly, natural grey',face(*GREY,'sly',SMIRK)+sack(K,'#d94f39',C,'#2f2a29','#5c4a41','#ffc9b8')),
+OPT=[('A','Sly, natural grey',face(*GREY,'sly',SMIRK)+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4a41',K)),
      ('B','One eyebrow up, coral fur',face(*RED,'raised',SMIRK)+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4840',K)),
      ('C','Wide awake, coral fur',face(*RED,'wide','M424 700C450 742 500 738 512 706C524 738 574 742 600 700')+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4840',K))]
 if __name__=='__main__':
