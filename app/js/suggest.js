@@ -9,7 +9,7 @@ import { target } from './target.js';
 const FORM = { address: 'https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform?usp=pp_url', kind: '1590135545', text: '1674683610', device: '250089796' };
 export const BUILD = '2026.12.27';
 
-const KINDS = { bug: ['Something is broken', 'What happened, and what did you tap just before?'], idea: ['I have an idea', 'What would you like YallaManga to do?'], other: ['Something else', 'What’s on your mind?'] };
+const KINDS = { bug: ['Something is broken', 'What happened, and what did you tap just before?'], idea: ['I have an idea', 'What would you like Hakoon to do?'], other: ['Something else', 'What’s on your mind?'] };
 let kind = 'bug';
 const device = () => {
   const ua = navigator.userAgent;
@@ -18,7 +18,7 @@ const device = () => {
   return `${name}${version ? ` ${version}` : ''}, build ${BUILD}, learning ${nameOf(target())}, screen ${innerWidth}×${innerHeight}`;
 };
 const say = (text) => { $('box-note').textContent = text; };
-const letter = () => `YallaManga: ${KINDS[kind][0]}\n\n${$('box-text').value.trim()}\n\n${device()}`;
+const letter = () => `Hakoon: ${KINDS[kind][0]}\n\n${$('box-text').value.trim()}\n\n${device()}`;
 
 function draw() {
   $('box-kinds').replaceChildren(...Object.entries(KINDS).map(([id, [name]]) => {
@@ -48,6 +48,6 @@ $('box-write').onsubmit = async (event) => {
     return;
   }
   try {
-    if (navigator.share) { await navigator.share({ title: 'YallaManga', text: letter() }); say('Thank you!'); $('box-text').value = ''; } else { await navigator.clipboard.writeText(letter()); say('Copied. Paste it in a message to us. Thank you!'); }
+    if (navigator.share) { await navigator.share({ title: 'Hakoon', text: letter() }); say('Thank you!'); $('box-text').value = ''; } else { await navigator.clipboard.writeText(letter()); say('Copied. Paste it in a message to us. Thank you!'); }
   } catch (error) { if (error?.name !== 'AbortError') say('That didn’t work here. Take a screenshot and send us that.'); }
 };

@@ -1,4 +1,4 @@
-# Starts YallaManga for the phones and tablets on your home Wi-Fi. Closing the window stops it.
+# Starts Hakoon for the phones and tablets on your home Wi-Fi. Closing the window stops it.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 try {
@@ -14,12 +14,12 @@ try {
     if (-not $running) { break }
     if ($running -eq 'same') {
       Write-Host ''
-      Write-Host '  YallaManga is already running in another window. Opening it.' -ForegroundColor Green
+      Write-Host '  Hakoon is already running in another window. Opening it.' -ForegroundColor Green
       if (-not $env:YALLA_TEST) { Start-Process 'http://localhost:8787/phone.html'; Start-Sleep -Seconds 4 }
       exit 0
     }
     Write-Host ''
-    Write-Host '  An older YallaManga is still running.' -ForegroundColor Yellow
+    Write-Host '  An older Hakoon is still running.' -ForegroundColor Yellow
     Write-Host '  Close its black window. Your sources and library stay where they are.'
     if ($env:YALLA_TEST) { exit 2 }
     Read-Host '  Then press Enter here'
@@ -27,14 +27,14 @@ try {
   $port = [YallaStarter]::Start($app, 8787)
 } catch {
   Write-Host ''
-  Write-Host '  YallaManga could not start:' -ForegroundColor Red
+  Write-Host '  Hakoon could not start:' -ForegroundColor Red
   Write-Host "  $($_.Exception.Message)"
   if (-not $env:YALLA_TEST) { Read-Host '  Press Enter to close' }
   exit 1
 }
 $address = "http://$([YallaStarter]::HomeAddress()):$port"
 Write-Host ''
-Write-Host '  YallaManga is running.' -ForegroundColor Green
+Write-Host '  Hakoon is running.' -ForegroundColor Green
 Write-Host ''
 Write-Host '  On your phone (same Wi-Fi), open:'
 Write-Host "  $address" -ForegroundColor Yellow

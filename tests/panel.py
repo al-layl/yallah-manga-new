@@ -75,7 +75,7 @@ with sync_playwright() as p:
     g.click('[data-tab=library]'); g.wait_for_timeout(300); bring(g,'/tmp/k/Tall Tower, Chapter 1.cbz'); g.locator('#shelf .book',has_text='Tall Tower').click(); g.wait_for_timeout(1200); ok('back at the same page',g.locator('#stage.roll').count()==1 and count()!='1 / 10',count()); g.wait_for_timeout(2000); g.touchscreen.tap(196,400); g.wait_for_timeout(500); g.screenshot(path='/tmp/p-phone.png')
     g.evaluate("document.getElementById('options').click()"); g.wait_for_timeout(600); g.screenshot(path='/tmp/p-phone-panel.png'); g.keyboard.press('Escape'); g.wait_for_timeout(200); g.evaluate("document.getElementById('close-reader').click()"); g.wait_for_timeout(500)
     # a damaged backup, and one that is something else
-    g.click('[data-tab=you]'); g.click('#you-backup'); g.set_input_files('#backup-file','/tmp/k/Storm Night, Chapter 1.cbz'); g.wait_for_timeout(600); ok('a wrong file is refused',g.text_content('#backup-note')=='That is not a YallaManga backup.',g.text_content('#backup-note')); g.keyboard.press('Escape')
+    g.click('[data-tab=you]'); g.click('#you-backup'); g.set_input_files('#backup-file','/tmp/k/Storm Night, Chapter 1.cbz'); g.wait_for_timeout(600); ok('a wrong file is refused',g.text_content('#backup-note')=='That is not a Hakoon backup.',g.text_content('#backup-note')); g.keyboard.press('Escape')
     # CBR
     if os.path.exists('/tmp/k/test.cbr'): g.click('[data-tab=library]'); bring(g,'/tmp/k/test.cbr'); ok('CBR opens',g.locator('#shelf .book',has_text='test').count()==1)
     g.goto('http://localhost:8123/privacy.html'); g.wait_for_timeout(400); g.screenshot(path='/tmp/p-privacy.png')

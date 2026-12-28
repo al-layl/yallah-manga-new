@@ -1,7 +1,7 @@
 // Makes an Anki deck file (.apkg): a zip with a small SQLite database and the pictures.
 // Importing it again updates the same notes, because each word keeps its own id.
 import { design, templatesOf, cssOf } from './cards.js';
-import { ankiFields, pictureName, settings, deckFor, tagsFor } from './anki.js';
+import { MODEL as NOTE_TYPE, ankiFields, pictureName, settings, deckFor, tagsFor } from './anki.js';
 import { el } from './ui.js';
 
 let engine = null;
@@ -54,7 +54,7 @@ export async function makeDeck(words) {
   const { front, back } = templatesOf(design());
   const names = Object.keys(ankiFields({ id: '', word: '', sentence: '' }));
   const model = {
-    id: MODEL, name: 'YallaManga', type: 0, mod: seconds, usn: -1, sortf: 0, did: DECK, tags: [], vers: [], latexPre: '', latexPost: '', latexsvg: false, req: [[0, 'any', [0]]], css: cssOf('.card'),
+    id: MODEL, name: NOTE_TYPE, type: 0, mod: seconds, usn: -1, sortf: 0, did: DECK, tags: [], vers: [], latexPre: '', latexPost: '', latexsvg: false, req: [[0, 'any', [0]]], css: cssOf('.card'),
     flds: names.map((name, ord) => ({ name, ord, sticky: false, rtl: false, font: 'Arial', size: 20, media: [] })),
     tmpls: [{ name: 'Card 1', ord: 0, qfmt: front, afmt: back, did: null, bqfmt: '', bafmt: '' }],
   };

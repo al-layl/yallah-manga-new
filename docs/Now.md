@@ -1,5 +1,5 @@
 # Now
-Updated 2026-12-27
+Updated 2026-12-28
 
 ## Built
 - Manga (CBZ, CBR, ZIP, images) and books (EPUB, PDF, TXT), read and translated on the device

@@ -57,7 +57,7 @@ def do(a,p):
         if 'fields' in p: raise Exception("cardsInfo() got an unexpected keyword argument 'fields'")
         out=[]
         for c in p['cards']:
-            v=S['cards'][c]; f=S['notes'][v['note']]['fields']; m=S['models']['YallaManga']; t=list(m['t'].values())[0]
+            v=S['cards'][c]; f=S['notes'][v['note']]['fields']; m=S['models']['Hakoon']; t=list(m['t'].values())[0]
             def r(x):
                 for _ in range(8):
                     x=re.sub(r'\{\{#(\w+)\}\}((?:(?!\{\{[#^]).)*?)\{\{/\1\}\}',lambda k:k[2] if f[k[1]] else '',x,flags=re.S); x=re.sub(r'\{\{\^(\w+)\}\}((?:(?!\{\{[#^]).)*?)\{\{/\1\}\}',lambda k:'' if f[k[1]] else k[2],x,flags=re.S)

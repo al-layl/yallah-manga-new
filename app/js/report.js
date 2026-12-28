@@ -10,7 +10,7 @@ const keep = (list) => remember('reports', JSON.stringify(list.slice(-100)));
 export const reportsWaiting = () => kept().length;
 
 const textOf = (r) => [`${r.title}, page ${r.page}`, `${r.from} to ${r.to}`, `It says: ${r.original}`, r.shown && `Translated: ${r.shown}`, r.better && `Better: ${r.better}`, r.note && `Note: ${r.note}`].filter(Boolean).join('\n');
-const letter = (list) => `YallaManga translation ${list.length === 1 ? 'report' : 'reports'} (translator ${EDITION})\n\n${list.map(textOf).join('\n\n')}`;
+const letter = (list) => `Hakoon translation ${list.length === 1 ? 'report' : 'reports'} (translator ${EDITION})\n\n${list.map(textOf).join('\n\n')}`;
 
 let hooks = {};
 export const setUpReports = (given) => { hooks = given; };
@@ -24,7 +24,7 @@ function drawSend() {
   hooks.changed?.();
 }
 const say = (text) => { $('report-note').textContent = text; };
-$('report-share').onclick = async () => { try { await navigator.share({ title: 'YallaManga translations', text: letter(kept()) }); say('Sent? Then clear them.'); } catch (error) { if (error?.name !== 'AbortError') say('Sharing didn’t work. Copy them instead.'); } };
+$('report-share').onclick = async () => { try { await navigator.share({ title: 'Hakoon translations', text: letter(kept()) }); say('Sent? Then clear them.'); } catch (error) { if (error?.name !== 'AbortError') say('Sharing didn’t work. Copy them instead.'); } };
 $('report-copy').onclick = async () => { try { await navigator.clipboard.writeText(letter(kept())); say('Copied. Paste it in a message to us.'); } catch { say('Copying is not allowed here.'); } };
 $('report-clear').onclick = () => { keep([]); drawSend(); say(''); };
 

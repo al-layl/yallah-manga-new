@@ -56,3 +56,4 @@ updated: 2026-12-27
 | Transitions can be chosen or turned off | Asked for |
 | The iPhone app is the same web files in a web view, with its own engine for the heavy work | One app to look after. The engine is C++ so that it could be tested without a Mac |
 | What people keep is filed under `reader://app`, and the app's ID is `com.allayl.reader` | Neither has the name in it, because the name may change and these cannot |
+| The app is called Hakoon | Picked by the owner. Made up, with the raccoon and the Arabic word for talk in it |

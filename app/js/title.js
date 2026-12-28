@@ -286,7 +286,7 @@ function drawFacts() {
 }
 /** A website may not read other websites unless they allow it, and most do not. The PC version can. */
 const blocked = () => !relay() && !shutIn() && !now.copy && !now.finding && now.failed.length > 0 && now.failed.length >= connected().length / 2;
-const WHY = 'Most sources can’t be read from a website. They work in YallaManga on your PC, or on this phone with the code it shows. Here, add chapters as files.';
+const WHY = 'Most sources can’t be read from a website. They work in Hakoon on your PC, or on this phone with the code it shows. Here, add chapters as files.';
 function drawButton() {
   $('t-why').hidden = !blocked();
   $('t-why').replaceChildren(WHY, ' ', el('button', { type: 'button', textContent: 'Search again', onclick: () => look(now, true) }));

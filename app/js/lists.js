@@ -42,7 +42,7 @@ async function keep(kind, user, entries, auth) {
 
 // MyAnimeList answers only programs, not web pages, so its calls go through the PC starter's relay when there is one.
 export { relay };
-const SHUT = 'Inside Claude, the app isn’t allowed to contact other websites. This works once YallaManga runs as its own app or website.';
+const SHUT = 'Inside Claude, the app isn’t allowed to contact other websites. This works once Hakoon runs as its own app or website.';
 
 async function ask(url, { auth, ...options } = {}) {
   if (shutIn()) throw problem(SHUT);

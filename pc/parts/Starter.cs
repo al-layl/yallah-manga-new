@@ -1,4 +1,4 @@
-// YallaManga's PC starter. Two jobs, nothing else:
+// Hakoon's PC starter. Two jobs, nothing else:
 //   1. hands the app's files to devices on the home network
 //   2. passes the app's own requests on to libraries, reading lists and Anki (the "relay")
 // It answers only private addresses, and the relay only with the key made fresh at each start.
@@ -30,9 +30,9 @@ public static class YallaStarter
         } catch { return "127.0.0.1"; }
     }
 
-    const string Version = "2026-12-27";
+    const string Version = "2026-12-28";
 
-    /// What is already answering on a port: "" for nothing of ours, "same" for this version, "old" for another YallaManga.
+    /// What is already answering on a port: "" for nothing of ours, "same" for this version, "old" for another Hakoon.
     public static string Running(int port)
     {
         try {
@@ -41,7 +41,7 @@ public static class YallaStarter
             string says;
             try { using (var answer = ask.GetResponse()) using (var read = new StreamReader(answer.GetResponseStream())) says = read.ReadToEnd(); }
             catch (WebException error) { if (error.Response == null) return ""; says = ""; }
-            if (says.StartsWith("YallaManga ")) return says == "YallaManga " + Version ? "same" : "old";
+            if (says.StartsWith("Hakoon ") || says.StartsWith("YallaManga ")) return says == "Hakoon " + Version ? "same" : "old";
             // Starters from before this check have no such address, but their first page has the app's name.
             ask = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/");
             ask.Timeout = 2500; ask.Proxy = null;
@@ -109,7 +109,7 @@ public static class YallaStarter
                 var path = Uri.UnescapeDataString(q < 0 ? target : target.Substring(0, q));
                 if (path == "/relay") Relay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
                 else if (path == "/public-relay") PublicRelay(stream, first[0], q < 0 ? "" : target.Substring(q + 1), headers, body);
-                else if (path == "/starter") Reply(stream, 200, "text/plain", Encoding.ASCII.GetBytes("YallaManga " + Version), null);
+                else if (path == "/starter") Reply(stream, 200, "text/plain", Encoding.ASCII.GetBytes("Hakoon " + Version), null);
                 else if (first[0] == "GET" || first[0] == "HEAD") File_(stream, path, first[0] == "HEAD");
                 else Reply(stream, 405, "text/plain", new byte[0], null);
             } catch { }
@@ -224,7 +224,7 @@ public static class YallaStarter
                 ask.Method = method;
                 ask.Timeout = 30000;
                 ask.ReadWriteTimeout = 30000;
-                ask.UserAgent = "YallaManga/1.0 (personal manga reader)";
+                ask.UserAgent = "Hakoon/1.0 (personal manga reader)";
                 ask.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 string value;
                 if (headers.TryGetValue("Accept", out value) && value.Length <= 500) ask.Accept = value;
@@ -281,7 +281,7 @@ public static class YallaStarter
             for (int hop = 0; ; hop++) {
                 var ask = (HttpWebRequest)WebRequest.Create(uri);
                 ask.Method = method; ask.AllowAutoRedirect = false; ask.Timeout = 110000; ask.ReadWriteTimeout = 110000;
-                ask.UserAgent = "YallaManga/1.0 (personal manga reader)";
+                ask.UserAgent = "Hakoon/1.0 (personal manga reader)";
                 ask.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 string value;
                 if (headers.TryGetValue("Accept", out value)) ask.Accept = value;

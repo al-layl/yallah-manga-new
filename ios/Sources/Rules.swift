@@ -10,7 +10,7 @@ enum Rules {
     /// Where reading-list sites send the reader back to: yallamanga://login. Registered with those sites.
     static let loginScheme = "yallamanga"
 
-    static let agent = "YallaManga/1.0 (personal manga reader)"
+    static let agent = "Hakoon/1.0 (personal manga reader)"
 
     // MARK: Files
 
@@ -42,7 +42,7 @@ enum Rules {
     /// A file name that is safe to hand on.
     static func safeName(_ given: String) -> String {
         let name = given.components(separatedBy: CharacterSet(charactersIn: "/\\:\0").union(.newlines)).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        return name.isEmpty ? "YallaManga" : String(name.suffix(120))
+        return name.isEmpty ? "Hakoon" : String(name.suffix(120))
     }
 
     static func query(_ name: String, in url: URL) -> String? {

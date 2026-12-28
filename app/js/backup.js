@@ -41,9 +41,9 @@ export async function openBackup(file) {
   try {
     zip = await JSZip.loadAsync(file);
     data = JSON.parse(await zip.file('yallamanga.json').async('string'));
-  } catch { throw problem('That is not a YallaManga backup.'); }
-  if (data.kind !== KIND || !Array.isArray(data.words) || !Array.isArray(data.titles)) throw problem('That is not a YallaManga backup.');
-  if (data.version > 1) throw problem('That backup is from a newer YallaManga. Update the app first.');
+  } catch { throw problem('That is not a Hakoon backup.'); }
+  if (data.kind !== KIND || !Array.isArray(data.words) || !Array.isArray(data.titles)) throw problem('That is not a Hakoon backup.');
+  if (data.version > 1) throw problem('That backup is from a newer Hakoon. Update the app first.');
   return { zip, data };
 }
 

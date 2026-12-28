@@ -26,7 +26,7 @@ AnkiWeb has no login for other apps. Three ways in:
 
 ## What the computer way does (`anki.js`, `anki-screen.js`)
 - **Decks:** any deck, one inside it for each language if wanted, and cards already sent can be moved along
-- **Note types:** our own `YallaManga` with the card design, or any of the reader's, with each field matched up. Changing it turns the cards sent before into the new type
+- **Note types:** our own `Hakoon` with the card design (`YallaManga` for whoever sent cards under the old name), or any of the reader's, with each field matched up. Changing it turns the cards sent before into the new type
 - **Sending:** 25 at a time. An edited word updates its card, and tags added in Anki stay. When Anki has the word: add, leave or update
 - **Coming back:** meanings, readings and translations edited in Anki change here. "Get my words back" rebuilds Vocab from our cards
 - **Vocab:** new, learning, known, paused and due come from Anki, with counts for the deck
@@ -40,5 +40,5 @@ Left out on purpose: deleting whole decks, closing Anki, writing review history,
 - `tests/run-anki.py` starts real Anki with the real add-on on a throwaway collection. `anki-real.py` checks the engine, `anki-look.py` clicks through the screens
 - `tests/mockanki.py` stands in for an older add-on in the normal suite
 - Anki refuses an answer ("not at top of queue") while the same deck is open in it. Asking again works, see `answer` in `anki.js`
-- A deck file brought into an Anki that already has our note type from AnkiConnect makes a second one, `YallaManga+`. The cards are fine, but the app does not find them by note type
+- A deck file brought into an Anki that already has our note type from AnkiConnect makes a second one, with a `+` after its name. The cards are fine, but the app does not find them by note type
 - Anki refuses two sets of options with one name, and `sync` fails without an AnkiWeb account. Both are handled

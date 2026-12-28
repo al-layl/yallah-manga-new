@@ -25,7 +25,7 @@ export const plainly = (error) => (error?.plain ? error.message : 'That did not 
 
 // Inside Claude, pages may not contact other websites at all.
 export const shutIn = () => !!window.claude?.use;
-const SHUT = 'Inside Claude, the app isn’t allowed to contact other websites. This works once YallaManga runs as its own app or website.';
+const SHUT = 'Inside Claude, the app isn’t allowed to contact other websites. This works once Hakoon runs as its own app or website.';
 
 async function request(url, options = {}) {
   if (shutIn() && new URL(url).origin !== location.origin) throw problem(SHUT);
@@ -119,7 +119,7 @@ function kavita({ url, key }) {
   let token = null;
   const headers = async () => {
     // Older versions swap the key for a token first. Newer ones take the key itself.
-    token ??= await request(`${url}/api/Plugin/authenticate?apiKey=${encodeURIComponent(key)}&pluginName=YallaManga`, { method: 'POST' })
+    token ??= await request(`${url}/api/Plugin/authenticate?apiKey=${encodeURIComponent(key)}&pluginName=Hakoon`, { method: 'POST' })
       .then((r) => r.json()).then((r) => r.token || '').catch((error) => { if (/did not answer|too long|aren?’?t allowed|isn’t allowed|secure/.test(error.message)) throw error; return ''; });
     return { 'x-api-key': key, ...(token && { Authorization: `Bearer ${token}` }) };
   };

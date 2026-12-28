@@ -13,7 +13,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     # Never change this once the app is on App Store Connect. The name under the icon is free to change.
     READER_ID: com.allayl.reader
-    READER_NAME: YallaManga
+    READER_NAME: Hakoon
 targets:
   Reader:
     type: application

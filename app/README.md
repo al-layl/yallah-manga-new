@@ -1,4 +1,4 @@
-# YallaManga reader
+# Hakoon reader
 
 A manga and book reader for language learners. OCR, the dictionary and standard translation run on the device, with no API keys. Nothing uses Claude.
 

@@ -37,7 +37,7 @@ export async function openMore() {
   $('anki-profile-row').hidden = profiles.length < 2;
   $('anki-profile').replaceChildren(...profiles.map((p) => option(p)));
   $('anki-profile').value = profile;
-  $('anki-model').replaceChildren(option(anki.MODEL, 'YallaManga (your card design)'), ...models.filter((m) => m !== anki.MODEL).map((m) => option(m)));
+  $('anki-model').replaceChildren(option(anki.MODEL, `${anki.MODEL} (your card design)`), ...models.filter((m) => m !== anki.MODEL).map((m) => option(m)));
   $('anki-model').value = models.includes(now.model) ? now.model : anki.MODEL;
   await drawMap($('anki-model').value, now.map);
   $('anki-split').checked = now.split;

@@ -9,10 +9,11 @@ import { shutIn } from './sources.js';
 
 const problem = (message) => Object.assign(new Error(message), { plain: true });
 /** The app's own note type. Any other in Anki can be used instead, with its fields matched up. */
-export const MODEL = 'YallaManga';
+/** The app was called YallaManga before. Anki knows cards by their note type, so whoever sent some then keeps that name in Anki. */
+export const MODEL = /YallaManga/.test(recall('anki') || '') ? 'YallaManga' : 'Hakoon';
 const ORDER = [...Object.values(FIELDS).map((f) => f.anki), 'Id'];
 const DEFAULTS = {
-  way: '', address: 'http://127.0.0.1:8765', key: '', deck: 'YallaManga', auto: false, lead: 'here', type: 'Basic', front: 'Front', back: 'Back',
+  way: '', address: 'http://127.0.0.1:8765', key: '', deck: MODEL, auto: false, lead: 'here', type: 'Basic', front: 'Front', back: 'Back',
   split: false, // a deck inside the deck for each language
   model: MODEL, map: {}, // their field -> ours
   twice: 'add', // a word Anki has already: add, leave or update
@@ -26,7 +27,7 @@ export const saveSettings = (change) => remember('anki', JSON.stringify({ ...set
 
 /* ---------- Anki on a computer ---------- */
 
-const SHUT = 'Inside Claude, the app isn’t allowed to contact Anki on your computer. This works once YallaManga runs as its own app or website.';
+const SHUT = 'Inside Claude, the app isn’t allowed to contact Anki on your computer. This works once Hakoon runs as its own app or website.';
 
 async function call(action, params = {}, at = settings()) {
   if (shutIn()) throw problem(SHUT);
@@ -124,7 +125,7 @@ export const fieldsIn = (modelName) => call('modelFieldNames', { modelName });
 const LANGUAGES = { ja: 'Japanese', ko: 'Korean', zh: 'Chinese', ar: 'Arabic', es: 'Spanish', fr: 'French', pt: 'Portuguese', de: 'German', en: 'English' };
 export const deckFor = (w, at = settings()) => (at.split ? `${at.deck}::${LANGUAGES[w.lang] || w.lang}` : at.deck);
 const asTag = (text) => text.trim().replace(/\s+/g, '-').replace(/["*_:\\]/g, '');
-export const tagsFor = (w, at = settings()) => [...new Set(['yallamanga', w.lang, w.title && asTag(w.title.replace(/,? chapter .*$/i, '')), ...at.tags.split(/[\s,]+/)])].filter(Boolean);
+export const tagsFor = (w, at = settings()) => [...new Set([MODEL.toLowerCase(), w.lang, w.title && asTag(w.title.replace(/,? chapter .*$/i, '')), ...at.tags.split(/[\s,]+/)])].filter(Boolean);
 
 // A short mark of what was sent, so an edited word is sent again.
 function mark(w) {

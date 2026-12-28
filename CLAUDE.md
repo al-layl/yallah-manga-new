@@ -1,4 +1,6 @@
-# YallaManga: start here
+# Hakoon: start here
+
+Called YallaManga until 2026-12-28. Some things keep the old name on purpose, so nobody loses what they saved: the database, `yallamanga.json` in backups, the `yallamanga://login` address, the `yallamanga-free` source, and the Anki note type of whoever sent cards before. Never rename those.
 
 An app for reading manga and books in the language you are learning. Pages open already in that language, holding a word saves it, and saved words become flashcards. Owner: `al-layl`.
 

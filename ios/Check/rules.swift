@@ -13,7 +13,7 @@ same(Rules.file(for: u("reader://app/js/a.js?x=1"), in: root)?.path, "/tmp/web/j
 for path in ["reader://app/../secret", "reader://app/%2e%2e/secret", "reader://app/js/..%2f..%2f..%2fetc/passwd", "reader://app/../web2/x"] { same(Rules.file(for: u(path), in: root), nil, path) }
 same(Rules.page("<html lang=\"en\"><b>", key: "k").contains("data-native=\"ios\""), true, "page")
 same(Rules.newKey().count, 64, "key"); same(Rules.newKey() == Rules.newKey(), false, "keys differ")
-same(Rules.safeName("../../a/b:c.json"), "a b c.json", "name"); same(Rules.safeName("..."), "YallaManga", "no name")
+same(Rules.safeName("../../a/b:c.json"), "a b c.json", "name"); same(Rules.safeName("..."), "Hakoon", "no name")
 same(Rules.query("url", in: u("reader://app/relay?url=https%3A%2F%2Fa.b%2Fc%3Fd%3D1%26e%3D2%2B3")), "https://a.b/c?d=1&e=2+3", "query")
 
 same(Rules.door(for: u("reader://app/terms.html")), .inside, "terms"); same(Rules.door(for: u("reader://evil/")), .closed, "other host")

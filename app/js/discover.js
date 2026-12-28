@@ -234,7 +234,7 @@ export function drawDiscover() {
   $('discover-filters').hidden = shutIn();
   drawFilters();
   drawLists();
-  $('discover-intro').replaceChildren(...(busy() ? [] : starter() ? [drawer('Your PC starter is out of date', 'Sources can’t load through it. Close its window, then run Start YallaManga from the newest download.')] : connected().length ? [] : [start()]));
+  $('discover-intro').replaceChildren(...(busy() ? [] : starter() ? [drawer('Your PC starter is out of date', 'Sources can’t load through it. Close its window, then run Start Hakoon from the newest download.')] : connected().length ? [] : [start()]));
   if (shutIn()) return drawSamples();
   return busy() ? drawList() : drawRows();
 }

@@ -37,7 +37,7 @@ The person wanted lists laid out like the inkcrate community list. The app reads
 Addresses were looked at in a browser. Downloads were only tested with stand-ins.
 
 ## PC starter
-A zip for Windows: `Start YallaManga.bat` runs `parts/start.ps1`, which builds `parts/Starter.cs` with what Windows already has. Source in `tools/pc-starter/` in the source zip.
+A zip for Windows: `Start Hakoon.bat` runs `parts/start.ps1`, which builds `parts/Starter.cs` with what Windows already has. Source in `tools/pc-starter/` in the source zip.
 - Serves the app to the home network on port 8787, and shows a code to scan.
 - Relays the app's requests to the library, lists and Anki. A separate public-only relay serves enabled extensions without forwarding sign-ins. Needs a key made at each start, answers private addresses only, and refuses a request that names it by anything but a number address or localhost.
 - Tested here with PowerShell 7 on Linux and the C# 5 setting, never on real Windows.

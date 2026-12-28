@@ -496,7 +496,7 @@ $('import-form').onsubmit = async (event) => {
 
 $('list-example').textContent = JSON.stringify({ name: 'My shelf', titles: [{ title: 'My manga', language: 'ja', direction: 'rtl', level: 1, genres: ['Action', 'Comedy'], cover: 'cover.jpg', chapters: [{ title: 'Chapter 1', file: 'chapter-1.cbz' }, { title: 'Chapter 2', pages: ['2/01.jpg', '2/02.jpg'] }] }] }, null, 2);
 $('sources-example').textContent = JSON.stringify({ name: 'My sources', sources: [{ name: 'A library', baseUrl: 'https://example.org', lang: 'en', format: 'opds', url: 'https://example.org/opds' }, { name: 'My shelf', baseUrl: 'https://example.org', format: 'titles', url: 'https://example.org/shelf.json' }] }, null, 2);
-const SHUT_NOTE = 'Inside Claude, the app isn’t allowed to contact other websites, so this can’t connect yet. It works once YallaManga runs as its own app or website.';
+const SHUT_NOTE = 'Inside Claude, the app isn’t allowed to contact other websites, so this can’t connect yet. It works once Hakoon runs as its own app or website.';
 
 function openLink() {
   $('link-form').reset();
@@ -1292,10 +1292,10 @@ $('backup-save').onclick = async () => {
   const say = (text) => { $('backup-note').textContent = text; };
   $('backup-save').disabled = true;
   try {
-    if (!(await canSave)) return say('This view can’t save files. Open YallaManga in a browser and try again.');
+    if (!(await canSave)) return say('This view can’t save files. Open Hakoon in a browser and try again.');
     say('Making the file…');
     const day = new Date().toLocaleDateString('sv');
-    const file = new File([await makeBackup(words, books)], `yallamanga-backup-${day}.zip`, { type: 'application/zip' });
+    const file = new File([await makeBackup(words, books)], `hakoon-backup-${day}.zip`, { type: 'application/zip' });
     // On a phone the share list has Save to Files in it. A plain download is easy to lose there.
     if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] }) && !isNative()) {
       try { await navigator.share({ files: [file] }); } catch (error) { if (error?.name === 'AbortError') return say('Not saved.'); await saveFile(file.name, file); }
@@ -1333,7 +1333,7 @@ $('list-check').onclick = async () => {
 
 // How each site is signed in to. The page opens in a new tab; what it gives is typed in here, never in a chat.
 const SIGN_IN = {
-  anilist: { steps: ['Tap Open AniList and approve YallaManga there.', 'Copy the code it shows you.', 'Paste it here.'], field: 'Code from AniList' },
+  anilist: { steps: ['Tap Open AniList and approve Hakoon there.', 'Copy the code it shows you.', 'Paste it here.'], field: 'Code from AniList' },
   bangumi: { steps: ['Tap Open Bangumi and create an access token there.', 'Copy it.', 'Paste it here.'], field: 'Access token' },
   kitsu: { person: true },
   mangaupdates: { person: true },
@@ -1343,7 +1343,7 @@ function openList(kind, file = false) {
   site = kind;
   const { name } = SITES[kind];
   const how = comesBack(kind) ? { away: true } : SIGN_IN[kind];
-  const shut = !file && (shutIn() ? 'Inside Claude, the app isn’t allowed to contact other websites. You can sign in once YallaManga runs from your PC or its own website.'
+  const shut = !file && (shutIn() ? 'Inside Claude, the app isn’t allowed to contact other websites. You can sign in once Hakoon runs from your PC or its own website.'
     : ['mal', 'mangaupdates'].includes(kind) && !relay() ? `${name} only answers programs, not web pages. You can sign in when the app runs from the PC starter.` : '');
   $('list-form').reset();
   $('list-form').dataset.file = file ? 'yes' : '';
@@ -1538,7 +1538,7 @@ function pickWay(name) {
   $('anki-go').textContent = name === 'file' ? 'Save deck file' : on ? 'Save changes' : 'Connect';
   const shut = name === 'computer' && shutIn();
   $('anki-go').disabled = shut || (name === 'file' && !words.length);
-  $('anki-note').textContent = shut ? 'Inside Claude, the app isn’t allowed to contact Anki on your computer. This works once YallaManga runs as its own app or website. The other two ways are open now.' : name === 'file' && !words.length ? 'Add a word first.' : '';
+  $('anki-note').textContent = shut ? 'Inside Claude, the app isn’t allowed to contact Anki on your computer. This works once Hakoon runs as its own app or website. The other two ways are open now.' : name === 'file' && !words.length ? 'Add a word first.' : '';
 }
 function openAnkiSheet() {
   const now = anki.settings();
@@ -1567,16 +1567,16 @@ $('anki-form').onsubmit = async (event) => {
   event.preventDefault();
   const say = (text) => { $('anki-note').textContent = text; };
   const value = (name) => $(`anki-${name}`).value.trim();
-  const deck = value('deck') || 'YallaManga';
+  const deck = value('deck') || anki.MODEL;
   $('anki-go').disabled = true;
   try {
     if (way === 'file') {
       anki.saveSettings({ deck });
       say('Making your deck…');
       const file = await makeDeck(words);
-      if (!(await canSave)) return say('This view can’t save files. Open YallaManga in a browser and try again.');
+      if (!(await canSave)) return say('This view can’t save files. Open Hakoon in a browser and try again.');
       // Claude does not let pages save .apkg. A deck is a zip inside, and Anki on a computer opens it as one.
-      await saveFile(throughHost() ? 'yallamanga-deck.zip' : 'yallamanga.apkg', file);
+      await saveFile(throughHost() ? 'hakoon-deck.zip' : 'hakoon.apkg', file);
       return say(throughHost() ? 'Saved. On a computer, open it with File, Import in Anki. On an iPhone, rename it in Files so it ends in .apkg, then share it to Anki. Don’t unzip it.' : 'Saved. Open it with Anki.');
     }
     anki.saveSettings({ auto: $('anki-auto').checked, lead: $('anki-lead').value });
@@ -1649,7 +1649,7 @@ function openAnki(address) {
 async function sendAsDeck(list) {
   $('anki-send').disabled = true;
   try {
-    const file = new File([await makeDeck(list)], 'yallamanga.apkg', { type: 'application/octet-stream' });
+    const file = new File([await makeDeck(list)], 'hakoon.apkg', { type: 'application/octet-stream' });
     const sharable = !!navigator.canShare?.({ files: [file] });
     $('send-title').textContent = 'Send to Anki';
     $('send-word').textContent = `${many(list.length, 'card')} ready`;
