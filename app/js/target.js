@@ -18,7 +18,7 @@ function changed() {
   $('target-warning').hidden = !warning;
   $('target-warning').dataset.stage = stageOf(target());
   $('target-warning').textContent = warning;
-  $('target-note').textContent = `${spokenLetter(target()) ? 'Pages are in the spoken dialect.' : 'Pages are shown in this language.'} Translation runs on this device, free and offline after one download.`;
+  $('target-note').textContent = `${spokenLetter(target()) ? 'Pages are in the spoken dialect.' : 'Pages are shown in this language.'} Translation runs on this device, and works offline after one download.`;
   remember('target', target());
 }
 $('language').onchange = () => { fillDialects(); changed(); };

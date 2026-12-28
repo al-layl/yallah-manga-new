@@ -265,6 +265,8 @@ $('add-library').onclick = choose(() => openConnect());
 function openImport() {
   $('import-form').reset();
   fillLanguages($('lang'), false);
+  // Most people keep adding in one language.
+  if (LANGUAGES[recall('import-lang')]?.data) { $('lang').value = recall('import-lang'); $('lang').onchange(); }
   $('dir').hidden = $('dir-label').hidden = false;
   $('title').required = true;
   $('title').placeholder = '';
@@ -297,6 +299,7 @@ $('import-form').onsubmit = async (event) => {
   $('import-go').disabled = true;
   try {
     say('Opening…');
+    if (LANGUAGES[$('lang').value]?.data) remember('import-lang', $('lang').value);
     await shelve(files, { title: $('title').value.trim(), lang: $('lang').value, rtl: $('dir').hidden ? undefined : $('dir').value === 'rtl' }, (n, total) => say(`Saving page ${n} of ${total}`));
     $('import-sheet').close();
     drawLibrary();
@@ -1280,8 +1283,8 @@ function pickWay(name) {
   const on = now.way === name;
   $('anki-ways').replaceChildren(...Object.entries(WAYS).map(([id, text]) => { const b = el('button', { type: 'button', textContent: text, onclick: () => pickWay(id) }); b.setAttribute('aria-pressed', id === name); return b; }));
   $('anki-about').textContent = {
-    computer: 'Words you save wait in Vocab until you send them to Anki in one go. They stay in your deck here too.',
-    phone: 'Words you save wait in Vocab. When you’re done reading, send them all at once and Anki opens to take them. They stay in your deck here too.',
+    computer: 'Words you save wait on the rocket in Vocab until you launch them to Anki in one go. They stay in your deck here too.',
+    phone: 'Words you save wait on the rocket in Vocab. When you’re done reading, send them all at once and Anki opens to take them. They stay in your deck here too.',
     file: 'Makes a deck with all your words, pictures and card design. Any Anki can open it, and opening a newer one adds only what’s new.',
   }[name];
   $('anki-computer').hidden = name !== 'computer';

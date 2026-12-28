@@ -52,7 +52,7 @@ export function fieldsOf(w, picture = '') {
     sentence: at < 0 ? safe(w.sentence) : `${safe(w.sentence.slice(0, at))}<mark>${safe(w.seen)}</mark>${safe(w.sentence.slice(at + w.seen.length))}`,
     translation: safe(w.translation),
     picture: picture ? `<img src="${safe(picture)}">` : '',
-    source: safe(w.title ? `${w.title}, page ${w.page}` : ''),
+    source: safe(w.title ? `${w.title}${w.page ? `, page ${w.page}` : ''}` : ''),
   };
 }
 
