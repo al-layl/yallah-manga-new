@@ -27,7 +27,7 @@ Shapes follow **Luma** from [shadcn/ui](https://ui.shadcn.com) (MIT). Kuma is th
 
 Exceptions: site logos, the colored word parts, and whatever is inside people's own books.
 
-- Type: **Instrument Serif** for screen titles, book titles on Home, card headings and rank numbers. System font or Inter for everything else.
+- Type: **Baloo 2** (rounded, 700) for screen titles, book titles on Home, card headings and rank numbers. System font or Inter for everything else.
 - Home: the current cover fills the top and fades into the page, title over the fade, one button. The first page is used so it stays sharp.
 - One soft red card on a screen at most, and the raccoon lives there.
 - No tilts, thick outlines, action lines or doodles. That was too styled.

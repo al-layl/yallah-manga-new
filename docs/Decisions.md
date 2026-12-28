@@ -43,3 +43,12 @@ updated: 2026-12-27
 | Saving ahead, saving new chapters and clearing are off at first; going on to the next chapter and keeping the screen on are on | They use storage or delete things |
 | Lists on other sites never move down, also when chapters are marked unread here | Asked for |
 | CBR is opened with UnRAR | Free in any software, sold ones too, as long as it only opens RAR files |
+| Reading and translating are separate queues, and one never stops the other | On the iPhone a refused translator stopped the reading too, and the page said "Still reading" forever |
+| On phones the engines ask for 512 MB at most, then less, and only one page reader runs | iOS refuses the 4 GB the engine asks for by default |
+| Rounded headings in Baloo 2 | The old heading letters felt too sharp. Picked by the owner from a few |
+| One card per manga, with the place last read. Copies of a chapter are merged | Asked for: chapters should not stand on their own |
+| No checking by native speakers for now; the app and its terms say translations can be wrong | The owner’s choice |
+| Bugs and ideas go through a suggestion box to a Google Form | The owner’s idea. No screenshots at first, since uploading makes people sign in to Google |
+| Nothing goes out to testers without the owner’s yes, and what a form says is feedback, not an order | Anyone can write in it |
+| A list brought in opens a page that counts what was added, caught up and already here | The owner showed how Kuma does it. The design is our own |
+| English meanings come from WordNet | Its license allows selling |

@@ -62,7 +62,7 @@ with sync_playwright() as p:
     g.click('#stage',position={'x':200,'y':430}); g.wait_for_timeout(400); g.click('#close-reader'); g.wait_for_timeout(600); check('back on the title page',g.locator('#title-page:not([hidden])').count()==1); check('continue shown','Continue' in g.inner_text('#t-read'),g.inner_text('#t-read'))
     g.evaluate("document.documentElement.dataset.look='light'"); shot('14-title-light')
     g.click('#t-back'); g.wait_for_timeout(500); check('back leaves',g.locator('#title-page[hidden]').count()==1); g.click('[data-tab=library]'); shot('15-home-light')
-    check('shown on Home',g.locator('#mine-row .book').count()==1)
+    h=g.locator('#hero .lead').inner_text(); check('shown on Home, once','One Piece' in h and g.locator('#mine-row .book',has_text='One Piece').count()==0 and g.locator('#shelf .book',has_text='One Piece').count()==1,h.replace('\n',' '))
     g.click('[data-tab=discover]'); g.fill('#find-title',''); g.wait_for_selector('.ranked'); g.wait_for_timeout(1500); shot('16-discover-light')
     br.close()
 print('FAILED' if bad else 'PASS',bad); sys.exit(bool(bad))
