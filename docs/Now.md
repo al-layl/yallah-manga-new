@@ -34,6 +34,7 @@ Updated 2026-12-27
 - Known words: a ring on chapters, the series sheet, Home and in the reader shows how much of a chapter is made of words the reader logged (`js/known.js`). "I know this" marks a word without a card
 - Page turn: flip, slide, fade or none, and Animations: match this device, on, only fades or off, both under You (`js/turn.js`, `js/motion.js`)
 - iPhone app in `ios/`, built at GitHub: the web files in a web view, with reading and spoken Arabic done by the app's own engine. See [[iPhone app]]
+- Landing page in `site/`, plain files. Not the front page yet: the root `index.html` still leads to `app/`
 
 ## Never tried for real
 - The iPhone app has never been built. Its rules, relay and engine pass their checks on Linux, its screens were only type-checked, and the page works with the engine in a browser. The first run at GitHub is the real test

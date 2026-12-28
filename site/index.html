@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YallaManga</title>
+<meta name="claude:search" content="Landing page for YallaManga, an app for reading manga and books in the language you are learning. A manga page changes from Japanese to Arabic, Spanish or French as you drag a handle down it, and tapping a word saves it. Coral and cream, with a raccoon mascot who steals words. Product website, app homepage.">
+<meta name="description" content="Read manga and books in the language you’re learning. Hold a word to see what it means and keep it.">
+<link rel="icon" href="img/face.webp">
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Baloo 2';src:url(fonts/baloo.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Playpen;src:url(fonts/playpen-arabic.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Comic Neue';src:url(fonts/comic-neue.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{color-scheme:light dark;--page:light-dark(#f8f3e6,#0f0e0c);--card:light-dark(#fffbf2,#1b1916);--dim:light-dark(#efe6d2,#292621);--ink:light-dark(#1d1a17,#f8f3e4);--soft:light-dark(#6b6353,#a9a192);--red:light-dark(#b92e1b,#ff8672);--coral:light-dark(#f69783,#f08a76);--on:#1d1a17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Baloo 2',Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}img{display:block;max-width:100%;height:auto}a{color:inherit}
+.band{padding:clamp(56px,8vw,112px) max(5vw,18px)}.in{max-width:1180px;margin:auto}
+.go{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:99px;background:var(--ink);color:var(--page);font-weight:600;text-decoration:none;transition:transform .2s}
+.go:hover{transform:translateY(-2px)}:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--coral);color:var(--on);position:relative;overflow:clip}
+.top nav{display:flex;align-items:center;gap:clamp(14px,3vw,34px);padding:18px max(5vw,18px);max-width:calc(1180px + 10vw);margin:auto}
+.top nav a{text-decoration:none;font-weight:600;font-size:16px;min-height:44px;display:flex;align-items:center}
+.brand{font:700 23px 'Baloo 2',sans-serif!important;gap:10px;margin-right:auto}.brand img{width:42px}
+.top .go{background:var(--on);color:#fffbf2}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(440px,40vw));gap:clamp(28px,6vw,88px);align-items:center;padding:clamp(8px,2vw,28px) max(5vw,18px) 0;max-width:calc(1180px + 10vw);margin:auto}
+.hero h1{font-size:clamp(40px,6vw,76px);line-height:.98}
+.hero .say{font-size:19px;margin:20px 0 28px;max-width:38ch}
+.ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.ask small{font-size:15px}
+.thief{display:flex;align-items:flex-end;gap:6px;margin-top:clamp(20px,4vw,48px)}
+.thief img{width:clamp(170px,23vw,300px);margin-bottom:-14px;flex:none;transform-origin:50% 100%}
+.thief.grab img{animation:grab .5s}@keyframes grab{35%{transform:scale(1.05,.94)}65%{transform:scale(.97,1.05)}}
+.sack{background:#fffbf2;border-radius:26px;padding:16px 18px;margin-bottom:clamp(40px,8vw,110px);flex:1;max-width:330px}
+.sack b{font:700 21px 'Baloo 2',sans-serif}.sack p{font-size:15px;color:#6b6353}.sack ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:3px;font-size:16px}
+.sack li{display:flex;justify-content:space-between;gap:12px}.sack li b{font:700 18px 'Comic Neue',Playpen,sans-serif}.sack li span{color:#6b6353;text-align:end}
+.desk{padding-bottom:34px;align-self:start}
+.sheet{position:relative;aspect-ratio:900/1283;border-radius:10px;overflow:clip;background:#fff;container-type:inline-size;touch-action:pan-y;user-select:none;-webkit-user-select:none;box-shadow:0 22px 44px -22px #5a1a0c99}
+.sheet>img{position:absolute;inset:0;width:100%;height:100%}
+.new{position:absolute;inset:0;clip-path:inset(0 0 calc(100% - var(--at)) 0)}.new img{width:100%;height:100%}
+.line{position:absolute;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;column-gap:.28em;text-align:center;font:700 var(--s,5cqw)/1.22 'Comic Neue',Playpen,sans-serif;color:#111;transform:translate(-50%,-50%)}
+[lang|=ar] .line,[lang|=ar].line{font-family:Playpen,sans-serif;font-weight:600}
+.line button{all:unset;cursor:pointer;border-radius:.25em;padding:.06em .1em;transition:background .15s}.line button:hover,.line button.had{background:#f4715c}.line button:focus-visible{outline:2px solid #b92e1b}
+.bar{position:absolute;left:0;right:0;top:var(--at);height:44px;margin-top:-22px;cursor:ns-resize;touch-action:none;outline-offset:-4px}
+.bar::before{content:'';position:absolute;inset:20px 0;background:#f4715c}
+.bar::after{content:'';position:absolute;left:26%;top:0;width:44px;height:44px;border-radius:50%;background:#f4715c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1a17' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9l5-5 5 5M7 15l5 5 5-5'/%3E%3C/svg%3E") center/26px no-repeat;border:3px solid #fff}
+.tongues{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tongues button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:0;background:#1d1a171c;color:var(--on);cursor:pointer}.tongues [aria-pressed=true]{background:var(--on);color:#fffbf2}
+.desk>p{font-size:14px;margin-top:12px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.desk{order:2;max-width:460px;width:100%;margin:auto}.thief{display:none}.top nav a:not(.brand,.go){display:none}.top nav .go{min-height:44px;padding:0 18px}.hero .say{margin:14px 0 20px;font-size:18px}.thief.phone{display:flex;margin:18px 0 0}.thief.phone img{width:150px;margin-bottom:-48px}.thief.phone .sack{margin-bottom:6px}}
+@media(min-width:761px){.thief.phone{display:none}}
+</style>
+<header class="top">
+  <nav><a class="brand" href="#top" id="top"><img src="img/face.webp" alt="" width="42" height="34">YallaManga</a><a href="#words">Words</a><a href="#languages">Languages</a><a href="#library">Your library</a><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Open the app</a></nav>
+  <div class="hero">
+    <div>
+      <h1>Read manga in the language you’re learning</h1>
+      <p class="say">Open a page and it’s already in Arabic, Spanish or French. Hold any word to see what it means, and keep it.</p>
+      <div class="ask"><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Try it in your browser</a><small>The iPhone app is on its way.</small></div>
+      <div class="thief"><img src="img/sneak.webp" alt="A raccoon in a hoodie, carrying a sack of words" width="640" height="578"><div class="sack" aria-live="polite"></div></div>
+    </div>
+    <div class="desk">
+      <div class="sheet" id="sheet" style="--at:65%">
+        <img src="img/original.webp" alt="A comic page in Japanese: a rainy city, a girl who forgot her umbrella, and a black cat" width="900" height="1283" draggable="false">
+        <div class="new" id="new"><img src="img/blank.webp" alt="" width="900" height="1283" draggable="false"></div>
+        <div class="bar" id="bar" role="slider" tabindex="0" aria-label="How much of the page is translated" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical" aria-valuenow="65"></div>
+      </div>
+      <div class="tongues" id="tongues" role="group" aria-label="Language of the page"></div>
+      <p>Drag the handle up and down, then tap a word. This is our own sample comic.</p>
+      <div class="thief phone"><img src="img/sneak.webp" alt="" width="640" height="578"><div class="sack"></div></div>
+    </div>
+  </div>
+</header>
+
+<style>
+.phone-pic{border-radius:44px;border:9px solid #1d1a17;background:#1d1a17;width:min(100%,330px);box-shadow:0 0 0 1px light-dark(transparent,#4a443b)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,7vw,110px);align-items:center}
+.pair .phone-pic{justify-self:center}.pair p{font-size:18px;margin-top:18px}
+.bits{display:grid;gap:14px;margin:28px 0 0;padding:0;list-style:none}
+.bits li{display:grid;grid-template-columns:4.4em minmax(0,1fr);align-items:baseline;gap:16px;border-top:2px solid var(--dim);padding-top:12px}
+.bits b{font:600 34px/1.2 Playpen,sans-serif;color:var(--c);text-align:center}
+@media(max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}.pair .phone-pic{width:min(100%,300px)}}
+</style>
+<main>
+<section class="band" id="words"><div class="in pair">
+  <div>
+    <h2>Hold a word and it comes apart</h2>
+    <p>You see the word to learn, what it means here, and what each little piece is doing. This one is <span lang="ar" dir="rtl">بتمطر</span>, “it’s raining”.</p>
+    <ul class="bits">
+      <li style="--c:var(--red)"><b lang="ar">ب</b><span>It happens now, or usually</span></li>
+      <li style="--c:light-dark(#19706b,#63c2bb)"><b lang="ar">ت</b><span>She. In Arabic, the weather is a she</span></li>
+      <li style="--c:var(--ink)"><b lang="ar">مطر</b><span>To rain. This is the word you save</span></li>
+    </ul>
+  </div>
+  <img class="phone-pic" src="img/word.webp" width="640" height="1385" loading="lazy" alt="The app showing the word مطر, to rain, over a comic page, with its pieces explained and an Add to deck button">
+</div></section>
+
+<style>
+.know{background:var(--card)}.know .pair>div{order:2}
+.meter{margin-top:30px;display:grid;gap:10px;font-size:16px}
+.track{display:flex;height:34px;border-radius:99px;overflow:clip;background:var(--dim)}.track i{display:block}.track i:first-child{width:44.4%;background:#f4715c}.track i:last-child{width:33.3%;background:#f4715c80}
+.key{display:grid;grid-template-columns:44.4% 33.3% 1fr;line-height:1.3}.key b{display:block;font:700 24px 'Baloo 2',sans-serif}
+</style>
+<section class="band know"><div class="in pair">
+  <div>
+    <h2>Pick a chapter you can handle</h2>
+    <p>Each chapter shows how many of its words you’ve already saved or marked as known. Only what you log counts, so the number is really yours.</p>
+    <div class="meter"><div class="track" aria-hidden="true"><i></i><i></i></div><div class="key"><span><b>4</b>known</span><span><b>3</b>learning</span><span><b>2</b>new</span></div></div>
+  </div>
+  <img class="phone-pic" src="img/lexis.webp" width="640" height="1385" loading="lazy" alt="A chapter’s word list in the app, 44% known, with a check beside each word">
+</div></section>
+
+<style>
+.cards{background:var(--coral);color:var(--on);overflow:clip;padding-bottom:0!important}
+.cards .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.cards .txt{padding-bottom:clamp(40px,7vw,96px);align-self:center}.cards p{font-size:18px;margin-top:16px}
+.cards .phone-pic{border-bottom:0;border-radius:44px 44px 0 0;aspect-ratio:640/1130;object-fit:cover;object-position:top;box-shadow:none;width:100%}.cards .phone-pic+.phone-pic{margin-top:60px;aspect-ratio:640/1000}
+@media(max-width:860px){.cards .in{grid-template-columns:1fr 1fr;gap:18px}.cards .txt{grid-column:1/-1;padding-bottom:10px}.cards .phone-pic{border-width:6px;border-radius:28px 28px 0 0}}
+</style>
+<section class="band cards"><div class="in">
+  <div class="txt"><h2>Saved words turn into flashcards</h2><p>Each card keeps the sentence and the panel you found it in. Cards come back right before you’d forget them.</p><p>Already use Anki? Send your words there and study in the deck you have.</p></div>
+  <img class="phone-pic" src="img/answer.webp" width="640" height="1385" loading="lazy" alt="A flashcard for مطر with its meaning, sentence and comic panel">
+  <img class="phone-pic" src="img/vocab.webp" width="640" height="1385" loading="lazy" alt="The Vocab tab, with the raccoon in a rocket carrying three words to Anki">
+</div></section>
+
+<style>
+.lang{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);margin-top:clamp(28px,4vw,52px)}
+.lead-l{background:var(--card);border-radius:34px;padding:clamp(24px,3.6vw,44px)}
+.lead-l .big{font:600 clamp(40px,6.4vw,78px)/1.35 Playpen,sans-serif;color:var(--red);text-align:right}
+.lead-l p+p{margin-top:12px}.lang dl{margin:0;display:grid;align-content:center}
+.lang dl div{display:flex;justify-content:space-between;gap:16px;align-items:baseline;border-top:2px solid var(--dim);padding:13px 0}.lang dt{font:700 22px 'Baloo 2',sans-serif}.lang dd{margin:0;text-align:right;color:var(--soft);font-size:16px}
+@media(max-width:760px){.lang{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="languages"><div class="in">
+  <h2>Arabic the way people speak it</h2>
+  <div class="lang">
+    <div class="lead-l"><div class="big" lang="ar" dir="rtl">يلا نروح<br>مع بعض!</div><h3 style="margin:22px 0 10px">Let’s go together!</h3><p>Pages can be in everyday Palestinian or Egyptian, as well as Standard Arabic. Jordanian, Syrian and Lebanese are in beta.</p><p style="color:var(--soft)">Translations are made by your device and can be wrong. You can always see the original line.</p></div>
+    <dl id="others"></dl>
+  </div>
+</div></section>
+
+<style>
+.lib{background:var(--card)}.lib .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(28px,6vw,90px);align-items:start}
+.lib .side img{width:min(260px,60%);margin-top:28px}.lib .side p{margin-top:16px;font-size:18px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:34px clamp(24px,4vw,52px)}.facts p{margin-top:8px;color:var(--soft);font-size:16px}
+@media(max-width:860px){.lib .in{grid-template-columns:minmax(0,1fr)}.lib .side img{width:180px}}@media(max-width:520px){.facts{grid-template-columns:minmax(0,1fr);gap:24px}}
+</style>
+<section class="band lib" id="library"><div class="in">
+  <div class="side"><h2>Bring your own shelf</h2><p>The app starts empty. You add what you have the right to read, and it stays on your device.</p><img src="img/read.webp" alt="The raccoon reading a comic" width="640" height="640" loading="lazy"></div>
+  <div class="facts">
+    <div><h3>Your files</h3><p>CBZ, CBR, ZIP and pictures for manga. EPUB, PDF and TXT for books.</p></div>
+    <div><h3>Your server</h3><p>Komga, Kavita, Calibre, Suwayomi and OPDS libraries, from the iPhone app or the Windows version.</p></div>
+    <div><h3>Your reading lists</h3><p>Bring in your AniList or MyAnimeList list. It moves on by itself when you finish a chapter.</p></div>
+    <div><h3>Works offline</h3><p>Download a language once. After that, saved chapters open and translate without internet.</p></div>
+    <div><h3>No account</h3><p>Nothing to sign up for. Your books, words and cards stay on your device, and you can back them up.</p></div>
+    <div><h3>Reads how you do</h3><p>Right to left, two pages or one long scroll. Pages can flip like paper, slide, fade or stay still.</p></div>
+  </div>
+</div></section>
+
+<style>
+.end{background:var(--coral);color:var(--on);padding-bottom:0!important}.end .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:32px;align-items:end}.end .txt{padding-bottom:clamp(48px,7vw,96px)}.end p{font-size:18px;margin:14px 0 26px}.end .go{background:var(--on);color:#fffbf2}.end img{width:min(100%,400px);justify-self:end;margin-bottom:-10px}
+footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:15px}footer a{min-height:44px;display:inline-flex;align-items:center}footer span{margin-right:auto}footer p{flex-basis:100%;color:#a9a192;font-size:14px;max-width:none}
+@media(max-width:640px){.end .in{grid-template-columns:minmax(0,1fr)}.end .txt{padding-bottom:0}.end img{width:230px}}
+</style>
+<section class="band end"><div class="in"><div class="txt"><h2>Go steal your first word</h2><p>The browser version is an early one, for trying it out. It opens with the sample comic from this page.</p><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Open the app</a></div><img src="img/got.webp" alt="The raccoon, delighted, holding up a word" width="640" height="640" loading="lazy"></div></section>
+</main>
+<footer><div class="in"><span>© 2026 YallaManga</span><a href="https://al-layl.github.io/yallah-manga-new/app/privacy.html">Privacy</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform">Report a bug or share an idea</a><p>YallaManga isn’t made or endorsed by AniList, MyAnimeList, Anki or the libraries named here.</p></div></footer>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  // Where each bubble is on the page, in % of its width and height: middle, and how wide the text may be.
+  const PLACES = [[81.7, 16, 21], [83.8, 46.6, 17.5], [77.6, 81.5, 24]];
+  // Each line is words with their meaning. A word without one is only shown.
+  const TONGUES = [
+    ['ar-PS', 'Palestinian', [['الدنيا|the weather, the world', 'بتمطر|it’s raining', 'اليوم.|today'], ['نسيت|I forgot', 'الشمسية…|the umbrella'], ['يلا|come on, let’s', 'نروح|we go', 'مع|with', 'بعض!|each other']], 6.2],
+    ['ar-EG', 'Egyptian', [['الدنيا|the weather, the world', 'بتمطر|it’s raining', 'النهارده.|today'], ['نسيت|I forgot', 'الشمسية…|the umbrella'], ['يلا|come on, let’s', 'نروح|we go', 'مع|with', 'بعض!|each other']], 6.0],
+    ['es', 'Spanish', [['Hoy|today', 'llueve.|it rains'], ['Olvidé|I forgot', 'el|the', 'paraguas…|umbrella'], ['¡Vámonos|let’s go', 'juntos!|together']], 5.2],
+    ['fr', 'French', [['Il|it', 'pleut|rains', 'aujourd’hui.|today'], ['J’ai|I have', 'oublié|forgotten', 'le|the', 'parapluie…|umbrella'], ['Rentrons|let’s go home', 'ensemble !|together']], 4.6],
+  ];
+  let sack = [];
+  const make = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const plain = (w) => w.replace(/^¡|[.…!]|\s!$/g, '').trim();
+
+  const drawSack = () => {
+    for (const box of document.querySelectorAll('.sack')) {
+      const list = make('ul', {});
+      for (const { word, means, lang } of sack.slice(-3).reverse()) list.append(make('li', {}, make('b', { textContent: word, lang }), make('span', { textContent: means })));
+      box.replaceChildren(make('b', { textContent: sack.length ? `${sack.length} ${sack.length === 1 ? 'word' : 'words'} stolen` : 'The sack is empty' }), sack.length ? list : make('p', { textContent: 'Tap a word on the page and he’ll take it.' }));
+    }
+  };
+  const show = ([lang, , lines, size]) => {
+    $('new').querySelectorAll('.line').forEach((n) => n.remove());
+    lines.forEach((words, i) => {
+      const [x, y, w] = PLACES[i];
+      const line = make('div', { className: 'line', lang, dir: lang.startsWith('ar') ? 'rtl' : 'ltr' });
+      line.style.cssText = `left:${x}%;top:${y}%;width:${w}%;--s:${size * (i === 1 ? 0.7 : 1)}cqw`;
+      for (const pair of words) {
+        const [text, means] = pair.split('|');
+        const word = plain(text);
+        const button = make('button', { type: 'button', textContent: text, title: means, className: sack.some((s) => s.word === word && s.lang === lang) ? 'had' : '' });
+        button.onclick = () => {
+          if (!sack.some((s) => s.word === word && s.lang === lang)) sack.push({ word, means, lang });
+          button.className = 'had';
+          drawSack();
+          for (const t of document.querySelectorAll('.thief')) { t.classList.remove('grab'); void t.offsetWidth; t.classList.add('grab'); }
+        };
+        line.append(button);
+      }
+      $('new').append(line);
+    });
+    for (const b of $('tongues').children) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  };
+  $('tongues').append(...TONGUES.map((t) => { const b = make('button', { type: 'button', textContent: t[1], onclick: () => { show(t); if (at < 40) move(65); } }); b.dataset.lang = t[0]; return b; }));
+
+  let at = 65;
+  const move = (to) => {
+    at = Math.max(0, Math.min(100, to));
+    $('sheet').style.setProperty('--at', `${at}%`);
+    $('bar').setAttribute('aria-valuenow', Math.round(at));
+  };
+  const follow = (e) => { const r = $('sheet').getBoundingClientRect(); move(((e.clientY - r.top) / r.height) * 100); };
+  $('bar').onpointerdown = (e) => { $('bar').setPointerCapture(e.pointerId); $('bar').onpointermove = follow; };
+  $('bar').onpointerup = $('bar').onpointercancel = () => { $('bar').onpointermove = null; };
+  $('bar').onkeydown = (e) => { const by = { ArrowUp: -5, ArrowDown: 5, ArrowLeft: -5, ArrowRight: 5, Home: -100, End: 100 }[e.key]; if (by) { e.preventDefault(); move(at + by); } };
+
+  const OTHERS = [['Spanish', 'Mexico and Spain'], ['French', 'France'], ['Portuguese', 'Brazil'], ['German', 'Germany'], ['English', 'American and British'], ['Japanese', 'beta'], ['Korean', 'beta'], ['Chinese', 'beta']];
+  $('others').innerHTML = OTHERS.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  show(TONGUES[0]);
+  drawSack();
+}
+</script>
+</body>
+</html>

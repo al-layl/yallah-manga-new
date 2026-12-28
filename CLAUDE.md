@@ -8,6 +8,7 @@ Read `docs/Now.md` (state, next steps), `docs/Decisions.md` (what is settled) an
 - `app/`: the app. Plain web files, no build step. `app/README.md` explains each file.
 - `pc/`: the Windows starter (also runs straight from the GitHub download), which serves the app to a phone on the same Wi-Fi. `pc/build.sh` makes the zip.
 - `ios/`: the iPhone app around `app/`, built at GitHub on a Mac. Read `docs/iPhone app.md` first. Never change `reader://app` or `com.allayl.reader`.
+- `site/`: the landing page. All its screens are real and use our own sample comic. Never put other people’s manga on it.
 - `mascot/`: scripts that draw the raccoon, and approved pictures.
 - `tests/`: checks. `setup.sh` once, then `tests/run.sh`.
 - This repo: `al-layl/yallah-manga-new`, **public**, so keep business notes and personal details out of it. GitHub Pages serves it at https://al-layl.github.io/yallah-manga-new/ (root `index.html` leads to `app/`), so a push to `main` updates the live site. The older public `YallaManga` repo is a separate demo and is not used.
