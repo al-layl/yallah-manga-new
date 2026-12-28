@@ -82,6 +82,6 @@ with sync_playwright() as p:
     chapters.append({'id':21,'name':'Vol. 6 Ch. 21','chapterNumber':21,'sourceOrder':21}); chapters.append({'id':22,'name':'Vol. 6 Ch. 22','chapterNumber':22,'sourceOrder':22})
     ev("localStorage.setItem('save-new','on')"); g.click('[data-tab=library]'); g.wait_for_timeout(500); g.click('#bell'); g.wait_for_timeout(300); g.click('#news-check'); g.wait_for_timeout(5000); ok('new chapters are news','2 new chapters' in g.inner_text('#news-list') and g.text_content('#bell-count')=='2',g.inner_text('#news-list')); g.screenshot(path='/tmp/s-news.png')
     names=ev("(async()=>(await (await import('/js/db.js')).all('books')).map(b=>b.part).filter(Boolean).sort())()"); ok('and were saved','Vol. 6 Ch. 21' in names and 'Vol. 6 Ch. 22' in names,names)
-    g.locator('#news-list button').first.click(); g.wait_for_timeout(2500); g.click('#t-back'); g.wait_for_timeout(800); ok('seen, so the bell is quiet',not g.is_visible('#bell-count')); ok('unread count on the cover',g.text_content('#mine-row .unread')=='21',g.text_content('#mine-row .unread')); g.screenshot(path='/tmp/s-home.png')
+    g.locator('#news-list button').first.click(); g.wait_for_timeout(2500); g.click('#t-back'); g.wait_for_timeout(800); ok('seen, so the bell is quiet',not g.is_visible('#bell-count')); ok('unread count on the cover',g.text_content('#shelf .unread')=='21',g.text_content('#shelf .unread')); g.screenshot(path='/tmp/s-home.png')
     b.close()
 print('failed:',bad) if bad else print('all good'); sys.exit(1 if bad else 0)

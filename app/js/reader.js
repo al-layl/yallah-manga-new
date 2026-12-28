@@ -151,6 +151,7 @@ export async function openBook(book, inside = false) {
   if (current?.book !== book) return;
   if (inside) say('');
   setTimeout(() => { if (current?.book === book) app.reading(book); }, 4000);
+  if (translated && !recall('mistakes')) { tell('Translations are made by your device and can have mistakes.'); remember('mistakes', '1'); }
   // The dictionary for the words that can be held now. The other one waits until it is needed.
   loadFonts().then(() => { if (current?.book === book) drawPage(); });
   loadWords(translated ? languageOf(target()) : book.lang).catch(() => {});

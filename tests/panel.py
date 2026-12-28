@@ -21,7 +21,8 @@ with sync_playwright() as p:
     count=lambda:g.text_content('#count')
     def options(): g.evaluate("document.getElementById('options').click()"); g.wait_for_timeout(500)
     def pick(box,text): options(); g.locator(f'#{box} button',has_text=text).click(); g.wait_for_timeout(900)
-    g.locator('#shelf .book',has_text='Storm Night, Chapter 1').click(); g.wait_for_timeout(1200)
+    storm=g.locator('#shelf .book',has_text='Storm Night'); ok('three chapters are one manga',storm.count()==1 and '3 chapters' in storm.inner_text(),storm.all_inner_texts()); storm.click(); g.wait_for_timeout(500); ok('and open as a list',[x.split('\n')[0] for x in g.locator('#series-list li').all_inner_texts()]==['Chapter 1','Chapter 2','Chapter 3'],g.locator('#series-list li').all_inner_texts()); g.screenshot(path='/tmp/p-series.png')
+    g.locator('#series-list button').first.click(); g.wait_for_timeout(1200)
     ok('one page',count()=='1 / 8',count()); options(); g.screenshot(path='/tmp/p-panel.png'); ok('next chapter is known',g.is_enabled('#chapter-after') and not g.is_enabled('#chapter-before')); g.keyboard.press('Escape'); g.wait_for_timeout(300)
     pick('layouts','Two pages'); seen=[count()]
     for _ in range(5): g.keyboard.press('ArrowRight'); g.wait_for_timeout(700); seen.append(count())
@@ -47,6 +48,10 @@ with sync_playwright() as p:
     # reports
     options(); g.click('#report'); g.wait_for_timeout(500); g.screenshot(path='/tmp/p-report.png'); g.locator('#report-lines button').first.click(); g.fill('#report-better','Better words'); g.click('#report-form .go'); g.wait_for_timeout(300); ok('report is kept',g.text_content('#report-count')=='1 report to send'); ok('report text',('Better%3A%20Better%20words' in g.get_attribute('#report-online','href'))); g.keyboard.press('Escape'); g.wait_for_timeout(300)
     g.evaluate("document.getElementById('close-reader').click()"); g.wait_for_timeout(700)
+    ok('Home shows it once, where it was left',g.locator('#hero .lead').count()==1 and 'Storm Night' in g.inner_text('#hero') and 'Chapter 1, page' in g.inner_text('#hero') and g.locator('#continue-row .book',has_text='Storm').count()==0,g.inner_text('#hero').replace('\n',' | ')); g.evaluate("scrollTo(0,0)"); g.wait_for_timeout(300); g.screenshot(path='/tmp/p-home.png')
+    # the same chapter saved twice becomes one
+    g.evaluate("(async()=>{const d=await import('/js/db.js');const b=(await d.all('books')).find(b=>/Tall/.test(b.title));Object.assign(b,{work:'w1',mark:'#1',last:1,opened:5});await d.put('books',b);const p=[];for(let i=0;i<b.pages;i++)p.push(await d.get('pages',b.id+':'+i));const c={...b,id:'copy1',last:6,opened:3};await d.put('books',c);for(const [i,x] of p.entries())await d.put('pages',{...x,id:'copy1:'+i,book:'copy1'})})()"); g.reload(); g.wait_for_selector('.book'); g.wait_for_timeout(1200)
+    left=g.evaluate("(async()=>(await (await import('/js/db.js')).all('books')).filter(b=>/Tall/.test(b.title)).map(b=>[b.id,b.last]))()"); ok('copies are merged at the furthest page',left==[['copy1',6]],left); g.evaluate("(async()=>{const d=await import('/js/db.js');const b=await d.get('books','copy1');b.last=0;delete b.work;delete b.mark;await d.put('books',b)})()"); g.reload(); g.wait_for_selector('.book'); g.wait_for_timeout(800)
     # strip
     g.locator('#shelf .book',has_text='Tall Tower').click(); g.wait_for_timeout(1000); pick('layouts','Scroll'); top=lambda:g.evaluate("document.getElementById('stage').scrollTop")
     ok('all pages in one strip',g.locator('#stage.roll>.leaf:not(#page)').count()==10,count())

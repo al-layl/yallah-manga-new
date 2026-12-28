@@ -39,7 +39,7 @@ A manga and book reader for language learners. OCR, the dictionary and standard 
 - `models/en-ar-dialects/`: English2Dialect by Guy Mor-Lan (MIT), vocabulary trimmed and made 8-bit. Palestinian/Jordanian, Syrian, Lebanese, Egyptian
 - `dict/common.bin`: 9,000 most common words each for English, Japanese, Korean and Chinese, from wordfreq (CC BY-SA 4.0)
 - `vendor/`: Tesseract.js (Apache-2.0), JSZip (MIT), Bergamot (MPL-2.0), ts-fsrs (MIT), node-unrar-js (MIT) with UnRAR by Alexander Roshal (freeware: may open RAR files in any software, not make them)
-- `fonts/`: Inter, Instrument Serif, Playpen Sans Arabic, Comic Neue, all SIL OFL. Nothing is fetched from Google
+- `fonts/`: Inter, Baloo 2, Playpen Sans Arabic, Comic Neue, all SIL OFL. Nothing is fetched from Google
 - `privacy.html`: keep it true whenever the app contacts a new address
 
 There is no build step. Serve the folder with `python3 -m http.server` and open it.

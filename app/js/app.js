@@ -8,7 +8,7 @@ import { setUpReader, openBook, wanted, warmUp } from './reader.js';
 import { openFiles, paginate, guessLanguage, drawCover, byName, BOOK_FILE } from './files.js';
 import { setUpDiscover, drawDiscover, forget, showListed } from './discover.js';
 import { setUpTitle, titleOpen, refreshTitle, workTile, openWork } from './title.js';
-import { loadShelves, added as myTitles, workOf, markOf, markRead, setLevel, shelfFor, change as changeTitle, forgetTitle } from './shelves.js';
+import { loadShelves, added as myTitles, workOf, markOf, markRead, setLevel, shelfFor, unreadIn, change as changeTitle, forgetTitle } from './shelves.js';
 import { levelFrom } from './level.js';
 import { details } from './catalog.js';
 import { nameWords } from './names.js';
@@ -33,6 +33,7 @@ import { openReport, setUpReports, reportsWaiting } from './report.js';
 import { makeBackup, openBackup, restore, leftOff } from './backup.js';
 import { setUpDownloads, drawDownloads, mayFetch } from './downloads.js';
 import { setUpSeries, chaptersOf, comingUp, lookForNew, withNews, dueForLook, lastLook, nameOfMark } from './series.js';
+import { groupsOf, partOf, copiesIn, isFinished, atEnd } from './groups.js';
 import { bringList } from './bring-list.js';
 import { automatic, setAutomatic, sync, choose as chooseTitle, chapterIn } from './progress.js';
 
@@ -67,31 +68,64 @@ function coverOf(book) {
   return img;
 }
 
-const isFinished = (b) => b.opened && b.last >= b.pages - 1 && b.pages > 1;
 const FILTERS = {
   All: () => true,
-  Reading: (b) => b.opened && !isFinished(b),
-  'Not started': (b) => !b.opened,
-  Finished: isFinished,
+  Reading: (g) => g.opened > 0 && !g.done,
+  'Not started': (g) => !g.opened,
+  Finished: (g) => g.done,
 };
 const SORTS = {
   Added: (a, b) => b.added - a.added,
   'Last read': (a, b) => (b.opened || 0) - (a.opened || 0),
-  Title: (a, b) => byName(a.title, b.title),
+  Title: (a, b) => byName(a.name, b.name),
 };
 let filter = 'All';
 let sort = recall('sort') in SORTS ? recall('sort') : 'Added';
 let picked = null; // a Set of book ids while selecting
 
-function bookTile(book, detail) {
-  const done = book.opened ? (book.last + 1) / book.pages : 0;
+/** The manga's own cover when there is one, and its first page when there is not. */
+function faceOf(group) {
+  const own = coverOf(group.at);
+  const { cover } = group.work || {};
+  if (!cover || shutIn()) return own;
+  const img = el('img', { alt: '', referrerPolicy: 'no-referrer', loading: 'lazy' });
+  img.onerror = () => img.replaceWith(own);
+  img.src = cover;
+  return img;
+}
+/** "Chapter 12, page 3 of 20" for a manga with chapters, "Page 3 of 20" for anything else. */
+const placeText = (g) => (g.books.length < 2 ? pageText(g.at) : g.next || !g.at.opened ? `${partOf(g.at)} is next` : `${partOf(g.at)}, page ${g.at.last + 1} of ${g.at.pages}`);
+function groupTile(group, detail, onclick) {
+  const { at, books: all } = group;
   const bar = el('i');
-  bar.style.width = `${done * 100}%`;
-  const tile = el('button', { className: 'book', onclick: () => (picked ? togglePick(book) : openBook(book)) },
-    el('span', { className: 'cover' }, coverOf(book), bar), el('b', { textContent: book.title }), el('small', { textContent: detail }));
-  tile.dataset.book = book.id;
-  if (picked) tile.setAttribute('aria-pressed', picked.has(book.id));
+  bar.style.width = `${at.opened ? ((at.last + 1) / at.pages) * 100 : 0}%`;
+  const tile = el('button', { className: 'book', onclick: () => (picked ? togglePick(group) : onclick ? onclick() : openBook(at)) },
+    el('span', { className: 'cover' }, faceOf(group), bar), el('b', { textContent: group.name }), el('small', { textContent: detail }));
+  const shelf = group.work && shelfFor(group.work.key);
+  const waiting = shelf?.added ? unreadIn(shelf) : 0;
+  if (waiting) tile.firstElementChild.append(el('span', { className: 'unread', textContent: waiting > 999 ? '999+' : waiting, ariaLabel: `${waiting} unread` }));
+  tile.dataset.book = at.id;
+  if (picked) tile.setAttribute('aria-pressed', all.every((b) => picked.has(b.id)));
   return tile;
+}
+/** The chapters of one manga that are on this device. */
+function openSeries(key) {
+  const group = groupsOf(books).find((g) => g.key === key);
+  if (!group) return $('series-sheet').close();
+  $('series-name').textContent = group.name;
+  $('series-list').replaceChildren(...group.books.map((book) => {
+    const bin = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => {
+      if (!(await ask(`Delete “${book.title}” from this device? Saved words stay in Vocab.`))) return;
+      await dropBooks([book]);
+      drawLibrary();
+      openSeries(key);
+    } });
+    bin.setAttribute('aria-label', `Delete ${book.title}`);
+    return el('li', {}, el('button', { onclick: () => { $('series-sheet').close(); openBook(book); } }, partOf(book), el('small', { textContent: [book === group.at && !group.next && book.opened && 'You were here', isFinished(book) ? 'Read' : pageText(book)].filter(Boolean).join(' · ') })), bin);
+  }));
+  $('series-page').hidden = !group.work;
+  $('series-page').onclick = () => { $('series-sheet').close(); openWork(group.work); };
+  if (!$('series-sheet').open) $('series-sheet').showModal();
 }
 // Covers are kept small, so the large one is swapped for the first page itself.
 let large = {};
@@ -109,10 +143,11 @@ function sharpen(book, img) {
   return img;
 }
 // The manga you were in, large, or a way in when there is none.
-function drawHero(book, on) {
-  $('hero').hidden = !on || (!book && books.length > 0 && books.every((b) => b.opened));
+function drawHero(group, on, all) {
+  $('hero').hidden = !on || (!group && all.length > 0 && all.every((g) => g.opened));
   if ($('hero').hidden) return $('hero').replaceChildren();
-  const next = book || books.find((b) => !b.opened);
+  const shown = group || all.find((g) => !g.opened);
+  const next = shown?.at;
   if (!next) {
     $('hero').replaceChildren(el('button', { className: 'lead blank', onclick: () => $('add').click() }, el('i', { className: 'pal', innerHTML: DOODLES.reading }),
       el('span', { className: 'lead-text' }, el('strong', { textContent: 'Bring your first read' }), el('span', { textContent: 'Manga or a book. It opens in the language you’re learning.' }), el('span', { className: 'act' }, el('b', { textContent: 'Add something' })))));
@@ -120,8 +155,8 @@ function drawHero(book, on) {
   }
   const bar = el('i');
   bar.style.width = `${next.opened ? ((next.last + 1) / next.pages) * 100 : 0}%`;
-  const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, sharpen(next, coverOf(next))),
-    el('span', { className: 'lead-text' }, el('strong', { textContent: next.title }), el('span', { className: 'where', textContent: pageText(next) }),
+  const lead = el('button', { className: 'lead', onclick: () => openBook(next) }, el('span', { className: 'art' }, shown.work?.cover ? faceOf(shown) : sharpen(next, coverOf(next))),
+    el('span', { className: 'lead-text' }, el('strong', { textContent: shown.name }), el('span', { className: 'where', textContent: placeText(shown) }),
       el('span', { className: 'act' }, el('b', { textContent: next.opened ? 'Keep reading' : 'Start reading' }), next.opened ? el('span', { className: 'progress' }, bar) : '')));
   lead.dataset.book = next.id;
   $('hero').replaceChildren(lead);
@@ -134,20 +169,24 @@ function drawLibrary() {
   const hour = new Date().getHours();
   $('hello').textContent = hour < 5 ? 'Still up?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const query = $('find-book').value.trim().toLowerCase();
-  const recent = books.filter((b) => b.opened && !isFinished(b)).sort(SORTS['Last read']);
+  const all = groupsOf(books);
+  // A manga is still being read while another of its chapters is waiting here.
+  const recent = all.filter((g) => g.opened && !atEnd(g.at)).sort(SORTS['Last read']);
   const calm = !query && !picked;
-  drawHero(recent[0], calm);
+  drawHero(recent[0], calm, all);
   $('ways').hidden = !calm || books.length > 3 || guiding();
   const mine = myTitles();
   $('mine').hidden = !calm || !mine.length;
   // Home shows what is being read. The rest of a long list has a page of its own.
   const now = mine.filter((t) => !t.state || t.state === 'reading');
-  const first = (now.length ? now : mine).slice(0, 24);
+  const above = new Set(recent.slice(0, 12).map((g) => g.work?.key).filter(Boolean)); // shown once, not twice
+  const first = (now.length ? now : mine).filter((t) => !above.has(t.id)).slice(0, 24);
+  $('mine').hidden ||= !first.length && mine.every((t) => above.has(t.id));
   $('see-titles').hidden = first.length === mine.length;
   $('see-titles').textContent = `See all ${mine.length}`;
   $('mine-row').replaceChildren(...first.map(titleTile));
   $('continue').hidden = recent.length < 2 || !calm;
-  $('continue-row').replaceChildren(...recent.slice(1, 12).map((b) => bookTile(b, pageText(b))));
+  $('continue-row').replaceChildren(...recent.slice(1, 12).map((g) => groupTile(g, placeText(g))));
   const { waiting } = queue(words);
   // At the very start the first steps are all there is to see.
   const start = guiding() && !books.some((b) => b.opened) && books.every((b) => b.title === SAMPLE);
@@ -166,8 +205,8 @@ function drawLibrary() {
     chip.setAttribute('aria-pressed', filter === name);
     return chip;
   }));
-  const shown = books.filter((b) => b.title.toLowerCase().includes(query)).filter(FILTERS[filter]).sort(SORTS[sort]);
-  $('shelf').replaceChildren(...shown.map((b) => bookTile(b, LANGUAGES[b.lang].name)));
+  const shown = all.filter((g) => [g.name, ...(g.work?.names || []), ...g.books.map((b) => b.title)].some((n) => n.toLowerCase().includes(query))).filter(FILTERS[filter]).sort(SORTS[sort]);
+  $('shelf').replaceChildren(...shown.map((g) => (g.books.length > 1 ? groupTile(g, `${g.books.length} chapters`, () => openSeries(g.key)) : groupTile(g, LANGUAGES[g.at.lang].name))));
   if (!shown.length) $('shelf').append(blank('empty', !books.length ? 'Your shelf is empty. Tap + to add manga or a book.' : query ? 'Nothing on your shelf matches that.' : 'Nothing here yet.'));
 
   $('pick').hidden = !books.length;
@@ -176,8 +215,9 @@ function drawLibrary() {
   $('delete-picked').textContent = `Delete ${picked?.size || ''}`;
 }
 
-function togglePick(book) {
-  picked.has(book.id) ? picked.delete(book.id) : picked.add(book.id);
+function togglePick({ books: all }) {
+  const on = !all.every((b) => picked.has(b.id));
+  for (const b of all) on ? picked.add(b.id) : picked.delete(b.id);
   drawLibrary();
 }
 $('pick').onclick = () => { picked = picked ? null : new Set(); drawLibrary(); };
@@ -474,7 +514,7 @@ function saveFrom(wanted, say) {
 }
 async function saveOnce({ source, title, chapter, work }, say) {
   const origin = originOf(source, chapter);
-  let book = books.find((b) => b.origin === origin);
+  let book = books.find((b) => b.origin === origin) || (work && books.find((b) => b.work === work && b.mark === markOf(chapter) && b.lang === (chapter.lang || title.lang || source.lang || b.lang)));
   if (!book) {
     say('Getting the pages…');
     const given = await open(source).pages(chapter);
@@ -579,6 +619,9 @@ function drawWords() {
   const { way: to, lead } = anki.settings();
   const other = !!to && !shutIn();
   const inTheirs = other && lead === 'anki';
+  $('study-first').hidden = !waiting || inTheirs;
+  $('study-first').lastElementChild.textContent = `Study ${many(waiting, 'card')}`;
+  $('study-first').onclick = () => $('study-go').click();
   $('study-go').hidden = !inTheirs && !waiting;
   $('study-go').textContent = inTheirs ? 'Study in Anki' : other ? 'Study here' : 'Study';
   $('study-here').hidden = !other || (inTheirs && !waiting);
@@ -1709,6 +1752,11 @@ async function repair(book) {
   }
 }
 for (const book of books.filter((b) => !b.bytes)) await repair(book);
+for (const { keep, drop } of copiesIn(books)) {
+  keep.done ||= drop.some((b) => b.done);
+  await put('books', keep);
+  await dropBooks(drop);
+}
 
 let greeted = books.length > 0;
 try { greeted ||= !!localStorage.getItem('sample-added'); } catch { /* no storage */ }
@@ -1727,6 +1775,6 @@ await finishMal();
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
 setTimeout(listsSoon, 4000);
-setTimeout(() => warmUp(books.filter((b) => b.opened && !b.done).sort(SORTS['Last read'])[0] || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
+setTimeout(() => warmUp(groupsOf(books).filter((g) => g.opened && !atEnd(g.at)).sort(SORTS['Last read'])[0]?.at || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

@@ -50,6 +50,7 @@
 
   <section id="vocab" class="screen" hidden>
     <header><h1>Vocab</h1><div class="tools"><button id="vocab-design" class="pill">Cards</button><button id="vocab-anki" class="pill">Anki</button></div></header>
+    <button id="study-first" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="13" height="15" rx="3"/><path d="M4 8v10a3 3 0 0 0 3 3h9"/></svg><span></span></button>
     <div id="stash">
       <section id="rocket" aria-label="Words for Anki">
         <div id="rocket-art"></div>
@@ -111,7 +112,7 @@
       <button class="set" id="you-reports" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2 4 2 4H6"/></svg><span>Translation reports<small id="reports-state"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <a class="set" id="you-privacy" href="privacy.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><span>Privacy<small>Nothing you read or save is sent to us</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
     </div></section>
-    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words and spelling: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: PP-OCRv6 by PaddlePaddle, trimmed for this app, and Tesseract, both Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT, with Inter and Instrument Serif, SIL Open Font License. CBR files: UnRAR by Alexander Roshal, through node-unrar-js, MIT. Where the anime ends: MangaUpdates. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
+    <details><summary>Credits</summary><p class="note">Dictionaries: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a> by the Electronic Dictionary Research and Development Group, CC-CEDICT and English Wiktionary, prepared by Langle, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened for this app. Translation: Mozilla Firefox Translations and Bergamot, MPL 2.0. Spoken Arabic: English2Dialect by Guy Mor-Lan, MIT, run by ONNX Runtime, MIT. Traditional Chinese: opencc-js, MIT, with OpenCC data, Apache 2.0. Common words and spelling: wordfreq by Robyn Speer, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, shortened. Lettering: Playpen Sans Arabic by TypeTogether and Comic Neue by Craig Rozynski, SIL Open Font License. Titles and covers: AniList. Text reading: PP-OCRv6 by PaddlePaddle, trimmed for this app, and Tesseract, both Apache 2.0. Flashcards: ts-fsrs, MIT. Look: Luma style by shadcn/ui, MIT, with Inter and Baloo 2, SIL Open Font License. CBR files: UnRAR by Alexander Roshal, through node-unrar-js, MIT. Where the anime ends: MangaUpdates. Deck files: sql.js, MIT. Site logos: Simple Icons; they belong to their owners, who have no part in this app. PDF: PDF.js, Apache 2.0.</p></details>
   </section>
 
   <section id="tracking" class="screen" hidden>
@@ -236,6 +237,12 @@
 <dialog id="chapters-sheet" class="sheet" aria-label="Chapters">
   <div class="top"><h2>Chapters</h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="chapters-list"></div>
+</dialog>
+
+<dialog id="series-sheet" class="sheet" aria-label="Chapters on this device">
+  <div class="top"><h2 id="series-name"></h2><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <ul id="series-list"></ul>
+  <button id="series-page" class="wide">See the whole manga</button>
 </dialog>
 
 <dialog id="far-sheet" class="sheet" aria-label="How far have you read?">
