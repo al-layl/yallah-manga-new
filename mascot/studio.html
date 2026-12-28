@@ -41,12 +41,12 @@ p{margin:6px 0 0;color:var(--soft)}
 const $=(i)=>document.getElementById(i);
 const FUR={grey:['#a99e90','#8f8476','#4a3a33'],warm:['#b8a088','#9c846c','#4d382c'],dark:['#837b74','#6b645e','#352c29'],coral:['#f4644c','#d94f39','#3f2d28']};
 const HOOD={charcoal:['#3b3635','#2b2726'],coral:['#f4644c','#d64c36'],cream:['#f0dcb2','#d9c190'],navy:['#33425f','#253149'],green:['#4c6a55','#394f40']};
-const BASE={pose:'sack',mouth:'smirk',head:100,eyes:100,lids:35,slant:42,ears:100,cheeks:50,chub:60,width:100,legs:80,tail:100,outline:0,fur:'grey',hoodie:'charcoal',back:'#f69783'};
-const STARTS={'Chubby':{},'Slimmer':{chub:15,legs:100},'Extra round':{chub:100,legs:66,head:104,cheeks:35},'Cuter':{chub:80,head:112,eyes:122,lids:0,slant:20,cheeks:25,legs:80,mouth:'cat',width:96},'Slyer':{chub:30,head:96,eyes:92,lids:62,slant:85,cheeks:75,legs:112,mouth:'fang'},'With outline':{outline:7}};
+const BASE={pose:'sack',mouth:'smirk',head:100,eyes:100,lids:35,slant:42,ears:100,cheeks:75,chub:60,width:100,legs:80,tail:100,outline:0,fur:'grey',hoodie:'charcoal',back:'#f69783'};
+const STARTS={'Chubby':{},'Slimmer':{chub:15,legs:100},'Extra round':{chub:100,legs:66,head:104,cheeks:55},'Cuter':{chub:80,head:112,eyes:122,lids:0,slant:20,cheeks:40,legs:80,mouth:'cat',width:96},'Slyer':{chub:30,head:96,eyes:92,lids:62,slant:85,cheeks:100,legs:112,mouth:'fang'},'With outline':{outline:7}};
 let s={...BASE};
-try{const k=JSON.parse(localStorage.getItem('raccoon-2')||'null');if(k)s={...s,...k}}catch{}
+try{const k=JSON.parse(localStorage.getItem('raccoon-3')||'null');if(k)s={...s,...k}}catch{}
 const D='#3a2c27',C='#fff6e6',K='#f4644c';
-const MASK='M508 500C480 372 396 292 268 292C150 292 62 366 -40 452L-60 716C130 730 330 706 440 610C486 570 516 540 508 500Z';
+const MASK='M508 500C480 372 396 292 268 292C150 292 62 366 -140 520L-320 640L-320 716C130 730 330 706 440 610C486 570 516 540 508 500Z';
 const mir=(x)=>x+`<g transform="translate(1024 0) scale(-1 1)">${x}</g>`;
 
 function draw(){
@@ -85,10 +85,13 @@ function draw(){
   if(s.pose==='hug')o+=sack(400,top+134,.92,0)+[-1,1].map((g)=>arm(`M${400+g*(sh-6)} ${top+50}C${400+g*(mid+30)} ${top+96} ${400+g*(mid+16)} ${top+172} ${400+g*62} ${top+168}`,78)).join('');
   // head, drawn at the logo's size and scaled down
   const c=s.cheeks/50, e=s.ears/100, q=w*inv, P=(d,col)=>`<path d="${d}" fill="${col}" ${w?`stroke="${D}" stroke-width="${q}" stroke-linejoin="round"`:''}/>`;
-  const j=34*ch, H=`M512 40C716 40 ${880+j*.4} 140 ${946+j*.5} 320C${970+j*.5} 396 ${1000+26*c} 500 ${1004+60*c} 596C${1000+20*c} 622 ${989+j*.4} 640 ${976+j*.6} 660C${950+j} 700 ${930+j} 730 ${900+j} 752C${800+j*.6} ${832+j*.4} 650 ${846+j*.5} 512 ${846+j*.5}C374 ${846+j*.5} ${224-j*.6} ${832+j*.4} ${124-j} 752C${94-j} 730 ${74-j} 700 ${48-j*.6} 660C${35-j*.4} 640 ${24-20*c} 622 ${20-60*c} 596C${24-26*c} 500 ${54-j*.5} 396 ${78-j*.5} 320C${144-j*.4} 140 308 40 512 40Z`;
+  // Half of the head, from the top to the chin: brow, long cheek point, notch, small point, jaw. The other half is its mirror.
+  const j=34*ch, half=[[204,40],[880-512+j*.4,140],[944-512+j*.5,316],[456+j*.5,392],[486+16*c,512],[528+92*c,604],[506+50*c,612],[474+24*c,620],[448+j*.4,622],[462+j*.4,664],[474+22*c,694],[486+46*c,738],[456+22*c,752],[426+j*.5,756],[392+j*.7,764],[300+j*.6,828+j*.4],[150,848+j*.5],[0,848+j*.5]];
+  const at=(p,g)=>`${512+g*p[0]} ${p[1]}`, back=[[0,40],...half].reverse();
+  const H=`M512 40C${half.map((p)=>at(p,1)).join(' ')}C${back.slice(1).map((p)=>at(p,-1)).join(' ')}Z`;
   let h=mir(`<g transform="translate(230 200) scale(${e}) translate(-230 -200)">`+P('M112 372C44 220 22 40 96 -58C140 -112 236 -66 312 22C356 72 388 108 420 150Z',fur)+`<path d="M150 260C108 160 96 50 130 6C160 -20 226 22 280 90C300 116 316 140 330 166Z" fill="${mask}"/></g>`);
   h+=P(H,fur)+`<clipPath id="h"><path d="${H}"/></clipPath><g clip-path="url(#h)"><path d="M388 30L636 30C622 190 590 340 512 440C434 340 402 190 388 30Z" fill="${deep}"/>`;
-  h+=mir(`<path d="${MASK}" fill="${C}" stroke="${C}" stroke-width="112" stroke-linejoin="round"/>`)+`<path d="M-60 740C200 730 400 660 512 560C624 660 824 730 1084 740L1084 900L-60 900Z" fill="${C}"/>`+mir(`<path d="${MASK}" fill="${mask}"/>`)+`<path d="M512 440C590 520 700 590 706 690C700 790 610 860 512 860C414 860 324 790 318 690C324 590 434 520 512 440Z" fill="${C}"/></g>`;
+  h+=mir(`<path d="${MASK}" fill="${C}" stroke="${C}" stroke-width="112" stroke-linejoin="round"/>`)+`<path d="M-320 740C200 730 400 660 512 560C624 660 824 730 1344 740L1344 900L-320 900Z" fill="${C}"/>`+mir(`<path d="${MASK}" fill="${mask}"/>`)+`<path d="M512 440C590 520 700 590 706 690C700 790 610 860 512 860C414 860 324 790 318 690C324 590 434 520 512 440Z" fill="${C}"/></g>`;
   h+=P('M394 96C388 44 380 10 366 -18C402 -14 428 -2 446 16C450 -18 462 -44 484 -72C508 -48 522 -22 528 6C544 -20 564 -40 592 -56C596 -26 596 0 594 22C612 10 632 4 660 2C644 30 634 60 630 96C600 130 424 130 394 96Z',deep);
   const r=112*s.eyes/100, lid=s.lids/100*r*1.25, sl=s.slant/100*r*.62;
   const eye=(x,g)=>`<circle cx="${x}" cy="502" r="${r}" fill="${C}"/><circle cx="${x+r*.2}" cy="${502+r*.08}" r="${r*.63}" fill="${D}"/><circle cx="${x+r*.44}" cy="${502-r*.17}" r="${r*.2}" fill="${C}"/><clipPath id="e${x}"><circle cx="${x}" cy="502" r="${r+4}"/></clipPath><path clip-path="url(#e${x})" d="M${x-r*1.2} ${490-r*1.3}L${x+r*1.2} ${490-r*1.3}L${x+r*1.2} ${502-r+lid+g*sl*(lid||s.slant>30?1:0)}L${x-r*1.2} ${502-r+lid-g*sl*(lid||s.slant>30?1:0)}Z" fill="${mask}"/>`;
@@ -104,7 +107,7 @@ function draw(){
   for(const b of document.querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',String(s[b.dataset.k])===b.dataset.v);
   for(const i of document.querySelectorAll('input')){i.value=s[i.id.slice(2)];i.nextElementSibling.textContent=s[i.id.slice(2)]}
 }
-function set(more){s={...s,...more};draw();try{localStorage.setItem('raccoon-2',JSON.stringify(s))}catch{}}
+function set(more){s={...s,...more};draw();try{localStorage.setItem('raccoon-3',JSON.stringify(s))}catch{}}
 const btn=(box,k,v,text,color)=>{const b=document.createElement('button');b.type='button';b.dataset.k=k;b.dataset.v=v;if(color){b.className='dot';b.style.setProperty('--c',color);b.setAttribute('aria-label',text);b.title=text}else b.textContent=text;b.onclick=()=>set({[k]:v});$(box).append(b)};
 for(const [n,v] of Object.entries(STARTS)){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>set({...BASE,back:s.back,pose:s.pose,...v});$('starts').append(b)}
 for(const [v,t] of [['sack','Sack in hand'],['shoulder','Sack on his back'],['hug','Hugging it'],['stand','Just standing'],['wave','Waving']])btn('pose','pose',v,t);
@@ -112,7 +115,7 @@ for(const [v,t] of [['smirk','Smirk'],['cat','Cat smile'],['fang','Grin and fang
 for(const v in FUR)btn('fur','fur',v,v,FUR[v][0]);for(const v in HOOD)btn('hoodie','hoodie',v,v,HOOD[v][0]);
 for(const [v,t] of [['#f69783','coral'],['#f8f3e6','cream'],['#17161a','dark']])btn('backs','back',v,t,v);
 const range=(box,k,t,a,b)=>{const l=document.createElement('label');l.innerHTML=`<span>${t}</span><input type="range" id="r-${k}" min="${a}" max="${b}"><output></output>`;l.querySelector('input').oninput=(e)=>set({[k]:+e.target.value});$(box).append(l)};
-range('face','head','Head size',80,130);range('face','eyes','Eye size',70,135);range('face','lids','Sleepy eyelids',0,90);range('face','slant','Sly slant',0,100);range('face','ears','Ear size',70,135);range('face','cheeks','Pointy cheeks',0,100);
+range('face','head','Head size',80,130);range('face','eyes','Eye size',70,135);range('face','lids','Sleepy eyelids',0,90);range('face','slant','Sly slant',0,100);range('face','ears','Ear size',70,135);range('face','cheeks','Sharp cheeks',0,140);
 range('body','chub','Chubby',0,110);range('body','width','Body width',80,125);range('body','legs','Leg length',55,150);range('body','tail','Tail size',65,130);range('body','outline','Outline',0,12);
 $('copy').onclick=async()=>{const b=$('copy');try{await navigator.clipboard.writeText('Raccoon: '+$('code').value);b.textContent='Copied'}catch{$('code').select();b.textContent='Select and copy the text'}setTimeout(()=>{b.textContent='Copy settings'},1800)};
 draw();
