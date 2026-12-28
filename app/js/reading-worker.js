@@ -9,7 +9,8 @@ let finder;
 let reader;
 let letters;
 
-async function start({ find, read, letters: given }) {
+async function start({ find, read, letters: given, engine }) {
+  if (engine) ort.env.wasm.wasmBinary = engine;
   letters = given;
   if (find) finder = await ort.InferenceSession.create(new Uint8Array(find), options);
   reader = await ort.InferenceSession.create(new Uint8Array(read), options);

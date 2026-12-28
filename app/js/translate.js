@@ -1,6 +1,7 @@
 // Page translation on the device. Models are fetched once, then kept in storage.
 // Everything goes through English: Japanese to Arabic is ja-en, then en-ar.
 import { get, put, all, remove } from './db.js';
+import { keptFiles } from './kept-files.js';
 import { spokenLetter, languageOf } from './dialects.js';
 import { readyRules, regional } from './dialect-rules.js';
 import { hideNames, standIns } from './names.js';
@@ -110,7 +111,7 @@ async function prepareSpeaker(files) {
     error ? waiting?.reject(new Error(error)) : waiting?.resolve(result);
   };
   speaker.onerror = () => hush();
-  try { await speak('start', { files }); } catch (error) { hush(); throw error; }
+  try { const { engine } = await keptFiles(['engine']); await speak('start', { files, engine }); } catch (error) { hush(); throw error; }
 }
 const SENTENCE = /[^.!?…]+[.!?…]*["”’]?\s*/g;
 /** English lines into spoken Arabic. The model was taught one sentence at a time, so it is asked that way.
@@ -145,8 +146,14 @@ async function sayIn(letter, lines) {
     return { text: best.join(' '), short: short.join(' ') };
   });
 }
-/** Gets the engine and models ready. `onProgress(mb, totalMb)` runs while downloading. */
-export async function prepare(steps, onProgress = () => {}) {
+/** Gets the engine and models ready. `onProgress(mb, totalMb)` runs while downloading.
+ *  Asked twice at once, for the page and ahead of it, the second waits for the first. */
+let preparing = Promise.resolve();
+export function prepare(steps, onProgress) {
+  preparing = preparing.catch(() => {}).then(() => makeReady(steps, onProgress));
+  return preparing;
+}
+async function makeReady(steps, onProgress = () => {}) {
   const pairs = plain(steps);
   const spoken = steps.includes(SPOKEN);
   const ready = () => !pairs.length || (!!worker && loaded === pairs.join());

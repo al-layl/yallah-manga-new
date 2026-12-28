@@ -4,7 +4,7 @@ import { LANGUAGES } from './ocr.js';
 import { TARGETS } from './dialects.js';
 import { installed, uninstall, SPOKEN } from './translate.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
-import { setUpReader, openBook, wanted } from './reader.js';
+import { setUpReader, openBook, wanted, warmUp } from './reader.js';
 import { openFiles, paginate, guessLanguage, drawCover, byName, BOOK_FILE } from './files.js';
 import { setUpDiscover, drawDiscover, forget, showListed } from './discover.js';
 import { setUpTitle, titleOpen, refreshTitle, workTile, openWork } from './title.js';
@@ -1621,5 +1621,6 @@ navigator.storage?.persist?.().catch(() => {});
 await finishMal();
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
+setTimeout(() => warmUp(books.filter((b) => b.opened && !b.done).sort(SORTS['Last read'])[0] || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

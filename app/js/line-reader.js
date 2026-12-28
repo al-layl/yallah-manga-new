@@ -1,10 +1,10 @@
 // Reads a comic page line by line: finds every line of lettering, reads it, and puts the lines of one bubble together.
+import { keptFiles } from './kept-files.js';
 import { findBubbles } from './ocr.js';
 import { roomFor } from './text-finder.js';
 import { loadCommon, loadSpelling, isKnown, mendEnglish, worthSaying } from './read-fix.js';
 
 const url = (path) => new URL(path, document.baseURI).href;
-const bytes = async (path) => { const res = await fetch(url(path)); if (!res.ok) throw new Error('The text reader did not load'); return res.arrayBuffer(); };
 let team = []; // two workers where there are cores to spare, so a page takes half as long
 let calls = new Map();
 let count = 0;
@@ -16,16 +16,19 @@ function stop(error) {
 }
 const call = (type, data, transfer = [], who = 0) => new Promise((resolve, reject) => { const id = ++count; calls.set(id, { resolve, reject }); team[who].postMessage({ id, type, ...data }, transfer); });
 let ready = null;
-function prepare() {
+let news = () => {};
+/** Starts the reader before it is needed. `onProgress(mb, total)` runs while its files download. */
+export function prepare(onProgress = null) {
+  if (onProgress) news = onProgress;
   ready ||= (async () => {
-    const [find, read, letters] = await Promise.all([bytes('models/reading/find.bin'), bytes('models/reading/latin.bin'), fetch(url('models/reading/latin.json')).then((r) => r.json())]);
+    const [{ find, read, engine }, letters] = await Promise.all([keptFiles(['find', 'read', 'engine'], (mb, total) => news(mb, total)), fetch(url('models/reading/latin.json')).then((r) => r.json())]);
     team = Array.from({ length: navigator.hardwareConcurrency > 3 ? 2 : 1 }, () => {
       const worker = new Worker(url('js/reading-worker.js'), { type: 'module' });
       worker.onmessage = ({ data: { id, result, error } }) => { const w = calls.get(id); calls.delete(id); error ? w?.reject(new Error(error)) : w?.resolve(result); };
       worker.onerror = (event) => { ready = null; stop(new Error(event.message || 'The text reader stopped')); };
       return worker;
     });
-    await Promise.all(team.map((_, i) => call('start', { find: i ? null : find, read, letters }, [], i)));
+    await Promise.all(team.map((_, i) => call('start', { find: i ? null : find, read, letters, engine }, [], i)));
   })().catch((error) => { ready = null; stop(error); throw error; });
   return ready;
 }

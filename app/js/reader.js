@@ -3,6 +3,7 @@
 import { put, get } from './db.js';
 import { showBlob, decode } from './picture.js';
 import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
+import { prepare as wakeReader } from './line-reader.js';
 import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
@@ -159,6 +160,7 @@ export async function openBook(book, inside = false) {
   } else if (!readable() && !possible) say(`There is no offline ${LANGUAGES[book.lang].name} translator yet, so this is the original.`);
   else if (translated && warningFor(target()) && recall('warned') !== target()) { say(warningFor(target())); remember('warned', target()); }
   else if (!recall('held')) say('Hold a word to look it up. Tap the middle for controls.');
+  wake(book);
   keepReady();
 }
 
@@ -537,6 +539,9 @@ async function drawPanel() {
   const { book } = current;
   choices('layouts', LAYOUTS, layoutOf(book), (v) => { $('options-sheet').close(); setLayout(v); });
   choices('paces', PACES, pace || 'off', (v) => { $('options-sheet').close(); setPace(v); if (v !== 'off') { showControls(false); say('Hands-free is on. Tap the middle to pause it'); } });
+  const took = current.page.took || {};
+  const time = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  $('took').textContent = [took.read && `read in ${time(took.read)}`, took.translate && `translated in ${time(took.translate)}`].filter(Boolean).join(', ').replace(/^./, (c) => `This page was ${c}`);
   $('panel-title').textContent = book.part || book.title;
   const mine = app.titleOf(book);
   $('kept-row').hidden = !mine;
@@ -648,37 +653,49 @@ $('reread').onclick = pickOption(() => { current.page.v = 0; current.page.bubble
 
 /* ---------- Reading and translating, a little ahead of the reader ---------- */
 
-let running = false;
-let again = false;
 let failed = false; // stop trying until the reader asks
 
 // Offline translations also carry their word matches, which older saves do not have.
 const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION;
+const isRead = (page) => page.v === PAGE_VERSION || page.text;
+const readsLines = (book) => book.lang === 'en' && !book.text;
 
-async function nextJob() {
+// Reading and translating run side by side, each in an engine of its own: while one page is
+// translated the next is already being read.
+const LANES = {
+  read: (page, book) => (isRead(page) ? null : () => readText(page, book)),
+  translate: (page, book, to) => (translated && isRead(page) && page.bubbles.some((b) => !isDone(b, to)) ? () => translatePage(page, book, to) : null),
+};
+async function nextJob(lane) {
   const { book, index } = current;
   const to = target();
   const ahead = 3;
   for (let i = index; i <= Math.min(index + ahead + (current.shown || 1) - 1, book.pages - 1); i++) {
     const page = await pageAt(i);
-    if (!page) continue;
-    if (page.v !== PAGE_VERSION && !page.text) return () => readText(page, book);
-    if (translated && page.bubbles.some((b) => !isDone(b, to))) return () => translatePage(page, book, to);
+    if (!page || !current) continue;
+    const job = LANES[lane](page, book, to);
+    if (job) return job;
+    // Nothing is translated ahead of a page that is still being read.
+    if (lane === 'translate' && !isRead(page)) return null;
   }
   return null;
 }
 
-async function keepReady() {
-  again = true;
-  if (running) return;
-  running = true;
+const busy = { read: false, translate: false };
+const again = { read: false, translate: false };
+const keepReady = () => { run('read'); run('translate'); };
+async function run(lane) {
+  again[lane] = true;
+  if (busy[lane]) return;
+  busy[lane] = true;
   try {
-    while (again && current?.page && !failed) {
-      again = false;
-      const job = await nextJob();
+    while (again[lane] && current?.page && !failed) {
+      again[lane] = false;
+      const job = await nextJob(lane);
       if (!job) continue;
       await job();
-      again = true;
+      again[lane] = true;
+      if (lane === 'read') run('translate');
     }
   } catch (error) {
     console.error(error);
@@ -688,14 +705,32 @@ async function keepReady() {
         : 'Translation did not work this time. Check your connection and free space, then choose Translated in the options.', true);
     }
   } finally {
-    running = false;
+    busy[lane] = false;
   }
+}
+/** Starts the engines for the book that will most likely be opened next. Nothing is downloaded for it. */
+export async function warmUp(book) {
+  if (!book || current || !readsLines(book) || sameLanguage(book.lang, target())) return;
+  const pairs = route(book.lang, target());
+  if (!canTranslate(pairs) || await megabytesNeeded(pairs)) return; // never used here yet
+  await wakeReader();
+  if (!current) await prepare(pairs);
+}
+/** Wakes the engines while the book is still opening. A translator that has to be downloaded waits until it is asked for. */
+async function wake(book) {
+  const first = await get('pages', `${book.id}:${Math.min(book.last, book.pages - 1)}`).catch(() => null);
+  if (!first || current?.book !== book) return;
+  if (readsLines(book) && !isRead(first)) wakeReader((mb, total) => { if (current?.page && !isRead(current.page)) say(`Getting the page reader ready: ${mb} of ${total} MB, once`, true); }).catch(() => {});
+  if (!translated || (isRead(first) && first.bubbles.every((b) => isDone(b, target())))) return;
+  const pairs = route(book.lang, target());
+  if (!(await megabytesNeeded(pairs)) && current?.book === book && translated) prepare(pairs).catch(() => {});
 }
 
 const isCurrent = (page) => current?.page === page;
 
 async function readText(page, book) {
   if (isCurrent(page)) say('Reading the page…', true);
+  const began = performance.now();
   try {
     const picture = await decode(page.blob);
     try {
@@ -707,6 +742,7 @@ async function readText(page, book) {
     throw Object.assign(new Error('Reading failed'), { reading: true, cause: error });
   }
   page.v = PAGE_VERSION;
+  page.took = { read: performance.now() - began };
   await put('pages', page);
   if (sheetOf(page)) drawSheet(sheetOf(page));
   if (!isCurrent(page)) return;
@@ -715,15 +751,25 @@ async function readText(page, book) {
 
 async function translatePage(page, book, to) {
   const todo = page.bubbles.filter((b) => !isDone(b, to));
-  const texts = todo.map((b) => b.text);
-  if (isCurrent(page)) say('Translating…', true);
+  const news = (text) => { if (isCurrent(page)) say(text, true); };
+  news('Translating…');
   const pairs = route(book.lang, to);
-  await prepare(pairs, (mb, total) => say(`Getting your translator: ${mb} of ${total} MB`, true));
+  await prepare(pairs, (mb, total) => news(`Getting your translator: ${mb} of ${total} MB`));
   await loadFonts();
-  const results = await translateBubbles(pairs, texts, to, await app.names(book).catch(() => null));
-  const lines = results.map((x) => x.text);
-  todo.forEach((b, i) => { b.matches = { ...b.matches, [to]: { english: results[i].english, words: results[i].words, short: results[i].short, edition: EDITION } }; });
-  todo.forEach((b, i) => { b.translations = { ...b.translations, [to]: lines[i] }; });
+  const names = await app.names(book).catch(() => null);
+  const began = performance.now();
+  // A few at a time, so the first bubbles can be read while the rest are still being done.
+  const few = book.text ? 12 : 3;
+  for (let i = 0; i < todo.length; i += few) {
+    const some = todo.slice(i, i + few);
+    const results = await translateBubbles(pairs, some.map((b) => b.text), to, names);
+    some.forEach((b, k) => {
+      b.matches = { ...b.matches, [to]: { english: results[k].english, words: results[k].words, short: results[k].short, edition: EDITION } };
+      b.translations = { ...b.translations, [to]: results[k].text };
+    });
+    if (target() === to && sheetOf(page) && i + few < todo.length) { news('Translating…'); drawSheet(sheetOf(page)); }
+  }
+  page.took = { ...page.took, translate: performance.now() - began };
   await put('pages', page);
   if (sheetOf(page)) drawSheet(sheetOf(page));
   if (!isCurrent(page)) return;

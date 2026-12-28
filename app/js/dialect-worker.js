@@ -16,7 +16,8 @@ let pieces; // piece -> [id, score]
 let shown; // id -> piece
 let longest = 0;
 
-async function start({ encoder: e, decoder: d, vocab }) {
+async function start({ encoder: e, decoder: d, vocab }, engine) {
+  if (engine) ort.env.wasm.wasmBinary = engine;
   const { source, target } = JSON.parse(new TextDecoder().decode(vocab));
   pieces = new Map(source.map(([piece, score], id) => [piece, [id, score]]).slice(3));
   longest = Math.max(...source.map(([piece]) => piece.length));
@@ -113,7 +114,7 @@ async function run(line) {
 self.onmessage = async ({ data: { id, type, ...rest } }) => {
   try {
     let result = null;
-    if (type === 'start') await start(rest.files);
+    if (type === 'start') await start(rest.files, rest.engine);
     if (type === 'translate') {
       result = [];
       for (const line of rest.lines) result.push(await run(line));
