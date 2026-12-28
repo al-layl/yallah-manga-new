@@ -11,6 +11,7 @@ def face(fur,deep,mask,eyes,mouth):
     o+=f'<path d="M512 440C590 520 700 590 706 690C700 790 610 830 512 830C414 830 324 790 318 690C324 590 434 520 512 440Z" fill="{C}"/>'
     e=lambda x,look:f'<circle cx="{x}" cy="502" r="112" fill="{C}"/><circle cx="{x+look}" cy="512" r="70" fill="{D}"/><circle cx="{x+look+26}" cy="484" r="22" fill="{C}"/>'
     lid=lambda x,s,h=0:f'<clipPath id="l{x}"><circle cx="{x}" cy="502" r="116"/></clipPath><path clip-path="url(#l{x})" d="M{x-150} 330L{x+150} 330L{x+150} {(478 if s>0 else 426)-h}L{x-150} {(426 if s>0 else 478)-h}Z" fill="{mask}"/>'
+    if eyes=='round': o+=e(272,24)+e(752,24)
     if eyes=='wide': o+=e(272,22)+e(752,-22)
     if eyes=='sly': o+=e(272,26)+lid(272,1,14)+e(752,26)+lid(752,-1,14)
     if eyes=='raised': o+=e(272,26)+e(752,26)+lid(752,-1)
@@ -25,7 +26,7 @@ def sack(bag,shade,ink,arm,paw,tie):
     f=lambda x,y,r:f'<rect x="{x}" y="{y}" width="150" height="66" rx="33" transform="rotate({r} {x+75} {y+33})" fill="{paw}"/>'
     return o+f'<path d="M452 846C478 828 520 822 560 832L600 850L600 1000C560 1034 490 1030 450 1010Z" fill="{paw}"/>'+f(500,832,10)+f(512,892,4)+f(500,950,-4)
 GREY=('#a99e90','#8f8476','#4a3a33'); RED=('#f4644c','#d94f39','#3f2d28')
-OPT=[('A','Sly, natural grey',face(*GREY,'sly',SMIRK)+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4a41',K)),
+OPT=[('A','Natural grey, the chosen one',face(*GREY,'round',SMIRK)+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4a41',K)),
      ('B','One eyebrow up, coral fur',face(*RED,'raised',SMIRK)+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4840',K)),
      ('C','Wide awake, coral fur',face(*RED,'wide','M424 700C450 742 500 738 512 706C524 738 574 742 600 700')+sack('#f0dcb2','#dcc493',K,'#2f2a29','#5c4840',K))]
 if __name__=='__main__':
