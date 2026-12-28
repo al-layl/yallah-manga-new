@@ -254,8 +254,11 @@ function sharpen(book, img) {
   if (large.id === book.id) img.src = large.src;
   else get('pages', `${book.id}:0`).then((page) => {
     if (!page?.blob) return;
-    if (large.src) URL.revokeObjectURL(large.src);
-    large = { id: book.id, src: URL.createObjectURL(page.blob) };
+    // Home shows it twice, sharp over a blur. The second to get here uses the first one's picture.
+    if (large.id !== book.id) {
+      if (large.src) URL.revokeObjectURL(large.src);
+      large = { id: book.id, src: URL.createObjectURL(page.blob) };
+    }
     const full = new Image();
     full.onload = () => { img.src = full.src; };
     full.src = large.src;
