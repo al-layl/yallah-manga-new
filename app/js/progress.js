@@ -28,9 +28,10 @@ export function chapterIn(text, series = '') {
 /** The furthest finished chapter and volume of each series on this device. `titles` adds what was marked read by hand. */
 export function finishedHere(books, titles = []) {
   const out = new Map();
-  for (const { work, read } of titles) {
+  for (const { work, read, caught = 0 } of titles) {
     const chapter = Math.max(0, ...Object.keys(read || {}).map((m) => Math.floor(Number(m.match(/^#(\d+(?:\.\d+)?)$/)?.[1]) || 0)));
-    if (chapter) out.set(plainTitle(work.title), { name: work.title, chapter, volume: 0 });
+    // What came from a list is not sent back out. Only reading further than that is news.
+    if (chapter > caught) out.set(plainTitle(work.title), { name: work.title, chapter, volume: 0 });
   }
   for (const book of books) {
     const found = book.done && chapterIn(book.part || book.title, book.series);

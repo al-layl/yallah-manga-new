@@ -72,6 +72,18 @@ export async function put(store, value) {
   memory[store].set(value.id, value);
 }
 
+/** Many small records in one go, which is far quicker than one by one. */
+export async function putMany(store, values) {
+  if (handle) {
+    try {
+      await run(store, 'readwrite', (s) => { for (const v of values) s.put(v); });
+      for (const v of values) memory[store].delete(v.id);
+      return;
+    } catch (error) { console.warn('Could not save', store, error); storageFailed = true; }
+  }
+  for (const v of values) memory[store].set(v.id, v);
+}
+
 export async function get(store, id) {
   if (memory[store].has(id)) return memory[store].get(id);
   return handle ? unpack(await run(store, 'readonly', (s) => s.get(id))) : undefined;

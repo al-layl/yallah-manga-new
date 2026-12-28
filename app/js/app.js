@@ -27,11 +27,13 @@ import { openMore, readMore } from './anki-screen.js';
 import { dress } from './menu.js';
 import { move, isCalm, settle } from './motion.js';
 import { makeDeck } from './deck-file.js';
-import { SITES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
+import { SITES, STATES, linked, loadLists, unlink, readExport, mismatches, checkAll, relay, link, signIn, signInPage, needsAppId, appId, setAppId, homeAddress } from './lists.js';
+import { drawRocket, drawLoot, liftOff, goal, setGoal, cheer } from './loot.js';
 import { openReport, setUpReports, reportsWaiting } from './report.js';
 import { makeBackup, openBackup, restore, leftOff } from './backup.js';
 import { setUpDownloads, drawDownloads, mayFetch } from './downloads.js';
 import { setUpSeries, chaptersOf, comingUp, lookForNew, withNews, dueForLook, lastLook, nameOfMark } from './series.js';
+import { bringList } from './bring-list.js';
 import { automatic, setAutomatic, sync, choose as chooseTitle, chapterIn } from './progress.js';
 
 const BIN = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -138,7 +140,12 @@ function drawLibrary() {
   $('ways').hidden = !calm || books.length > 3 || guiding();
   const mine = myTitles();
   $('mine').hidden = !calm || !mine.length;
-  $('mine-row').replaceChildren(...mine.map((t) => workTile(t.work, t.place ? (t.place.startsWith('#') ? `Chapter ${t.place.slice(1)}` : 'Reading') : t.fresh?.length ? 'New chapter' : undefined)));
+  // Home shows what is being read. The rest of a long list has a page of its own.
+  const now = mine.filter((t) => !t.state || t.state === 'reading');
+  const first = (now.length ? now : mine).slice(0, 24);
+  $('see-titles').hidden = first.length === mine.length;
+  $('see-titles').textContent = `See all ${mine.length}`;
+  $('mine-row').replaceChildren(...first.map(titleTile));
   $('continue').hidden = recent.length < 2 || !calm;
   $('continue-row').replaceChildren(...recent.slice(1, 12).map((b) => bookTile(b, pageText(b))));
   const { waiting } = queue(words);
@@ -958,6 +965,41 @@ function openTracking() {
 }
 const aside = (way, go) => { document.documentElement.style.setProperty('--side', way); move('tab', go); };
 $('you-tracking').onclick = () => aside(1, openTracking);
+/* ---------- Every title ---------- */
+
+const whereIn = (t) => {
+  const n = t.place?.startsWith('#') ? t.place.slice(1) : '';
+  return t.fresh?.length ? 'New chapter' : t.state === 'done' ? 'Finished' : n ? `Chapter ${n}${t.total ? ` of ${t.total}` : ''}` : t.place ? 'Reading' : STATES[t.state];
+};
+const titleTile = (t) => {
+  const tile = workTile(t.work, whereIn(t));
+  if (t.loved) tile.querySelector('.cover').append(el('span', { className: 'loved', innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 6.500a4.500 4.500 0 0 1 9 2c0 3-2 6.500-9 11.500z"/></svg>', title: 'A favorite' }));
+  return tile;
+};
+const PILES = { all: 'All', reading: 'Reading', planned: 'Plan to read', done: 'Finished', paused: 'Paused', dropped: 'Dropped', loved: 'Favorites' };
+let pile = 'all';
+let shownTitles = 60;
+function drawTitles() {
+  const mine = myTitles();
+  const inPile = (t, name) => name === 'all' || (name === 'loved' ? t.loved : (t.state || 'reading') === name);
+  const count = (name) => mine.filter((t) => inPile(t, name)).length;
+  if (!count(pile)) pile = 'all';
+  $('title-chips').replaceChildren(...Object.entries(PILES).filter(([name]) => name === 'all' || count(name)).map(([name, text]) => {
+    const b = el('button', { className: 'chip', textContent: `${text} ${count(name)}`, onclick: () => { pile = name; shownTitles = 60; drawTitles(); } });
+    b.setAttribute('aria-pressed', name === pile);
+    return b;
+  }));
+  const query = $('find-mine').value.trim().toLowerCase();
+  const list = mine.filter((t) => inPile(t, pile) && (!query || t.work.names.some((n) => n.toLowerCase().includes(query)) || t.work.title.toLowerCase().includes(query)));
+  $('titles-grid').replaceChildren(...list.slice(0, shownTitles).map(titleTile));
+  if (!list.length) $('titles-grid').append(blank('empty', 'Nothing matches that.'));
+  $('titles-more').hidden = list.length <= shownTitles;
+}
+$('find-mine').oninput = () => { shownTitles = 60; drawTitles(); };
+$('titles-more').onclick = () => { shownTitles += 60; drawTitles(); };
+$('see-titles').onclick = () => aside(1, () => { $('app').style.setProperty('--from', '28px'); $('library').hidden = true; $('titles').hidden = false; $('find-mine').value = ''; drawTitles(); scrollTo(0, 0); });
+$('titles-back').onclick = () => aside(-1, () => showTab('library'));
+
 $('you-downloads').onclick = () => aside(1, () => {
   $('app').style.setProperty('--from', '28px');
   $('you').hidden = true;
@@ -1071,7 +1113,7 @@ $('list-check').onclick = async () => {
   $('list-check').disabled = true;
   say('Checking…');
   const sent = automatic() ? await sync(books, myTitles()) : { moved: [], failed: [] };
-  const { moved, failed } = await checkAll();
+  const { moved, failed } = await refreshLists();
   drawTracking();
   say([sent.moved.length && `Sent ${many(sent.moved.length, 'update')}.`, moved ? `${many(moved, 'title')} changed.` : failed.length || sent.moved.length ? '' : 'Nothing new.', ...failed.map(({ name, error }) => `${name}: ${plainly(error)}`)].filter(Boolean).join(' '));
 };
@@ -1105,6 +1147,8 @@ function openList(kind, file = false) {
   $('list-code-label').textContent = how.field || '';
   $('list-steps').replaceChildren(...(how.steps || []).map((textContent) => el('li', { textContent })));
   $('list-open').textContent = `Open ${name}`;
+  $('list-public').hidden = file || kind !== 'anilist' || shutIn();
+  $('list-public').open = false;
   $('list-status').textContent = shut;
   $('list-go').disabled = $('list-open').disabled = !!shut;
   $('list-sheet').showModal();
@@ -1129,10 +1173,13 @@ $('list-form').onsubmit = async (event) => {
   $('list-go').disabled = true;
   say(file ? 'Reading your list…' : 'Signing in…');
   try {
-    if (file) await readExport(file);
-    else await signIn(site, { token: $('list-code').value, user: $('list-person').value, password: $('list-password').value });
+    let list;
+    if (file) list = await readExport(file);
+    else list = await signIn(site, { token: $('list-code').value, user: $('list-person').value, password: $('list-password').value });
+    const news = await bringIn(list, say);
     $('list-sheet').close();
     drawTracking();
+    $('list-news').textContent = news;
     if (!file) await catchUp();
   } catch (error) {
     console.warn(error);
@@ -1142,6 +1189,40 @@ $('list-form').onsubmit = async (event) => {
     $('list-go').disabled = false;
   }
 };
+/** Adds everything on a list to the library here, and says what came in. */
+async function bringIn(list, say = () => {}) {
+  const { added: fresh, moved } = await bringList(list, (n, total) => say(`Adding your manga, ${n} of ${total}…`));
+  drawLibrary();
+  return fresh || moved ? `${[fresh && `${many(fresh, 'title')} added`, moved && `${moved} caught up`].filter(Boolean).join(', ')}. They’re on Home.` : 'Everything on your list is here already.';
+}
+$('list-bring').onclick = async () => {
+  const say = (text) => { $('list-status').textContent = text; };
+  $('list-bring').disabled = true;
+  say('Reading your list…');
+  try {
+    const news = await bringIn(await link(site, $('list-name').value), say);
+    $('list-sheet').close();
+    drawTracking();
+    $('list-news').textContent = news;
+  } catch (error) { console.warn(error); say(plainly(error)); }
+  $('list-bring').disabled = false;
+};
+/** Looks at every list again now and then, for chapters read somewhere else. */
+let asking = null;
+function refreshLists() {
+  asking ||= (async () => {
+    remember('lists-looked', Date.now());
+    const { moved, failed } = await checkAll();
+    let brought = 0;
+    for (const list of linked().filter((l) => l.auth || l.kind !== 'mal')) { const news = await bringList(list); brought += news.added + news.moved; }
+    if (brought && $('reader').hidden) drawLibrary();
+    return { moved, failed, brought };
+  })().finally(() => { asking = null; });
+  return asking;
+}
+const listsSoon = () => { if (!shutIn() && !document.hidden && navigator.onLine !== false && linked().some((l) => l.auth || l.kind !== 'mal') && Date.now() - (Number(recall('lists-looked')) || 0) > 3 * 3600000) refreshLists().catch((error) => console.warn(error)); };
+document.addEventListener('visibilitychange', listsSoon);
+
 // Sends what was finished before signing in, or while offline.
 async function catchUp() {
   if (!automatic() || shutIn() || !linked().some((l) => l.auth)) return;
@@ -1160,7 +1241,7 @@ async function finishMal() {
   openTracking();
   if (!back.get('code')) { $('list-news').textContent = 'MyAnimeList wasn’t connected.'; return; }
   $('list-news').textContent = 'Signing in to MyAnimeList…';
-  try { await signIn('mal', { code: back.get('code') }); drawTracking(); $('list-news').textContent = 'MyAnimeList is connected.'; await catchUp(); } catch (error) { $('list-news').textContent = plainly(error); }
+  try { const news = await bringIn(await signIn('mal', { code: back.get('code') }), (text) => { $('list-news').textContent = text; }); drawTracking(); $('list-news').textContent = `MyAnimeList is connected. ${news}`; await catchUp(); } catch (error) { $('list-news').textContent = plainly(error); }
 }
 
 function openMatch({ list, key, name, options }) {
@@ -1179,9 +1260,12 @@ const tellAnki = (text) => { $('anki-status').textContent = text; $('anki-status
 
 function drawAnki() {
   const bank = anki.waitingFor(words);
+  const { way: to } = anki.settings();
+  drawRocket({ aboard: to ? bank.length : words.filter((w) => w.meaning && !w.keep).length, way: to });
+  drawLoot(words);
   $('anki-bank').hidden = !bank.length;
-  $('bank-title').textContent = `${many(bank.length, 'word')} waiting for Anki`;
-  $('anki-send').textContent = bank.length === 1 ? 'Send it to Anki' : `Send all ${bank.length} to Anki`;
+  $('bank-title').textContent = bank.length === 1 ? 'See the word' : 'See the words';
+  $('anki-send').textContent = bank.length === 1 ? 'Launch it to Anki' : `Launch ${bank.length} to Anki`;
   $('bank-words').replaceChildren(...bank.map((w) => {
     const out = el('button', { type: 'button', className: 'icon', onclick: async () => { await anki.keepOut(w, true); drawWords(); } });
     out.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -1222,7 +1306,19 @@ function openAnkiSheet() {
   pickWay(now.way || (shutIn() || /iPhone|iPad/.test(navigator.userAgent) ? 'phone' : 'computer'));
   $('anki-sheet').showModal();
 }
-$('you-anki').onclick = $('vocab-anki').onclick = openAnkiSheet;
+$('you-anki').onclick = $('vocab-anki').onclick = $('rocket-connect').onclick = openAnkiSheet;
+
+$('today-tile').onclick = () => {
+  let picked = goal();
+  const draw = () => $('goal-picks').replaceChildren(...[3, 5, 10, 20].map((n) => { const b = el('button', { type: 'button', textContent: n, onclick: () => { picked = n; $('goal-own').value = ''; draw(); } }); b.setAttribute('aria-pressed', n === picked); return b; }));
+  draw();
+  $('goal-own').value = picked && ![3, 5, 10, 20].includes(picked) ? picked : '';
+  $('goal-own').oninput = () => { picked = Number($('goal-own').value) || 0; draw(); };
+  $('goal-none').hidden = !goal();
+  $('goal-none').onclick = () => { setGoal(0); $('goal-sheet').close(); drawLoot(words); };
+  $('goal-form').onsubmit = () => { if (picked > 0) setGoal(picked); drawLoot(words); };
+  $('goal-sheet').showModal();
+};
 
 $('anki-form').onsubmit = async (event) => {
   event.preventDefault();
@@ -1287,6 +1383,7 @@ async function sendAll(list = anki.waitingFor(words)) {
     const news = await anki.send(list, (n, total) => tellAnki(`Sending ${n} of ${total}…`));
     tellAnki([news.added && `${many(news.added, 'card')} added`, news.updated && `${news.updated} updated`, news.left && `${news.left} in Anki already`].filter(Boolean).join(', ') + '.' + (news.sync ? ` They are in Anki, but it didn’t sync. ${news.sync}` : ''));
     askedAnki = 0;
+    if (news.added || news.updated || news.left) await liftOff();
     anki.openDeck().catch(() => {});
   } catch (error) {
     console.warn(error);
@@ -1321,6 +1418,7 @@ async function sendAsDeck(list) {
     $('send-next').onclick = async () => {
       for (const w of list) await anki.markSent(w, undefined, 'file');
       $('send-sheet').close();
+      await liftOff();
       tellAnki(`${many(list.length, 'card')} sent to Anki.`);
       drawWords();
     };
@@ -1434,7 +1532,7 @@ function showTab(name) {
   const next = [...$('tabs').children].findIndex((b) => b.dataset.tab === name);
   shownTab = next;
   $('tabs').style.setProperty('--tab', next);
-  $('tracking').hidden = $('downloads').hidden = true;
+  $('tracking').hidden = $('downloads').hidden = $('titles').hidden = true;
   for (const button of $('tabs').children) {
     const on = button.dataset.tab === name;
     $(button.dataset.tab).hidden = !on;
@@ -1447,7 +1545,7 @@ function showTab(name) {
 // The next screen comes in from the side its tab is on.
 [...$('tabs').children].forEach((button, i) => {
   button.onclick = () => {
-    const same = i === shownTab && $('tracking').hidden && $('downloads').hidden;
+    const same = i === shownTab && $('tracking').hidden && $('downloads').hidden && $('titles').hidden;
     if (same) { scrollTo({ top: 0, behavior: 'smooth' }); return showTab(button.dataset.tab); }
     document.documentElement.style.setProperty('--side', i > shownTab ? 1 : -1);
     move('tab', () => showTab(button.dataset.tab));
@@ -1469,7 +1567,7 @@ setUpTitle({
   pageOf: async (book, i) => (await get('pages', `${book.id}:${i}`)).blob,
   tracking: () => { history.back(); showTab('you'); openTracking(); },
   track: (kind) => openList(kind),
-  closed: () => { const tab = $('tabs').querySelector('[aria-current]')?.dataset.tab; if (tab === 'library') drawLibrary(); },
+  closed: () => { const tab = $('tabs').querySelector('[aria-current]')?.dataset.tab; if (!$('titles').hidden) drawTitles(); else if (tab === 'library') drawLibrary(); },
 });
 
 /* Sheets close when anything beside them is tapped, unless something typed in them would be lost. */
@@ -1529,17 +1627,21 @@ setUpReader({
     return nameWords((await details(work.id)).characters, await loadCommon());
   },
   addWord: async (entry) => {
+    const had = words.some((w) => w.id === entry.id);
     withCard(entry);
     await put('words', entry);
     words = [entry, ...words.filter((w) => w.id !== entry.id)];
+    // A word that was here before does not count twice.
+    const hooray = words.filter((w) => w.id === entry.id).length && !had ? cheer(words) : '';
+    const say = (text) => [hooray, text].filter(Boolean).join(' ');
     const { way: to, auto } = anki.settings();
-    if (!to || !anki.waitingFor([entry]).length) return '';
-    if (!auto) return `Saved “${entry.word}”. ${many(anki.waitingFor(words).length, 'word')} waiting for Anki`;
-    if (to === 'computer') return anki.send([entry]).then(() => `${entry.word} is in your Anki deck`, () => `${entry.word} is saved here. Anki isn’t open, so send it later from Vocab.`);
+    if (!to || !anki.waitingFor([entry]).length) return hooray;
+    if (!auto) return say(`Saved “${entry.word}”. ${many(anki.waitingFor(words).length, 'word')} on the rocket`);
+    if (to === 'computer') return anki.send([entry]).then(() => say(`${entry.word} is in your Anki deck`), () => `${entry.word} is saved here. Anki isn’t open, so send it later from Vocab.`);
     if (shutIn()) return `${entry.word} is saved. Send it to Anki from Vocab.`;
     await anki.markSent(entry);
     openAnki(anki.linkFor(entry));
-    return '';
+    return hooray;
   },
   finished: async (book) => {
     const bank = anki.waitingFor(words).length;
@@ -1621,6 +1723,7 @@ navigator.storage?.persist?.().catch(() => {});
 await finishMal();
 catchUp().catch(() => {});
 setTimeout(lookSoon, 2500);
+setTimeout(listsSoon, 4000);
 setTimeout(() => warmUp(books.filter((b) => b.opened && !b.done).sort(SORTS['Last read'])[0] || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));

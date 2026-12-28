@@ -63,11 +63,18 @@ const form = (fields) => ({ headers: { 'Content-Type': 'application/x-www-form-u
 
 const fromAniList = async (user, auth) => {
   const state = { CURRENT: 'reading', REPEATING: 'reading', PLANNING: 'planned', COMPLETED: 'done', PAUSED: 'paused', DROPPED: 'dropped' };
-  const { data } = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){MediaListCollection(userName:$user,type:MANGA){lists{isCustomList entries{status progress media{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) });
+  const { data } = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){MediaListCollection(userName:$user,type:MANGA){lists{isCustomList entries{status progress updatedAt media{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) });
   if (!data?.MediaListCollection) throw problem(NOBODY);
   const found = new Map();
-  for (const { status, progress, media } of data.MediaListCollection.lists.flatMap((l) => l.entries)) {
-    found.set(media.id, { id: media.id, title: media.title.english || media.title.romaji || media.title.native, other: [media.title.romaji, media.title.native].filter(Boolean), state: state[status], progress, total: media.chapters || 0, cover: media.isAdult ? '' : media.coverImage?.large });
+  for (const { status, progress, updatedAt, media } of data.MediaListCollection.lists.flatMap((l) => l.entries)) {
+    found.set(media.id, { id: media.id, title: media.title.english || media.title.romaji || media.title.native, other: [media.title.romaji, media.title.native].filter(Boolean), state: state[status], progress, at: (updatedAt || 0) * 1000, total: media.chapters || 0, cover: media.isAdult ? '' : media.coverImage?.large });
+  }
+  // The hearts on their profile. Without them the list still works.
+  const loved = await ask('https://graphql.anilist.co', { auth, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ variables: { user }, query: 'query($user:String){User(name:$user){favourites{manga(page:1,perPage:50){nodes{id chapters isAdult title{romaji english native} coverImage{large}}}}}}' }) }).catch(() => null);
+  for (const m of loved?.data?.User?.favourites?.manga?.nodes || []) {
+    const mine = found.get(m.id);
+    if (mine) mine.loved = true;
+    else found.set(m.id, { id: m.id, title: m.title.english || m.title.romaji || m.title.native, other: [m.title.romaji, m.title.native].filter(Boolean), state: 'planned', unlisted: true, loved: true, progress: 0, total: m.chapters || 0, cover: m.isAdult ? '' : m.coverImage?.large });
   }
   return [...found.values()];
 };
@@ -129,7 +136,7 @@ const fromMal = async (auth) => {
   const out = [];
   for (let offset = 0; offset < 10000; offset += 500) {
     const { data, paging } = await ask(`${MAL}/users/@me/mangalist?fields=list_status,num_chapters,alternative_titles&limit=500&nsfw=true&offset=${offset}`, { auth });
-    for (const { node, list_status: mine } of data) out.push({ id: node.id, title: node.title, other: namesOfMal(node), state: MAL_STATE[mine.status], progress: mine.num_chapters_read || 0, total: node.num_chapters || 0, cover: node.main_picture?.medium });
+    for (const { node, list_status: mine } of data) out.push({ id: node.id, title: node.title, other: namesOfMal(node), state: MAL_STATE[mine.status], progress: mine.num_chapters_read || 0, at: Date.parse(mine.updated_at) || 0, total: node.num_chapters || 0, cover: node.main_picture?.medium });
     if (!paging?.next) break;
   }
   return out;

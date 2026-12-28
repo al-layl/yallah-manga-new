@@ -29,7 +29,7 @@
       <button id="guide-done" class="plain">Skip this</button>
     </section>
     <div id="ways" class="tiles"><button data-way="add-files"><i data-doodle="file"></i>From this device</button><button data-way="add-link"><i data-doodle="link"></i>From a link</button><button data-way="add-library"><i data-doodle="shelf"></i>My library</button></div>
-    <div id="mine" class="shelf" hidden><div class="shelf-head"><h2>Your titles</h2></div><div id="mine-row" class="row-scroll"></div></div>
+    <div id="mine" class="shelf" hidden><div class="shelf-head line"><h2>Your titles</h2><button id="see-titles" class="plain" hidden></button></div><div id="mine-row" class="row-scroll"></div></div>
     <div id="continue" class="shelf" hidden><div class="shelf-head"><h2>Also reading</h2></div><div id="continue-row" class="row-scroll"></div></div>
     <div class="shelf">
       <div class="shelf-head line"><h2>Your library</h2><button id="delete-picked" class="danger" hidden></button><button id="pick" class="plain">Select</button></div>
@@ -50,6 +50,17 @@
 
   <section id="vocab" class="screen" hidden>
     <header><h1>Vocab</h1><div class="tools"><button id="vocab-design" class="pill">Cards</button><button id="vocab-anki" class="pill">Anki</button></div></header>
+    <div id="stash">
+      <section id="rocket" aria-label="Words for Anki">
+        <div id="rocket-art"></div>
+        <div id="rocket-text"><h2 id="rocket-title" role="status"></h2><p id="rocket-note"></p>
+          <button id="rocket-connect" class="go">Connect Anki</button>
+          <div id="anki-bank" hidden><button id="anki-send" class="go"></button><details><summary id="bank-title"></summary><ul id="bank-words"></ul></details></div></div>
+      </section>
+      <div id="total-tile" class="tile"><small>Words stolen</small><strong id="total-count"></strong><p id="total-note"></p></div>
+      <button id="today-tile" class="tile"><small>Today</small><strong id="today-count"></strong><span id="today-bar" class="meter"><i></i></span><p id="today-note"></p></button>
+      <section id="week-tile" class="tile" aria-label="Words stolen this week"><div><small id="week-name">This week</small><strong id="week-total"></strong></div><div id="week-chart"><span id="week-goal" aria-hidden="true"></span><ol id="week-bars"></ol></div></section>
+    </div>
     <div id="study-panel">
       <i id="study-art"></i>
       <h2 id="study-title"></h2>
@@ -59,10 +70,6 @@
       <button id="study-go" class="wide go">Study</button>
       <button id="study-here" class="wide" hidden>Study in Anki</button>
     </div>
-    <section id="anki-bank" hidden aria-label="Word bank">
-      <details><summary id="bank-title"></summary><ul id="bank-words"></ul></details>
-      <button id="anki-send" class="wide go"></button>
-    </section>
     <p id="anki-status" class="note" role="status" hidden></p>
     <div id="word-tools"><input id="find-word" type="search" placeholder="Search saved words" aria-label="Search saved words"><div id="word-chips" class="chips" role="group" aria-label="Show"></div></div>
     <ul id="words"></ul>
@@ -115,6 +122,15 @@
     <div class="rows inset"><ul id="trackers"></ul><button class="set" id="list-import"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3"/></svg></span><span>Import a list file</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <section class="group"><h2>Changes</h2><div class="rows inset"><button class="set" id="list-check"><span class="mark plain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/></svg></span><span>Check for changes</span></button></div><p id="list-news" class="note" role="status">Finds chapters you read somewhere else.</p></section>
     <section class="group" id="list-sync" hidden><h2>Sync</h2><div class="rows inset"><ul id="mismatches"></ul></div></section>
+  </section>
+
+  <section id="titles" class="screen" hidden>
+    <button id="titles-back" class="round" aria-label="Back to Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <header><h1>Your titles</h1></header>
+    <input id="find-mine" type="search" placeholder="Search your titles" aria-label="Search your titles">
+    <div id="title-chips" class="chips" role="group" aria-label="Show"></div>
+    <div id="titles-grid" class="grid"></div>
+    <button id="titles-more" class="wide" hidden>Show more</button>
   </section>
 
   <section id="downloads" class="screen" hidden>
@@ -239,6 +255,17 @@
   <button id="news-check" class="wide">Check now</button>
 </dialog>
 
+<dialog id="goal-sheet" class="sheet" aria-label="Daily goal">
+  <form id="goal-form" method="dialog">
+    <div class="top"><h2>Words a day</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="note">How many new words would you like to steal each day? Small goals are easier to keep.</p>
+    <div id="goal-picks" class="kinds four" role="group" aria-label="Goal"></div>
+    <label for="goal-own">Or your own number</label><input id="goal-own" type="number" inputmode="numeric" min="1" max="500">
+    <button class="wide go">Save goal</button>
+    <button type="button" id="goal-none" class="plain">No goal</button>
+  </form>
+</dialog>
+
 <dialog id="report-sheet" class="sheet" aria-label="Report a bad translation">
   <div class="top"><h2 id="report-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <form id="report-form">
@@ -317,10 +344,11 @@
 <dialog id="list-sheet" class="sheet" aria-label="Sign in to a reading list">
   <form id="list-form">
     <div class="top"><h2 id="list-title"></h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p id="list-why" class="note">Finish a chapter here and your list there moves up by itself. It never moves back.</p>
+    <p id="list-why" class="note">Every manga on your list is added here, caught up to your chapter. Finish a chapter here and your list moves up by itself. It never moves back.</p>
     <div id="list-id-row"><label for="list-id">App ID</label><input id="list-id" autocomplete="off" autocapitalize="off" spellcheck="false"><p id="list-id-help" class="note"></p></div>
     <div id="list-person-row"><label for="list-person">Email or user name</label><input id="list-person" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="list-password">Password</label><input id="list-password" type="password" autocomplete="current-password"><p id="list-person-note" class="note"></p></div>
     <div id="list-code-row"><ol id="list-steps" class="how"></ol><button type="button" id="list-open" class="wide"></button><label id="list-code-label" for="list-code"></label><input id="list-code" type="password" autocomplete="off"></div>
+    <details id="list-public" hidden><summary>Only bring my list in, without signing in</summary><p class="note">Enter your AniList user name. Your list has to be public, and it won’t move up as you read.</p><label for="list-name">User name</label><input id="list-name" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" id="list-bring" class="wide">Bring it in</button></details>
     <div id="list-file-row"><ol class="how"><li>Open <a id="mal-export" target="_blank" rel="noopener">MyAnimeList’s export page</a> and sign in there.</li><li>Choose Manga List, then Export My List.</li><li>Pick the file it gives you here.</li></ol><label for="list-file">Export file</label><input id="list-file" type="file" accept=".xml,.gz,application/gzip,application/x-gzip,text/xml,application/xml"></div>
     <p id="list-status" class="problem" role="status"></p>
     <button class="wide go" id="list-go">Sign in</button>

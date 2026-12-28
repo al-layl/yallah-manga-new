@@ -1,5 +1,5 @@
 // The titles someone added or opened, what they have read of them, and where they read them.
-import { all, put, remove } from './db.js';
+import { all, put, putMany, remove } from './db.js';
 import { plainTitle } from './lists.js';
 
 let kept = new Map();
@@ -36,7 +36,8 @@ export const added = () => [...kept.values()].filter((t) => t.added).sort((a, b)
 export async function forgetTitle(work) {
   const now = kept.get(work.key);
   if (!now) return;
-  if (Object.keys(now.read).length || now.level !== undefined) return change(work, { added: 0 });
+  // One that came from a reading list is only hidden, or the next look at the list would bring it back.
+  if (Object.keys(now.read).length || now.level !== undefined || now.lists) return change(work, { added: 0, hidden: !!now.lists });
   kept.delete(work.key);
   await remove('titles', work.key);
 }
@@ -63,3 +64,10 @@ export async function bringTitles(list) {
     await put('titles', next);
   }
 }
+/** Writes many titles at once, each { work, ...fields }. */
+export async function changeMany(list) {
+  const next = list.map(({ work, ...fields }) => ({ id: work.key, read: {}, ...kept.get(work.key), work, ...fields }));
+  for (const t of next) kept.set(t.id, t);
+  await putMany('titles', next);
+}
+export const everyTitle = () => [...kept.values()];

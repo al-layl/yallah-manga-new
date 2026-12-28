@@ -487,7 +487,7 @@ async function read(chapter) {
   drawButton();
   try {
     await hooks.read({ source: copy.source, title: { ...copy.title, title: work.title, rtl: copy.title.rtl ?? (work.lang === 'ja' ? true : work.lang ? false : undefined) }, chapter, work: work.key }, (text) => { mine.busy = text; if (now === mine) drawButton(); });
-    await change(work, { place: markOf(chapter), last: Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy), added: shelfOf(work)?.added || Date.now() });
+    await change(work, { place: markOf(chapter), state: 'reading', last: Date.now(), source: copy.source.id, from: fromOf(copy), marks: marksIn(copy), added: shelfOf(work)?.added || Date.now() });
   } catch (error) {
     console.warn(error);
     if (now === mine) say(why(error), true);

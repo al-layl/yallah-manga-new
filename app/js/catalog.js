@@ -103,3 +103,18 @@ export const byId = (id) => kept(`one:${id}`, 7, async () => work((await ask(`qu
 // Sources add words of their own to a name: "One Piece (Official Colored)", "Berserk [Digital]".
 const bare = (name) => plainTitle(name.replace(/[([][^)\]]*[)\]]/g, ' ')) || plainTitle(name);
 export const isSame = (names, title) => { const own = plainTitle(title); const short = bare(title); return names.some((n) => { const p = plainTitle(n); return p && (p === own || p === short || bare(n) === own); }); };
+
+/** The titles behind ids from AniList or MyAnimeList, 50 at a time: a Map from id to title. */
+export async function worksOf(ids, mal = false, onStep = () => {}) {
+  const out = new Map();
+  const asked = [...new Set(ids.map(Number).filter(Boolean))];
+  for (let i = 0; i < asked.length; i += 50) {
+    const some = asked.slice(i, i + 50);
+    const again = () => ask(`query($ids:[Int]){Page(perPage:50){media(${mal ? 'idMal_in' : 'id_in'}:$ids,type:MANGA){idMal ${FIELDS}}}}`, { ids: some });
+    // AniList allows a certain number of questions a minute. A long list waits its turn.
+    const { Page } = await again().catch(async (error) => { if (!/short break/.test(error.message)) throw error; await new Promise((done) => { setTimeout(done, 61000); }); return again(); });
+    for (const m of Page.media) out.set(mal ? m.idMal : m.id, work(m));
+    onStep(Math.min(asked.length, i + 50), asked.length);
+  }
+  return out;
+}
