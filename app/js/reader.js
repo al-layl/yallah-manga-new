@@ -3,7 +3,7 @@
 import { put, get } from './db.js';
 import { showBlob, decode } from './picture.js';
 import { LANGUAGES, readPage, readArea, splitWords, isWord } from './ocr.js';
-import { prepare as wakeReader } from './line-reader.js';
+import { prepare as wakeReader, readerState } from './line-reader.js';
 import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
@@ -491,7 +491,7 @@ $('show-original').onclick = pickOption(() => { translated = false; drawPage(); 
 $('show-translated').onclick = pickOption(async () => {
   if (!(await translatorAllowed()) || !current) return;
   translated = true;
-  failed = false;
+  tryAgain();
   drawPage();
   keepReady();
 });
@@ -541,7 +541,8 @@ async function drawPanel() {
   choices('paces', PACES, pace || 'off', (v) => { $('options-sheet').close(); setPace(v); if (v !== 'off') { showControls(false); say('Hands-free is on. Tap the middle to pause it'); } });
   const took = current.page.took || {};
   const time = (ms) => `${(ms / 1000).toFixed(1)} s`;
-  $('took').textContent = [took.read && `read in ${time(took.read)}`, took.translate && `translated in ${time(took.translate)}`].filter(Boolean).join(', ').replace(/^./, (c) => `This page was ${c}`);
+  $('took').textContent = [took.read && `read in ${time(took.read)}`, took.translate && `translated in ${time(took.translate)}`].filter(Boolean).join(', ').replace(/^./, (c) => `This page was ${c}`)
+    + (readerState.quick ? '' : ` The slower reader was used (${readerState.why}).`) + (failed.read || failed.translate ? ` Problem: ${String((failed.read || failed.translate).message || failed.read || failed.translate).slice(0, 160)}` : '');
   $('panel-title').textContent = book.part || book.title;
   const mine = app.titleOf(book);
   $('kept-row').hidden = !mine;
@@ -649,11 +650,14 @@ $('smaller').onclick = () => sizeText(-2);
 $('larger').onclick = () => sizeText(2);
 $('zoom').onclick = pickOption(() => { zoomed = !zoomed; showControls(false); fit(); drawPage(); });
 $('select').onclick = pickOption(() => setSelecting(true));
-$('reread').onclick = pickOption(() => { current.page.v = 0; current.page.bubbles = null; failed = false; drawPage(); keepReady(); });
+$('reread').onclick = pickOption(() => { current.page.v = 0; current.page.bubbles = null; tryAgain(); drawPage(); keepReady(); });
 
 /* ---------- Reading and translating, a little ahead of the reader ---------- */
 
-let failed = false; // stop trying until the reader asks
+// What went wrong, for each engine by itself: a translator that will not start must not stop the page from being read.
+let failed = { read: null, translate: null };
+const tryAgain = () => { failed = { read: null, translate: null }; tries = { read: 0, translate: 0 }; };
+let tries = { read: 0, translate: 0 };
 
 // Offline translations also carry their word matches, which older saves do not have.
 const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION;
@@ -689,21 +693,26 @@ async function run(lane) {
   if (busy[lane]) return;
   busy[lane] = true;
   try {
-    while (again[lane] && current?.page && !failed) {
+    while (again[lane] && current?.page && !failed[lane]) {
       again[lane] = false;
       const job = await nextJob(lane);
       if (!job) continue;
-      await job();
+      try {
+        await job();
+        tries[lane] = 0;
+      } catch (error) {
+        // Once more from the start: the engine may only have been ended to save memory.
+        if (tries[lane]++) throw error;
+        console.warn('Trying once more', error);
+      }
       again[lane] = true;
       if (lane === 'read') run('translate');
     }
   } catch (error) {
     console.error(error);
-    failed = true;
-    if (current) {
-      say(error?.reading ? 'The page could not be read. Try “Read this page again” in the options.'
-        : 'Translation did not work this time. Check your connection and free space, then choose Translated in the options.', true);
-    }
+    failed[lane] = error?.cause || error;
+    if (current) say(lane === 'read' ? 'This page could not be read. Try “Read this page again” in the options.'
+      : `The ${nameOf(target())} translator didn’t start on this device, so this is the original. Try again from the options.`, true);
   } finally {
     busy[lane] = false;
   }
@@ -1048,7 +1057,7 @@ const toBox = (x, y, left, top, width, height) => Math.hypot(away(x, left, width
 function hold(point, x, y) {
   if (!current?.page) return;
   const { bubbles, text } = touched.page || current.page;
-  if (!bubbles) return say('Still reading this page…');
+  if (!bubbles) return say(failed.read ? 'This page could not be read. Try “Read this page again” in the options.' : 'Still reading this page…');
   if (text) return holdText(x, y);
   // Bubbles can lie over each other, so between two that are close the nearest word decides.
   const toWord = (b) => {

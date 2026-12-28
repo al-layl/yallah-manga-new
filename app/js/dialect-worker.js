@@ -17,7 +17,8 @@ let shown; // id -> piece
 let longest = 0;
 
 async function start({ encoder: e, decoder: d, vocab }, engine) {
-  if (engine) ort.env.wasm.wasmBinary = engine;
+  self.yallaModule = engine;
+  self.yallaMegabytes = 512;
   const { source, target } = JSON.parse(new TextDecoder().decode(vocab));
   pieces = new Map(source.map(([piece, score], id) => [piece, [id, score]]).slice(3));
   longest = Math.max(...source.map(([piece]) => piece.length));

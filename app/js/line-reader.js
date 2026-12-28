@@ -1,5 +1,5 @@
 // Reads a comic page line by line: finds every line of lettering, reads it, and puts the lines of one bubble together.
-import { keptFiles } from './kept-files.js';
+import { keptFiles, engineFor, isPhone } from './kept-files.js';
 import { findBubbles } from './ocr.js';
 import { roomFor } from './text-finder.js';
 import { loadCommon, loadSpelling, isKnown, mendEnglish, worthSaying } from './read-fix.js';
@@ -14,21 +14,40 @@ function stop(error) {
   calls.forEach(({ reject }) => reject(error));
   calls = new Map();
 }
-const call = (type, data, transfer = [], who = 0) => new Promise((resolve, reject) => { const id = ++count; calls.set(id, { resolve, reject }); team[who].postMessage({ id, type, ...data }, transfer); });
+// A phone can end a worker without a word. When one stays silent this long, it is started again.
+const PATIENCE = { start: 60000, find: 40000, read: 60000 };
+const call = (type, data, transfer = [], who = 0) => new Promise((resolve, reject) => {
+  const id = ++count;
+  const timer = setTimeout(() => { ready = null; stop(new Error(`The text reader went silent (${type})`)); }, PATIENCE[type]);
+  const over = (done) => (value) => { clearTimeout(timer); done(value); };
+  calls.set(id, { resolve: over(resolve), reject: over(reject) });
+  team[who].postMessage({ id, type, ...data }, transfer);
+});
+/** How the last page was read, for the options: { quick, why, memory }. */
+export const readerState = { quick: true, why: '', memory: 0 };
 let ready = null;
 let news = () => {};
 /** Starts the reader before it is needed. `onProgress(mb, total)` runs while its files download. */
 export function prepare(onProgress = null) {
   if (onProgress) news = onProgress;
   ready ||= (async () => {
-    const [{ find, read, engine }, letters] = await Promise.all([keptFiles(['find', 'read', 'engine'], (mb, total) => news(mb, total)), fetch(url('models/reading/latin.json')).then((r) => r.json())]);
-    team = Array.from({ length: navigator.hardwareConcurrency > 3 ? 2 : 1 }, () => {
+    const [{ find, read }, letters, engine] = await Promise.all([keptFiles(['find', 'read', 'engine'], (mb, total) => news(mb, total)), fetch(url('models/reading/latin.json')).then((r) => r.json()), engineFor()]);
+    const hire = () => {
       const worker = new Worker(url('js/reading-worker.js'), { type: 'module' });
       worker.onmessage = ({ data: { id, result, error } }) => { const w = calls.get(id); calls.delete(id); error ? w?.reject(new Error(error)) : w?.resolve(result); };
       worker.onerror = (event) => { ready = null; stop(new Error(event.message || 'The text reader stopped')); };
       return worker;
-    });
-    await Promise.all(team.map((_, i) => call('start', { find: i ? null : find, read, letters, engine }, [], i)));
+    };
+    team = [hire()];
+    const helped = !isPhone() && navigator.hardwareConcurrency > 3;
+    // The files move to the worker, so a phone does not hold them twice.
+    readerState.memory = await call('start', { find, read, letters, engine, megabytes: 384 }, helped ? [find] : [find, read]);
+    // A helper, where there is room for one. The page can be read without it.
+    if (helped) {
+      const helper = hire();
+      team.push(helper);
+      try { await call('start', { find: null, read, letters, engine, megabytes: 256 }, [], 1); } catch (error) { console.warn('Reading with one worker', error); if (!team.length) throw error; helper.terminate(); team = team.filter((w) => w !== helper); }
+    }
   })().catch((error) => { ready = null; stop(error); throw error; });
   return ready;
 }

@@ -28,7 +28,8 @@ function keptFile(name, onBytes) {
     const saved = await get('catalog', id).catch(() => null);
     if (saved?.bytes?.byteLength === files[name].size) return saved.bytes;
     const bytes = await fetchFile(name, onBytes);
-    put('catalog', { id, at: Date.now(), bytes }).catch(() => {});
+    // Saved before it is handed on, because handing it to a worker empties it here.
+    await put('catalog', { id, at: Date.now(), bytes }).catch(() => {});
     return bytes;
   })().finally(() => going.delete(name)));
   return going.get(name);
@@ -40,3 +41,13 @@ export async function keptFiles(names, onProgress = () => {}) {
   const found = await Promise.all(names.map((name) => keptFile(name, (n) => { got += n; onProgress(Math.min(total, Math.round(got / 1e6)), total); })));
   return Object.fromEntries(names.map((name, i) => [name, found[i]]));
 }
+
+let compiled = null;
+/** The engine, built once for every worker. Building it takes far more memory than running it, which phones notice. */
+export function engineFor(onProgress) {
+  compiled ||= keptFiles(['engine'], onProgress).then(({ engine }) => WebAssembly.compile(engine));
+  compiled.catch(() => { compiled = null; });
+  return compiled;
+}
+/** Phones and tablets, where a page may use far less memory than on a computer. iPads call themselves Macs. */
+export const isPhone = () => /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

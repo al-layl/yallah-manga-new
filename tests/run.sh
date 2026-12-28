@@ -11,6 +11,6 @@ done
 node "$(dirname "$0")/spoken.mjs" >/tmp/spoken.log 2>&1 && echo "ok   spoken" || { echo "FAIL spoken"; bad=1; }
 node "$(dirname "$0")/extensions-unit.mjs" >/tmp/ext-unit.log 2>&1 && echo "ok   extensions-unit" || { echo "FAIL extensions-unit"; bad=1; }
 node "$(dirname "$0")/wording.mjs" >/tmp/wording.log 2>&1 && echo "ok   wording" || { echo "FAIL wording"; bad=1; }
-for t in panel series bring extensions extensions-long newlook blocked dialect motion reading; do
-  (timeout 290 python3 "$(dirname "$0")/$t.py" >/tmp/$t.log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$t.log)"; bad=1; }
+for t in phone panel series bring extensions extensions-long newlook blocked dialect motion reading; do
+  (timeout 560 python3 "$(dirname "$0")/$t.py" >/tmp/$t.log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$t.log)"; bad=1; }
 done; exit $bad

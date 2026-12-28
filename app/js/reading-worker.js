@@ -9,11 +9,13 @@ let finder;
 let reader;
 let letters;
 
-async function start({ find, read, letters: given, engine }) {
-  if (engine) ort.env.wasm.wasmBinary = engine;
+async function start({ find, read, letters: given, engine, megabytes }) {
+  self.yallaModule = engine;
+  self.yallaMegabytes = megabytes;
   letters = given;
   if (find) finder = await ort.InferenceSession.create(new Uint8Array(find), options);
   reader = await ort.InferenceSession.create(new Uint8Array(read), options);
+  return self.yallaGiven;
 }
 
 const MEAN = [0.485, 0.456, 0.406];

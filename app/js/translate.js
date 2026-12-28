@@ -1,7 +1,7 @@
 // Page translation on the device. Models are fetched once, then kept in storage.
 // Everything goes through English: Japanese to Arabic is ja-en, then en-ar.
 import { get, put, all, remove } from './db.js';
-import { keptFiles } from './kept-files.js';
+import { engineFor } from './kept-files.js';
 import { spokenLetter, languageOf } from './dialects.js';
 import { readyRules, regional } from './dialect-rules.js';
 import { hideNames, standIns } from './names.js';
@@ -53,7 +53,9 @@ function stop() {
 function call(type, data = {}, transfer = []) {
   const id = ++count;
   return new Promise((resolve, reject) => {
-    calls.set(id, { resolve, reject });
+    const timer = setTimeout(() => stop(), 90000);
+    const over = (done) => (value) => { clearTimeout(timer); done(value); };
+    calls.set(id, { resolve: over(resolve), reject: over(reject) });
     worker.postMessage({ id, type, ...data }, transfer);
   });
 }
@@ -99,9 +101,15 @@ function hush() {
   speaking.forEach(({ reject }) => reject(new Error('Translator stopped')));
   speaking = new Map();
 }
-function speak(type, data = {}) {
+function speak(type, data = {}, transfer = []) {
   const id = ++count;
-  return new Promise((resolve, reject) => { speaking.set(id, { resolve, reject }); speaker.postMessage({ id, type, ...data }); });
+  return new Promise((resolve, reject) => {
+    // Silence means the phone ended it. The next page starts it again.
+    const timer = setTimeout(() => hush(), type === 'start' ? 90000 : 60000 + 8000 * (data.lines?.length || 0));
+    const over = (done) => (value) => { clearTimeout(timer); done(value); };
+    speaking.set(id, { resolve: over(resolve), reject: over(reject) });
+    speaker.postMessage({ id, type, ...data }, transfer);
+  });
 }
 async function prepareSpeaker(files) {
   speaker = new Worker(new URL('js/dialect-worker.js', document.baseURI), { type: 'module' });
@@ -111,7 +119,7 @@ async function prepareSpeaker(files) {
     error ? waiting?.reject(new Error(error)) : waiting?.resolve(result);
   };
   speaker.onerror = () => hush();
-  try { const { engine } = await keptFiles(['engine']); await speak('start', { files, engine }); } catch (error) { hush(); throw error; }
+  try { const engine = await engineFor(); await speak('start', { files, engine }, Object.values(files).filter((f) => f instanceof ArrayBuffer)); } catch (error) { hush(); throw error; }
 }
 const SENTENCE = /[^.!?…]+[.!?…]*["”’]?\s*/g;
 /** English lines into spoken Arabic. The model was taught one sentence at a time, so it is asked that way.
@@ -179,7 +187,7 @@ async function makeReady(steps, onProgress = () => {}) {
   worker.onerror = () => stop();
   try {
     await call('start', { wasm: await fetchBytes('vendor/bergamot-translator-worker.wasm') });
-    for (const model of models) await call('model', { pair: model.id, precision: model.precision, files: model.files });
+    for (const model of models) await call('model', { pair: model.id, precision: model.precision, files: model.files }, Object.values(model.files).filter((f) => f instanceof ArrayBuffer));
     loaded = pairs.join();
   } catch (error) {
     stop();

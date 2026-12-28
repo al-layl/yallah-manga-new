@@ -4,7 +4,7 @@
 // where blocks go down to symbols, each with its text and its place on the canvas.
 
 import { findLettering, separator, letterHeight } from './text-finder.js';
-import { readLines } from './line-reader.js';
+import { readLines, readerState } from './line-reader.js';
 import { mendEnglish, worthSaying } from './read-fix.js';
 
 export const LANGUAGES = {
@@ -388,7 +388,7 @@ const says = (text) => { const letters = text.replace(/[^\p{L}]/gu, ''); return 
 
 // Reads a whole page. `onStep(done, total)` reports real progress.
 export async function readPage(image, code, rtl, onStep, title = '', names = null) {
-  if (code === 'en') try { return await readLines(image, rtl, title, names); } catch (error) { console.warn('Line reader', error); } // the older reader below still works
+  if (code === 'en') try { const found = await readLines(image, rtl, title, names); readerState.quick = true; return found; } catch (error) { console.warn('Line reader', error); Object.assign(readerState, { quick: false, why: String(error?.message || error).slice(0, 120) }); } // the older reader below still works
   let areas = findBubbles(image);
   if (LANGUAGES[code].spaces) areas = areas.flatMap(separator(image));
   const found = [];
