@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support · Hakoon</title>
+<meta name="claude:search" content="Support page for Hakoon, a manga and book reader for language learners. A linked list of common problems at the top, then short answers about reading, translations, Anki, backups, downloads and price, and how to report a bug. Coral and cream, with the raccoon mascot. Help center, FAQ.">
+<meta name="description" content="Help with Hakoon: reading, translations, Anki, backups and how to reach us.">
+<link rel="icon" href="img/icon.png">
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Baloo 2';src:url(fonts/baloo.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Playpen;src:url(fonts/playpen-arabic.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Comic Neue';src:url(fonts/comic-neue.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Noto JP';src:url(fonts/noto-jp.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{color-scheme:light dark;--page:light-dark(#f8f3e6,#0f0e0c);--card:light-dark(#fffbf2,#1b1916);--dim:light-dark(#efe6d2,#292621);--ink:light-dark(#1d1a17,#f8f3e4);--soft:light-dark(#6b6353,#a9a192);--red:light-dark(#b92e1b,#ff8672);--coral:light-dark(#f69783,#f08a76);--on:#1d1a17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Baloo 2',Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}img{display:block;max-width:100%;height:auto}a{color:inherit}
+.band{padding:clamp(56px,8vw,112px) max(5vw,18px)}.in{max-width:1180px;margin:auto}
+.go{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:99px;background:var(--ink);color:var(--page);font-weight:600;text-decoration:none;transition:transform .2s}
+.go:hover{transform:translateY(-2px)}:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--coral);color:var(--on);overflow:clip}
+.top nav{display:flex;align-items:center;gap:clamp(14px,3vw,34px);padding:18px max(5vw,18px);max-width:calc(1180px + 10vw);margin:auto}
+.top nav a{text-decoration:none;font-weight:600;font-size:16px;min-height:44px;display:flex;align-items:center}
+.brand{font:700 23px 'Baloo 2',sans-serif!important;gap:10px;margin-right:auto}.brand img{width:44px;border-radius:11px}
+.hi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:end;padding:clamp(20px,4vw,48px) max(5vw,18px) 0;max-width:calc(1180px + 10vw);margin:auto}
+.hi h1{font-size:clamp(44px,7vw,84px)}.hi p{font-size:19px;margin:14px 0 24px;max-width:36ch}.hi>div{padding-bottom:clamp(36px,5vw,64px)}
+.hi .go{background:var(--on);color:#fffbf2}.hi img{width:clamp(130px,24vw,270px);margin-bottom:-6px}
+</style>
+<header class="top">
+  <nav><a class="brand" href="index.html"><img src="img/icon.png" alt="" width="44" height="44">Hakoon</a><a href="index.html">About the app</a></nav>
+  <div class="hi"><div><h1>Support</h1><p>Look for your problem below. If it isn’t there, write to us. We read every message.</p><a class="go" href="https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform">Write to us</a></div><img src="img/box.webp" alt="The raccoon beside a suggestion box" width="600" height="640"></div>
+</header>
+
+<style>
+.find{background:var(--card);padding:clamp(28px,4vw,48px) max(5vw,18px)}.find .in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px clamp(20px,3vw,44px)}
+.find h2{font-size:20px;margin-bottom:6px}.find a{display:flex;align-items:center;min-height:44px;padding:4px 0;font-size:16px;line-height:1.3;text-decoration-color:var(--red);text-underline-offset:4px}
+@media(max-width:900px){.find .in{grid-template-columns:1fr 1fr}}@media(max-width:460px){.find .in{grid-template-columns:minmax(0,1fr)}}
+.all section{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:14px clamp(24px,5vw,72px);padding:clamp(36px,5vw,64px) 0}.all section+section{border-top:2px solid var(--dim)}
+.all{padding-block:clamp(16px,3vw,40px)}.all section>h2{font-size:clamp(28px,3.4vw,40px)}.all section>div{display:grid;gap:34px}
+article p{margin-top:8px;font-size:17px}article{scroll-margin-top:28px}article:target h3{text-decoration:underline;text-decoration-color:#f4715c;text-decoration-thickness:4px;text-underline-offset:6px}
+@media(max-width:760px){.all section{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<nav class="find" aria-label="Problems"><div class="in"><div><h2>Reading</h2><a href="#empty">The app is empty</a><a href="#discover">I found a title, but it won’t open</a><a href="#source">A source or server stopped working</a><a href="#language">The page stays in its own language</a><a href="#wrong">A translation is wrong</a></div><div><h2>Words and Anki</h2><a href="#anki">My words aren’t in Anki</a><a href="#known">A chapter says I know 0%</a></div><div><h2>Your things</h2><a href="#backup">Backing up</a><a href="#sync">Moving to another device</a><a href="#lists">My reading list didn’t move</a><a href="#space">It takes up too much space</a></div><div><h2>Price</h2><a href="#price">What does it cost?</a><a href="#cancel">Cancelling and refunds</a></div></div></nav>
+<div class="band all"><div class="in"><section><h2>Reading</h2><div><article id="empty"><h3>The app is empty</h3><p>It starts that way on purpose: you bring what you read. Press + on Home to add a file, or go to <b>You</b> and look under Libraries. There you can turn on free, legal titles, connect your own server, or add something from a link.</p></article><article id="discover"><h3>I found a title, but it won’t open</h3><p>Discover is a catalog. It helps you find things, but it doesn’t have the pages. To read a title, add its file, or add a library or source you’re allowed to use that has it.</p></article><article id="source"><h3>A source or server stopped working</h3><p>Check that it opens in your browser first. If the site is down, so is the source. If you have another one with the same title, open the title and choose <b>Change source</b>. Your place is kept.</p></article><article id="language"><h3>The page stays in its own language</h3><p>The first time you read in a language, its translator has to download. That happens once and works best on Wi-Fi. Then check the reading options, where you can switch between Original and Translated.</p></article><article id="wrong"><h3>A translation is wrong</h3><p>That happens, because your device does the translating. Hold a word to see the original line next to it. From there you can also report the translation, which helps us fix it.</p></article></div></section><section><h2>Words and Anki</h2><div><article id="anki"><h3>My words aren’t in Anki</h3><p>They wait in <b>Vocab</b> until you send them, so reading is never interrupted. On a computer, Anki has to be open with the AnkiConnect add-on. You set that up in You, under Anki.</p></article><article id="known"><h3>A chapter says I know 0%</h3><p>Only words you saved or marked as known in the app are counted. Open the chapter’s word list and check off the ones you know already.</p></article></div></section><section><h2>Your things</h2><div><article id="backup"><h3>Backing up</h3><p>Go to You, then <b>Backup</b>. You get one file with your words, titles, progress and settings. It has no passwords in it. Your manga and books aren’t in it either, so keep those files too.</p></article><article id="sync"><h3>Moving to another device</h3><p>Nothing moves by itself, because there are no accounts and we don’t store anything for you. Save a backup on the old device and bring it back on the new one.</p></article><article id="lists"><h3>My reading list didn’t move</h3><p>It moves when you finish a chapter, and it never goes backward. If it’s stuck, open You, then <b>Tracking</b>, and sign in again.</p></article><article id="space"><h3>It takes up too much space</h3><p>You, then <b>Downloads</b>, shows what is saved and lets you clear it. You can also have chapters from a source deleted once you finish them. Your progress stays.</p></article></div></section><section><h2>Price</h2><div><article id="price"><h3>What does it cost?</h3><p>Nothing is for sale yet. The price will be on this page before the app comes out.</p></article><article id="cancel"><h3>Cancelling and refunds</h3><p>There is no subscription today. If there is one later, Apple will handle the payments. You would cancel in Settings, under your name, then Subscriptions, and ask for refunds at <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a>.</p></article></div></section></div></div>
+<style>
+.bug{background:var(--coral);color:var(--on)}.bug .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px clamp(24px,6vw,90px);align-items:center}.bug p{font-size:18px;margin:14px 0 24px}.bug .go{background:var(--on);color:#fffbf2}
+.bug ul{margin:0;padding:0;list-style:none}.bug li{border-top:2px solid #1d1a1726;padding:14px 0;font-size:18px}.bug li b{display:block;font:700 21px 'Baloo 2',sans-serif}
+@media(max-width:760px){.bug .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band bug" id="bug"><div class="in"><div><h2>Found a bug?</h2><p>Tell us these three things and we can usually find it. Leave your email if you want an answer.</p><a class="go" href="https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform">Report a bug</a></div>
+<ul><li><b>What you did</b>The last thing you pressed, and on which screen</li><li><b>What happened</b>And what you thought would happen</li><li><b>What you’re using</b>Your device, and the language you’re learning</li></ul></div></section>
+</main>
+<style>
+footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:15px}footer a{min-height:44px;display:inline-flex;align-items:center}footer span{margin-right:auto}footer p{flex-basis:100%;color:#a9a192;font-size:14px;max-width:none}
+</style>
+<footer><div class="in"><span>© 2026 Hakoon</span><a href="index.html">About the app</a><a href="https://al-layl.github.io/yallah-manga-new/app/privacy.html">Privacy</a><a href="https://al-layl.github.io/yallah-manga-new/app/terms.html">Terms</a><p>Hakoon isn’t made or endorsed by Apple, AniList, MyAnimeList or Anki.</p></div></footer>
+</body>
+</html>

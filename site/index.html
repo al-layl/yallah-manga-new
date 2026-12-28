@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hakoon</title>
-<meta name="claude:search" content="Landing page for Hakoon, an app for reading manga and books in the language you are learning. A manga page changes from Japanese to Arabic, Spanish or French as you drag a handle down it, and tapping a word saves it. Coral and cream, with a raccoon mascot who steals words. Product website, app homepage.">
+<meta name="claude:search" content="Landing page for Hakoon, an app for reading manga and books in the language you are learning. A manga page shows in Japanese, Arabic, Spanish or French as you drag a handle down it, and holding a word takes it apart and saves it. The app is coming soon. Has a support page. Coral and cream, with a raccoon mascot who steals words. Product website, app homepage.">
 <meta name="description" content="Read manga and books in the language you’re learning. Hold a word to see what it means and keep it.">
-<link rel="icon" href="img/face.webp">
+<link rel="icon" href="img/icon.png">
 <style>
 @font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Baloo 2';src:url(fonts/baloo.woff2) format('woff2');font-weight:700;font-display:swap}
 @font-face{font-family:Playpen;src:url(fonts/playpen-arabic.woff2) format('woff2');font-weight:600;font-display:swap}
 @font-face{font-family:'Comic Neue';src:url(fonts/comic-neue.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Noto JP';src:url(fonts/noto-jp.woff2) format('woff2');font-weight:700;font-display:swap}
 :root{color-scheme:light dark;--page:light-dark(#f8f3e6,#0f0e0c);--card:light-dark(#fffbf2,#1b1916);--dim:light-dark(#efe6d2,#292621);--ink:light-dark(#1d1a17,#f8f3e4);--soft:light-dark(#6b6353,#a9a192);--red:light-dark(#b92e1b,#ff8672);--coral:light-dark(#f69783,#f08a76);--on:#1d1a17}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -31,51 +32,57 @@ h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}
 .top{background:var(--coral);color:var(--on);position:relative;overflow:clip}
 .top nav{display:flex;align-items:center;gap:clamp(14px,3vw,34px);padding:18px max(5vw,18px);max-width:calc(1180px + 10vw);margin:auto}
 .top nav a{text-decoration:none;font-weight:600;font-size:16px;min-height:44px;display:flex;align-items:center}
-.brand{font:700 23px 'Baloo 2',sans-serif!important;gap:10px;margin-right:auto}.brand img{width:42px}
-.top .go{background:var(--on);color:#fffbf2}
+.brand{font:700 23px 'Baloo 2',sans-serif!important;gap:10px;margin-right:auto}.brand img{width:44px;border-radius:11px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(440px,40vw));gap:clamp(28px,6vw,88px);align-items:center;padding:clamp(8px,2vw,28px) max(5vw,18px) 0;max-width:calc(1180px + 10vw);margin:auto}
 .hero h1{font-size:clamp(40px,6vw,76px);line-height:.98}
 .hero .say{font-size:19px;margin:20px 0 28px;max-width:38ch}
-.ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.ask small{font-size:15px}
-.thief{display:flex;align-items:flex-end;gap:6px;margin-top:clamp(20px,4vw,48px)}
-.thief img{width:clamp(170px,23vw,300px);margin-bottom:-14px;flex:none;transform-origin:50% 100%}
-.thief.grab img{animation:grab .5s}@keyframes grab{35%{transform:scale(1.05,.94)}65%{transform:scale(.97,1.05)}}
-.sack{background:#fffbf2;border-radius:26px;padding:16px 18px;margin-bottom:clamp(40px,8vw,110px);flex:1;max-width:330px}
-.sack b{font:700 21px 'Baloo 2',sans-serif}.sack p{font-size:15px;color:#6b6353}.sack ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:3px;font-size:16px}
-.sack li{display:flex;justify-content:space-between;gap:12px}.sack li b{font:700 18px 'Comic Neue',Playpen,sans-serif}.sack li span{color:#6b6353;text-align:end}
+.soon{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:99px;background:#fffbf2;color:#1d1a17;font-weight:600}
+.thief{display:flex;align-items:flex-end;gap:0;margin-top:clamp(20px,3vw,36px)}
+.thief>img{width:clamp(150px,19vw,250px);margin:0 2px -10px 0;flex:none;transform-origin:50% 100%}
+.thief.grab>img{animation:grab .5s}@keyframes grab{35%{transform:scale(1.05,.94)}65%{transform:scale(.97,1.05)}}
+.sack{background:#fffbf2;color:#1d1a17;border-radius:26px;padding:16px 18px 18px;margin-bottom:34px;flex:1;max-width:390px;min-height:268px;font-size:15px;line-height:1.4}
+.sack h2{font-size:20px}.words{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 12px}
+.words button{font:700 21px/1.3 'Comic Neue',Playpen,'Noto JP',sans-serif;min-height:44px;padding:0 9px;border:0;border-radius:12px;background:#efe6d2;color:#1d1a17;cursor:pointer;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.words [aria-pressed=true]{background:#f4715c}[lang=ar] .words button,.words[lang=ar] button{font-weight:600}
+.sack .base{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}.base b{font:700 26px/1.3 'Comic Neue',Playpen,'Noto JP',sans-serif}.base[lang=ar] b{font-weight:600}.base span{color:#6b6353}
+.sack ul{list-style:none;padding:0;margin:8px 0 0}.sack li{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:12px;align-items:center;border-top:2px solid #efe6d2;padding:4px 0;min-height:38px}
+.sack li b{font:700 20px/1.3 'Comic Neue',Playpen,'Noto JP',sans-serif;color:var(--c);text-align:center}
 .desk{padding-bottom:34px;align-self:start}
 .sheet{position:relative;aspect-ratio:900/1283;border-radius:10px;overflow:clip;background:#fff;container-type:inline-size;touch-action:pan-y;user-select:none;-webkit-user-select:none;box-shadow:0 22px 44px -22px #5a1a0c99}
 .sheet>img{position:absolute;inset:0;width:100%;height:100%}
 .new{position:absolute;inset:0;clip-path:inset(0 0 calc(100% - var(--at)) 0)}.new img{width:100%;height:100%}
 .line{position:absolute;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;column-gap:.28em;text-align:center;font:700 var(--s,5cqw)/1.22 'Comic Neue',Playpen,sans-serif;color:#111;transform:translate(-50%,-50%)}
 [lang|=ar] .line,[lang|=ar].line{font-family:Playpen,sans-serif;font-weight:600}
-.line button{all:unset;cursor:pointer;border-radius:.25em;padding:.06em .1em;transition:background .15s}.line button:hover,.line button.had{background:#f4715c}.line button:focus-visible{outline:2px solid #b92e1b}
+[lang=ja].line{font:700 var(--s)/1.42 'Noto JP','Hiragino Sans','Yu Gothic',sans-serif;flex-flow:row-reverse nowrap;align-items:flex-start;column-gap:0;letter-spacing:.02em}
+.line .col{writing-mode:vertical-rl;white-space:nowrap;text-align:start}[lang=ja].line button{padding:.04em 0}
+.old .line{z-index:0}
+.line button{all:unset;touch-action:manipulation;-webkit-touch-callout:none;cursor:pointer;border-radius:.25em;padding:.06em .1em;transition:background .15s}.line button:hover,.line button.had{background:#f4715c}.line button:focus-visible{outline:2px solid #b92e1b}
 .bar{position:absolute;left:0;right:0;top:var(--at);height:44px;margin-top:-22px;cursor:ns-resize;touch-action:none;outline-offset:-4px}
 .bar::before{content:'';position:absolute;inset:20px 0;background:#f4715c}
 .bar::after{content:'';position:absolute;left:26%;top:0;width:44px;height:44px;border-radius:50%;background:#f4715c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1a17' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9l5-5 5 5M7 15l5 5 5-5'/%3E%3C/svg%3E") center/26px no-repeat;border:3px solid #fff}
 .tongues{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .tongues button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:0;background:#1d1a171c;color:var(--on);cursor:pointer}.tongues [aria-pressed=true]{background:var(--on);color:#fffbf2}
 .desk>p{font-size:14px;margin-top:12px}
-@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.desk{order:2;max-width:460px;width:100%;margin:auto}.thief{display:none}.top nav a:not(.brand,.go){display:none}.top nav .go{min-height:44px;padding:0 18px}.hero .say{margin:14px 0 20px;font-size:18px}.thief.phone{display:flex;margin:18px 0 0}.thief.phone img{width:150px;margin-bottom:-48px}.thief.phone .sack{margin-bottom:6px}}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.desk{order:2;max-width:460px;width:100%;margin:auto}.thief{display:none}.top nav a:not(.brand){display:none}.top nav a[href^=support]{display:flex}.tongues{gap:6px}.tongues button{padding:0 12px;font-size:14px}.hero .say{margin:14px 0 20px;font-size:18px}.thief.phone{display:block;margin:10px 0 0}.thief.phone>img{width:170px;margin:0 0 -16px auto}.thief.phone .sack{position:relative;max-width:none;margin-bottom:6px;min-height:268px}}
 @media(min-width:761px){.thief.phone{display:none}}
 </style>
 <header class="top">
-  <nav><a class="brand" href="#top" id="top"><img src="img/face.webp" alt="" width="42" height="34">Hakoon</a><a href="#words">Words</a><a href="#languages">Languages</a><a href="#library">Your library</a><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Open the app</a></nav>
+  <nav><a class="brand" href="#top" id="top"><img src="img/icon.png" alt="" width="44" height="44">Hakoon</a><a href="#words">Words</a><a href="#languages">Languages</a><a href="#library">Your library</a><a href="support.html">Support</a></nav>
   <div class="hero">
     <div>
       <h1>Read manga in the language you’re learning</h1>
-      <p class="say">Open a page and it’s already in Arabic, Spanish or French. Hold any word to see what it means, and keep it.</p>
-      <div class="ask"><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Try it in your browser</a><small>The iPhone app is on its way.</small></div>
-      <div class="thief"><img src="img/sneak.webp" alt="A raccoon in a hoodie, carrying a sack of words" width="640" height="578"><div class="sack" aria-live="polite"></div></div>
+      <p class="say">Open a page and it’s already in Japanese, Arabic, Spanish or French. Hold any word to see what it means, and keep it.</p>
+      <div class="soon">Coming soon to iPhone</div>
+      <div class="thief"><img src="img/sneak.webp" alt="A raccoon in a hoodie, carrying a sack of words" width="640" height="578"><div class="sack"></div></div>
     </div>
     <div class="desk">
       <div class="sheet" id="sheet" style="--at:65%">
-        <img src="img/original.webp" alt="A comic page in Japanese: a rainy city, a girl who forgot her umbrella, and a black cat" width="900" height="1283" draggable="false">
-        <div class="new" id="new"><img src="img/blank.webp" alt="" width="900" height="1283" draggable="false"></div>
+        <img id="under" src="img/original.webp" alt="A comic page: a rainy city, a girl who forgot her umbrella, and a black cat" width="900" height="1283" draggable="false">
+        <div class="old" id="old"></div><div class="new" id="new"><img src="img/blank.webp" alt="" width="900" height="1283" draggable="false"></div>
         <div class="bar" id="bar" role="slider" tabindex="0" aria-label="How much of the page is translated" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical" aria-valuenow="65"></div>
       </div>
       <div class="tongues" id="tongues" role="group" aria-label="Language of the page"></div>
-      <p>Drag the handle up and down, then tap a word. This is our own sample comic.</p>
+      <p>Drag the handle up and down, then hold a word. This is our own sample comic.</p>
       <div class="thief phone"><img src="img/sneak.webp" alt="" width="640" height="578"><div class="sack"></div></div>
     </div>
   </div>
@@ -171,53 +178,103 @@ h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:23px}p{margin:0;max-width:60ch}
 footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:15px}footer a{min-height:44px;display:inline-flex;align-items:center}footer span{margin-right:auto}footer p{flex-basis:100%;color:#a9a192;font-size:14px;max-width:none}
 @media(max-width:640px){.end .in{grid-template-columns:minmax(0,1fr)}.end .txt{padding-bottom:0}.end img{width:230px}}
 </style>
-<section class="band end"><div class="in"><div class="txt"><h2>Go steal your first word</h2><p>The browser version is an early one, for trying it out. It opens with the sample comic from this page.</p><a class="go" href="https://al-layl.github.io/yallah-manga-new/app/">Open the app</a></div><img src="img/got.webp" alt="The raccoon, delighted, holding up a word" width="640" height="640" loading="lazy"></div></section>
+<section class="band end"><div class="in"><div class="txt"><h2>Go steal your first word</h2><p>The iPhone app is coming soon. Until then, the words at the top of this page are yours to take.</p><a class="go" href="#top">Hold a word</a></div><img src="img/got.webp" alt="The raccoon, delighted, holding up a word" width="640" height="640" loading="lazy"></div></section>
 </main>
-<footer><div class="in"><span>© 2026 Hakoon</span><a href="https://al-layl.github.io/yallah-manga-new/app/privacy.html">Privacy</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform">Report a bug or share an idea</a><p>Hakoon isn’t made or endorsed by AniList, MyAnimeList, Anki or the libraries named here.</p></div></footer>
+<footer><div class="in"><span>© 2026 Hakoon</span><a href="support.html">Support</a><a href="https://al-layl.github.io/yallah-manga-new/app/privacy.html">Privacy</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSeBBjzA7HGawcdsFjPTHVlFdnOhegi9Q3um-DvhSI-7oRK_sQ/viewform">Report a bug or share an idea</a><p>Hakoon isn’t made or endorsed by AniList, MyAnimeList, Anki or the libraries named here.</p></div></footer>
 
 <script>
 {
   const $ = (id) => document.getElementById(id);
   // Where each bubble is on the page, in % of its width and height: middle, and how wide the text may be.
   const PLACES = [[81.7, 16, 21], [83.8, 46.6, 17.5], [77.6, 81.5, 24]];
-  // Each line is words with their meaning. A word without one is only shown.
+  // A page: its three bubbles, each a list of words as they are printed. '/' starts a new column of Japanese.
+  // After the bubbles: the size of the letters, and the word shown first.
   const TONGUES = [
-    ['ar-PS', 'Palestinian', [['الدنيا|the weather, the world', 'بتمطر|it’s raining', 'اليوم.|today'], ['نسيت|I forgot', 'الشمسية…|the umbrella'], ['يلا|come on, let’s', 'نروح|we go', 'مع|with', 'بعض!|each other']], 6.2],
-    ['ar-EG', 'Egyptian', [['الدنيا|the weather, the world', 'بتمطر|it’s raining', 'النهارده.|today'], ['نسيت|I forgot', 'الشمسية…|the umbrella'], ['يلا|come on, let’s', 'نروح|we go', 'مع|with', 'بعض!|each other']], 6.0],
-    ['es', 'Spanish', [['Hoy|today', 'llueve.|it rains'], ['Olvidé|I forgot', 'el|the', 'paraguas…|umbrella'], ['¡Vámonos|let’s go', 'juntos!|together']], 5.2],
-    ['fr', 'French', [['Il|it', 'pleut|rains', 'aujourd’hui.|today'], ['J’ai|I have', 'oublié|forgotten', 'le|the', 'parapluie…|umbrella'], ['Rentrons|let’s go home', 'ensemble !|together']], 4.6],
+    ['ja', 'Japanese', ['今日 は / 雨 だ ね', '傘、 / 忘れた…', '一緒 に / 帰ろう！'], 5.1, '帰ろう'],
+    ['ar', 'Arabic', ['الدنيا بتمطر اليوم.', 'نسيت الشمسية…', 'يلا نروح مع بعض!'], 6.2, 'بتمطر'],
+    ['es', 'Spanish', ['Hoy llueve.', 'Olvidé el paraguas…', '¡Vámonos juntos!'], 5.2, 'Olvidé'],
+    ['fr', 'French', ['Il pleut aujourd’hui.', 'J’ai oublié le parapluie…', 'Rentrons ensemble !'], 4.6, 'Rentrons'],
   ];
-  let sack = [];
+  const ENGLISH = ['It’s raining today.', 'I forgot my umbrella…', 'Let’s go home together!'];
+  // What each word is: the word to learn, what it means, how it is read, and its pieces.
+  const [CORE, TIME, WHO, JOIN, MOOD] = ['#1d1a17', '#a8420f', '#1f6660', '#755400', '#843a72'];
+  const KNOW = {
+    今日: ['今日', 'today', 'きょう'], は: ['は', 'marks what you’re talking about'], 雨: ['雨', 'rain', 'あめ'], だ: ['だ', 'is, it’s'], ね: ['ね', 'right? isn’t it?'],
+    傘: ['傘', 'umbrella', 'かさ'], 忘れた: ['忘れる', 'to forget', 'わすれる', ['忘れ', 'Forget', CORE], ['た', 'It already happened', TIME]],
+    一緒: ['一緒', 'together', 'いっしょ'], に: ['に', 'here, it makes “together” say how'], 帰ろう: ['帰る', 'to go home', 'かえる', ['帰ろ', 'Go home', CORE], ['う', 'Let’s', MOOD]],
+    الدنيا: ['دنيا', 'world. Also said for the weather', '', ['ال', 'The', JOIN], ['دنيا', 'World', CORE]],
+    بتمطر: ['مطر', 'to rain', '', ['ب', 'It happens now, or usually', TIME], ['ت', 'She. In Arabic, the weather is a she', WHO], ['مطر', 'Rain', CORE]],
+    اليوم: ['يوم', 'day. With “the”, it’s today', '', ['ال', 'The', JOIN], ['يوم', 'Day', CORE]],
+    نسيت: ['نسي', 'to forget', '', ['نسي', 'Forgot', CORE], ['ت', 'I', WHO]],
+    الشمسية: ['شمسية', 'umbrella', '', ['ال', 'The', JOIN], ['شمس', 'Sun', CORE], ['ية', 'Turns it into a thing: a sunshade', MOOD]],
+    يلا: ['يلا', 'come on, let’s'], نروح: ['راح', 'to go', '', ['ن', 'We', WHO], ['روح', 'Go', CORE]], مع: ['مع', 'with'], بعض: ['بعض', 'each other, here'],
+    Hoy: ['hoy', 'today'], llueve: ['llover', 'to rain', '', ['lluev', 'Rain. The o turns into ue', CORE], ['e', 'It, now', WHO]],
+    Olvidé: ['olvidar', 'to forget', '', ['olvid', 'Forget', CORE], ['é', 'I, and it already happened', TIME]], el: ['el', 'the'],
+    paraguas: ['paraguas', 'umbrella', '', ['para', 'Stops', CORE], ['aguas', 'Waters', CORE]],
+    Vámonos: ['irse', 'to leave, to get going', '', ['vámo', 'Let’s go. The s drops out', CORE], ['nos', 'Us', WHO]], juntos: ['junto', 'together', '', ['junt', 'Together', CORE], ['os', 'More than one of us', WHO]],
+    Il: ['il', 'it, he'], pleut: ['pleuvoir', 'to rain'], 'aujourd’hui': ['aujourd’hui', 'today'],
+    'J’ai': ['avoir', 'to have', '', ['J’', 'I', WHO], ['ai', 'Have', CORE]], oublié: ['oublier', 'to forget', '', ['oubli', 'Forget', CORE], ['é', 'It already happened', TIME]], le: ['le', 'the'],
+    parapluie: ['parapluie', 'umbrella', '', ['para', 'Protects from', CORE], ['pluie', 'Rain', CORE]],
+    Rentrons: ['rentrer', 'to go home', '', ['rentr', 'Go home', CORE], ['ons', 'We. On its own like this: let’s', WHO]], ensemble: ['ensemble', 'together'],
+  };
+  const sack = new Set();
+  let page, line, held;
   const make = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-  const plain = (w) => w.replace(/^¡|[.…!]|\s!$/g, '').trim();
+  const plain = (w) => w.replace(/^¡|[.…!！、]/g, '').trim();
+  const wordsIn = (text) => text.replace(' !', '\u00a0!').split(' ').filter((w) => w !== '/');
 
   const drawSack = () => {
+    const [base, means, reading, ...pieces] = KNOW[held];
     for (const box of document.querySelectorAll('.sack')) {
-      const list = make('ul', {});
-      for (const { word, means, lang } of sack.slice(-3).reverse()) list.append(make('li', {}, make('b', { textContent: word, lang }), make('span', { textContent: means })));
-      box.replaceChildren(make('b', { textContent: sack.length ? `${sack.length} ${sack.length === 1 ? 'word' : 'words'} stolen` : 'The sack is empty' }), sack.length ? list : make('p', { textContent: 'Tap a word on the page and he’ll take it.' }));
+      const words = make('div', { className: 'words', lang: page[0], dir: page[0] === 'ar' ? 'rtl' : 'ltr' }, ...wordsIn(line).map((w) => {
+        const b = make('button', { type: 'button', textContent: plain(w) });
+        b.setAttribute('aria-pressed', plain(w) === held);
+        return holding(b, plain(w), line);
+      }));
+      const list = make('ul', {}, ...pieces.map(([text, note, color]) => { const b = make('b', { textContent: text, lang: page[0] }); b.style.setProperty('--c', color); return make('li', {}, b, make('span', { textContent: note })); }));
+      const about = make('div', { className: 'base', lang: page[0] }, make('b', { textContent: base }), make('span', { textContent: [reading, means].filter(Boolean).join(', '), lang: 'en' }));
+      const again = box.contains(document.activeElement);
+      box.replaceChildren(make('h2', { textContent: sack.size ? `${sack.size} ${sack.size === 1 ? 'word' : 'words'} in the sack` : 'Hold any word' }), words, about, pieces.length ? list : make('ul', {}, make('li', { style: 'display:block;padding-top:9px', textContent: 'This one is a single piece.' })));
+      if (again) box.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
     }
   };
-  const show = ([lang, , lines, size]) => {
+  const take = (word, from) => {
+    held = word; line = from; sack.add(`${page[0]} ${word}`);
+    drawSack();
+    for (const b of $('new').querySelectorAll('.line button')) if (b.dataset.word === word) b.className = 'had';
+    for (const t of document.querySelectorAll('.thief')) { t.classList.remove('grab'); void t.offsetWidth; t.classList.add('grab'); }
+  };
+  // Holding shows it while the finger is still down. A quick tap or Enter does the same.
+  const holding = (b, word, from) => {
+    let wait, did = false;
+    b.onpointerdown = () => { did = false; wait = setTimeout(() => { did = true; take(word, from); }, 220); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(wait);
+    b.oncontextmenu = (e) => e.preventDefault();
+    b.onclick = () => { if (!did) take(word, from); did = false; };
+    return b;
+  };
+  const place = (into, i, lang, size, ...kids) => {
+    const [x, y, w] = PLACES[i];
+    const box = make('div', { className: 'line', lang, dir: lang === 'ar' ? 'rtl' : 'ltr' }, ...kids);
+    box.style.cssText = `left:${x}%;top:${y}%;width:${w}%;--s:${size}cqw`;
+    into.append(box);
+  };
+  const show = (t) => {
+    page = t;
+    const [lang, , lines, size, first] = t;
     $('new').querySelectorAll('.line').forEach((n) => n.remove());
-    lines.forEach((words, i) => {
-      const [x, y, w] = PLACES[i];
-      const line = make('div', { className: 'line', lang, dir: lang.startsWith('ar') ? 'rtl' : 'ltr' });
-      line.style.cssText = `left:${x}%;top:${y}%;width:${w}%;--s:${size * (i === 1 ? 0.7 : 1)}cqw`;
-      for (const pair of words) {
-        const [text, means] = pair.split('|');
-        const word = plain(text);
-        const button = make('button', { type: 'button', textContent: text, title: means, className: sack.some((s) => s.word === word && s.lang === lang) ? 'had' : '' });
-        button.onclick = () => {
-          if (!sack.some((s) => s.word === word && s.lang === lang)) sack.push({ word, means, lang });
-          button.className = 'had';
-          drawSack();
-          for (const t of document.querySelectorAll('.thief')) { t.classList.remove('grab'); void t.offsetWidth; t.classList.add('grab'); }
-        };
-        line.append(button);
-      }
-      $('new').append(line);
+    lines.forEach((text, i) => {
+      const button = (w) => { const b = make('button', { type: 'button', textContent: w, className: sack.has(`${lang} ${plain(w)}`) ? 'had' : '' }); b.dataset.word = plain(w); return holding(b, plain(w), text); };
+      const kids = lang === 'ja' ? text.split(' / ').map((col) => make('div', { className: 'col' }, ...wordsIn(col).map(button))) : wordsIn(text).map(button);
+      place($('new'), i, lang, size * (i === 1 && lang !== 'ja' ? 0.7 : 1), ...kids);
+      if (lines[i].split(' ').some((w) => plain(w) === first)) line = text;
     });
+    // Someone learning Japanese starts from English here. Everyone else starts from the Japanese page.
+    $('old').replaceChildren();
+    $('under').src = lang === 'ja' ? 'img/blank.webp' : 'img/original.webp';
+    if (lang === 'ja') ENGLISH.forEach((text, i) => place($('old'), i, 'en', i === 1 ? 3.7 : 5, text));
+    held = first;
+    drawSack();
     for (const b of $('tongues').children) b.setAttribute('aria-pressed', b.dataset.lang === lang);
   };
   $('tongues').append(...TONGUES.map((t) => { const b = make('button', { type: 'button', textContent: t[1], onclick: () => { show(t); if (at < 40) move(65); } }); b.dataset.lang = t[0]; return b; }));
@@ -233,10 +290,9 @@ footer{background:#1d1a17;color:#f8f3e4;padding:34px max(5vw,18px)}footer .in{di
   $('bar').onpointerup = $('bar').onpointercancel = () => { $('bar').onpointermove = null; };
   $('bar').onkeydown = (e) => { const by = { ArrowUp: -5, ArrowDown: 5, ArrowLeft: -5, ArrowRight: 5, Home: -100, End: 100 }[e.key]; if (by) { e.preventDefault(); move(at + by); } };
 
-  const OTHERS = [['Spanish', 'Mexico and Spain'], ['French', 'France'], ['Portuguese', 'Brazil'], ['German', 'Germany'], ['English', 'American and British'], ['Japanese', 'beta'], ['Korean', 'beta'], ['Chinese', 'beta']];
+  const OTHERS = [['Japanese', 'beta'], ['Spanish', 'Mexico and Spain'], ['French', 'France'], ['Portuguese', 'Brazil'], ['German', 'Germany'], ['English', 'American and British'], ['Korean', 'beta'], ['Chinese', 'beta']];
   $('others').innerHTML = OTHERS.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   show(TONGUES[0]);
-  drawSack();
 }
 </script>
 </body>
