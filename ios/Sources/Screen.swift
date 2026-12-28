@@ -42,6 +42,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebA
         #endif
         view.addSubview(page)
         page.load(URLRequest(url: Rules.home))
+        // The graphics chip is off limits once the app has left the screen.
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [files] _ in files.brain.rest() }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { dark ? .lightContent : .darkContent }
@@ -51,6 +53,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebA
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         page.evaluateJavaScript("dispatchEvent(new Event('low-memory'))")
+        files.brain.rest()
         DispatchQueue.global(qos: .utility).async { [files] in files.engine.close() }
     }
 

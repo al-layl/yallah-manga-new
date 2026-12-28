@@ -23,6 +23,13 @@ await timed('bytes reach the app', async () => {
   new DataView(strip.buffer).setUint32(0, 1, true); new DataView(strip.buffer).setUint32(4, 64, true);
   same((await askApp('read', strip)).byteLength > 8, true, 'the engine answers');
 });
+await timed('the large model', async () => {
+  const { lookAt } = await import(new URL('js/brain.js', document.baseURI).href);
+  const now = await lookAt(true);
+  same(now?.models?.map((m) => [m.name, m.have, m.getting]), [['best', false, false], ['light', false, false]], 'says what is there');
+  const none = await fetch('/native/think', { method: 'POST', headers: { 'X-Yalla': page.key }, body: JSON.stringify({ model: 'light', prompt: 'x', shape: '', most: 1 }) });
+  same(none.headers.get('X-Yalla-Problem'), 'no model', 'and that it cannot be asked yet');
+});
 await timed('no key, no answer', async () => same((await fetch('/native/read', { method: 'POST', body: new Uint8Array(1) })).status, 403, 'closed without the key'));
 await timed('addresses', async () => {
   const { relay } = await import(new URL('js/relay.js', document.baseURI).href);

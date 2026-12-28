@@ -10,6 +10,7 @@ import { steady, shout, toOne } from './speech.js';
 import { plainer, known, setPhrase, countsRight } from './plain-words.js';
 import { loadSpelling, isKnown } from './read-fix.js';
 import { spoken } from './spoken-words.js';
+import { oneSentence } from './order.js';
 import { askAgain, uncalled, speaksToMany } from './comic-lines.js';
 
 const SIZES = { 'en-ar': 26, 'en-es': 26, 'en-fr': 26, 'en-pt': 26, 'ja-en': 39, 'ko-en': 38, 'zh-en': 39, // MB to download
@@ -227,6 +228,17 @@ function readied(line, names, language, egyptian) {
   if (names?.spelling && language !== 'ar') for (const [w] of text.matchAll(/(?<![A-Za-z'’])[A-Z]{4,}(?![A-Za-z'’])/g)) if (/[AEIOU]/.test(w) && !/(.)\1\1/.test(w) && !isKnown(names.spelling, w)) own.push(w[0] + w.slice(1).toLowerCase());
   return { text: sentenceCase(text, [...standIns(), ...own], calm), shown: sentenceCase(calm, own), back };
 }
+/** English lettering as ordinary writing, with the names in capitals where they belong. */
+export async function legible(texts, names) {
+  const spelling = await loadSpelling();
+  return texts.map((line) => {
+    const calm = steady(line);
+    const own = [...(names?.values() || [])];
+    for (const [w] of calm.matchAll(/(?<![A-Za-z'’])[A-Z]{4,}(?![A-Za-z'’])/g)) if (/[AEIOUY]/.test(w) && !/(.)\1\1/.test(w) && !isKnown(spelling, w)) own.push(w[0] + w.slice(1).toLowerCase());
+    // “…GOING TO” goes on with a sentence, so it starts small, unless it starts with a name.
+    return sentenceCase(calm, own).replace(/^([^\p{L}\p{N}]*(?:\.{2,}|…)\s*)([\p{L}'’]+)/u, (_, dots, word) => dots + (own.includes(word.replace(/['’]s$/, '')) || /^I(?:$|['’])/.test(word) ? word : word[0].toLowerCase() + word.slice(1)));
+  });
+}
 const capital = (text) => text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
 export async function translate(pairs, texts) {
@@ -288,8 +300,58 @@ async function sayAll(pair, lines, language) {
 }
 /** A known line in the middle of others keeps its full stop. */
 const ended = (text, english, language) => (/[^.]\.$/.test(english) && /\p{L}$/u.test(text) && !/^(ja|ko|zh)$/.test(language) ? text + '.' : text);
+/** Like translateBubbles, but a sentence that runs over two or three bubbles is translated as one and then shared out again. */
+export async function translateTogether(pairs, texts, target, names) {
+  const groups = [];
+  texts.forEach((text, i) => { const last = groups.at(-1); if (last && last.length < 3 && oneSentence(texts[i - 1], text)) last.push(i); else groups.push([i]); });
+  if (groups.length === texts.length) return translateBubbles(pairs, texts, target, names);
+  const inner = (text, first, last) => (first ? text : text.replace(/^\s*(?:\.{2,}|…|[-–—])\s*/, '')).replace(last ? /$^/ : /\s*(?:\.{2,}|…|[-–—])\s*$/, '');
+  const whole = groups.map((g) => g.map((i, n) => inner(texts[i], !n, n === g.length - 1)).join(/^(ja|zh)-/.test(pairs[0]) ? '' : ' '));
+  const done = await translateBubbles(pairs, whole, target, names);
+  const shown = pairs[0].startsWith('en-') || pairs[0] === SPOKEN ? await legible(texts, names) : [];
+  const out = [];
+  groups.forEach((g, k) => {
+    if (g.length === 1) { out[g[0]] = done[k]; return; }
+    const parts = shareOut(done[k].text, g.map((i) => texts[i].length), languageOf(target));
+    if (!parts) { g.forEach((i) => { out[i] = null; }); return; }
+    const words = [...(done[k].words || [])];
+    g.forEach((i, n) => {
+      const text = `${n ? '…' : ''}${parts[n]}${n < g.length - 1 ? '…' : ''}`;
+      const mine = [];
+      while (words.length && (n === g.length - 1 || parts[n].includes(words[0][0])) && mine.length < 60) mine.push(words.shift());
+      out[i] = { text, english: shown[i] || done[k].english, words: mine };
+    });
+  });
+  // One that could not be shared out is done bubble by bubble after all.
+  const left = texts.map((_, i) => i).filter((i) => !out[i]);
+  if (left.length) (await translateBubbles(pairs, left.map((i) => texts[i]), target, names)).forEach((r, k) => { out[left[k]] = r; });
+  return out;
+}
+/** Cuts a sentence into as many parts as there are bubbles, about as long as those were, between words. */
+export function shareOut(text, sizes, language) {
+  const parts = pieces(text, language).map((p) => p.segment).reduce((out, p) => { if (out.length && !/[\p{L}\p{N}¿¡«“(]/u.test(p)) out[out.length - 1] += p; else out.push(p); return out; }, []);
+  if (parts.length < sizes.length) return null;
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const all = text.length;
+  const out = [];
+  let from = 0;
+  for (let n = 0; n < sizes.length - 1; n++) {
+    const goal = (all * sizes.slice(0, n + 1).reduce((a, b) => a + b, 0)) / total;
+    let best = null;
+    for (let at = from + 1; at <= parts.length - (sizes.length - 1 - n); at++) {
+      const before = parts.slice(0, at).join('');
+      // A comma is a good place to stop, and a little word such as “de” or “the” a bad one.
+      const price = Math.abs(before.length - goal) - (/[,،、，]\s*$/.test(before) ? all * 0.12 : 0) + (parts[at - 1].trim().length < 3 && !/^(ja|zh|ko)$/.test(language) ? all * 0.12 : 0);
+      if (!best || price < best.price) best = { at, price };
+    }
+    out.push(parts.slice(from, best.at).join('').trim());
+    from = best.at;
+  }
+  out.push(parts.slice(from).join('').trim());
+  return out.map((p, n) => (n < out.length - 1 ? p.replace(/[,،、，\s]+$/, '') : p));
+}
 /** Raised when translations get better, so pages done before are done again. */
-export const EDITION = 14;
+export const EDITION = 15;
 /** Translates speech bubbles. `names` are the people in the story: a Map from how a name is lettered to the name.
  *  Each result is { text, short, english, words: [[shown word, source word]] }. */
 export async function translateBubbles(pairs, texts, target, names) {
@@ -304,7 +366,9 @@ export async function translateBubbles(pairs, texts, target, names) {
     return out.map((text, i) => ({ text: regional(target, text), english: '', words: words[i].map(([shown, source]) => [regional(target, shown), source]) }));
   }
   // By way of English, the English is kept: it explains the words to a learner.
-  if (names) names.spelling = await loadSpelling();
+  // Without a list of names there are still words that no dictionary has, and those are names too: ZUMA.
+  names ||= new Map();
+  names.spelling = await loadSpelling();
   const english = own ? texts : await translate(pairs.slice(0, 1), texts);
   const lines = english.map((line) => readied(line, names, language, letter ? letter === 'E' : null));
   if (letter) {

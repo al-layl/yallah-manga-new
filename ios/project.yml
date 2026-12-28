@@ -30,6 +30,8 @@ targets:
     dependencies:
       - framework: build/onnxruntime.xcframework
         embed: false
+      - framework: build/llama.xcframework
+        embed: true
       - sdk: libz.tbd
       - sdk: libc++.tbd
       - sdk: CoreML.framework
@@ -63,7 +65,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(READER_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_OBJC_BRIDGING_HEADER: Engine/engine.h
+        SWIFT_OBJC_BRIDGING_HEADER: Engine/bridge.h
         HEADER_SEARCH_PATHS: $(SRCROOT)/build/ort-headers
         OTHER_CPLUSPLUSFLAGS: -fvisibility=hidden
         ENABLE_USER_SCRIPT_SANDBOXING: true

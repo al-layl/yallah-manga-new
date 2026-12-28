@@ -80,11 +80,11 @@ const textOf = (html) => {
 };
 /** What the title page adds: { about, author, characters, similar }. */
 export const details = (id) => kept(`work:${id}`, 7, async () => {
-  const { Media: m } = await ask(`fragment f on Media{${FIELDS}} query($id:Int){Media(id:$id){description(asHtml:false) staff(perPage:6){edges{role node{name{full}}}} characters(perPage:24,sort:[ROLE,RELEVANCE]){edges{role node{id name{full native} image{large}}}} recommendations(perPage:18,sort:RATING_DESC){nodes{mediaRecommendation{type isAdult ...f}}}}}`, { id });
+  const { Media: m } = await ask(`fragment f on Media{${FIELDS}} query($id:Int){Media(id:$id){description(asHtml:false) staff(perPage:6){edges{role node{name{full}}}} characters(perPage:24,sort:[ROLE,RELEVANCE]){edges{role node{id gender name{full native} image{large}}}} recommendations(perPage:18,sort:RATING_DESC){nodes{mediaRecommendation{type isAdult ...f}}}}}`, { id });
   const makers = m.staff.edges.filter((e) => /story|art|creator/i.test(e.role) && !/assist|touch|transl/i.test(e.role)).map((e) => e.node.name.full);
   return {
     about: textOf(m.description || ''), author: [...new Set(makers)].slice(0, 2).join(', '),
-    characters: m.characters.edges.map((e) => ({ name: e.node.name.full, native: e.node.name.native || '', role: { MAIN: 'Main', SUPPORTING: 'Supporting' }[e.role] || 'Background', image: /default\./.test(e.node.image?.large || '') ? '' : e.node.image?.large || '' })),
+    characters: m.characters.edges.map((e) => ({ name: e.node.name.full, gender: e.node.gender || '', native: e.node.name.native || '', role: { MAIN: 'Main', SUPPORTING: 'Supporting' }[e.role] || 'Background', image: /default\./.test(e.node.image?.large || '') ? '' : e.node.image?.large || '' })),
     similar: m.recommendations.nodes.map((n) => n.mediaRecommendation).filter((r) => r && r.type === 'MANGA' && !r.isAdult).map(work),
   };
 });

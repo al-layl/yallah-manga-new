@@ -27,3 +27,17 @@ updated: 2026-12-27
 - Stages: `stageOf` in `dialects.js`. No label is ready, beta reads well but nobody who speaks it has judged it, wait is not good enough. Translating into Japanese, Korean and Chinese is beta as a whole.
 - Other dialects: `dialect-rules.js`, swaps after the standard translation.
 - Dictionaries: JMdict and Langle word data, CC BY-SA. Keep the credits.
+
+## Whole pages, by the large model on the phone (iPhone app only, optional download)
+- What: Gemma 4 (Apache 2.0) run by llama.cpp (MIT), in `ios/Engine/brain.cpp` and `ios/Sources/Brain.swift`. **Best** is E4B at Q4_K_M, 5.0 GB, for phones with 8 GB of memory. **Light** is E2B, 3.1 GB, from 6 GB. Both are fetched once from Hugging Face at a fixed commit and checked by SHA-256. After that nothing uses the network.
+- Who does what: `brain.js` asks, `scene.js` builds the question and checks the answer, `localize.js` holds the voice, one example page and the giveaway words of every dialect, `idioms.js` explains sayings, `localizer.js` keeps the names of a series (`glossary:` in the `catalog` store).
+- The question: rules and example (kept in the model's memory between pages), title, names with who is a man or a woman, the last lines of the page before, what the sayings mean, the numbered bubbles.
+- The answer has a fixed shape (GBNF): every number once, one line each, limited length, and no Latin letters in Arabic, Japanese, Korean or Chinese.
+- Every bubble has an `id`. Lines are shown as they are written.
+- Checks without a model (`faults`): missing, not translated, wrong script, wrong dialect, *vous* to a friend, names written another way, repeats, copied from the example. Only failed lines are asked again, once, with the reason. What still fails goes to the small translators.
+- From Japanese, Korean and Chinese it goes straight to the language wanted, not by way of English. The small translators still go through English.
+- Two pages ahead, not three. A hot phone or low memory means the small translators; saving power means Light or the small ones. The model is let go after 90 seconds, in the background, and when memory runs short.
+- Tried and left out: a second pass where the model proofreads its own page (18 scenes: no change or damage), and the 2-bit “mobile” files of the same model (copied the English or the example).
+- `inOrder` and `panelsOf` in `order.js`: panels are cut out along the gaps, then read in the book's direction. Sentences that run on (“SO YOU WERE…” “…GOING TO”) show which direction that is.
+- Without the large model, a sentence over two or three bubbles is still translated as one and shared out: `translateTogether`.
+- **Not tried on a real iPhone yet**: speed, heat, battery, and whether Best fits in 8 GB.

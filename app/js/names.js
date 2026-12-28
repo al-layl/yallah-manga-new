@@ -32,20 +32,24 @@ export function inArabic(name, egyptian = false) {
 export function nameWords(people, common) {
   const out = new Map();
   out.common = common;
+  // Who is a man and who a woman, which Arabic, Spanish and French have to know.
+  out.who = new Map();
+  // The same people in the letters of the original: 五条悟, and 五条 and 悟 where they are written apart.
+  out.native = people.flatMap(({ name, native, gender }) => { const parts = (native || '').split(/[\s・]+/).filter((p) => p.length > 1), latin = name.split(/\s+/); return [[(native || '').replace(/\s+/g, ''), name, gender], ...(parts.length === latin.length && parts.length > 1 ? parts.map((p, i) => [p, latin[i], gender]) : [])].filter(([n]) => n.length > 1); });
   // “Gol D. Roger” is lettered GOLD ROGER, GOL D ROGER and so on.
   out.whole = people.flatMap(({ name }) => { const m = name.match(/^(\w{3,}) (\w)\.? (\w{3,})$/); return m ? [[new RegExp(`\\b${m[1]}[ .]*${m[2]}[ .]*${m[3]}\\b`, 'gi'), `${m[1]} ${m[2]}. ${m[3]}`]] : []; });
-  for (const { name, role } of people) for (const word of name.split(/[\s.\-・]+/)) {
+  for (const { name, role, gender } of people) for (const word of name.split(/[\s.\-・]+/)) {
     const plain = word.normalize('NFD').replace(/[^A-Za-z]/g, '');
     if (plain.length < 3 || (common?.has(plain.toLowerCase()) && !USUAL[plain.toLowerCase()] && role !== 'Main') || /^(the|and|von|van|del)$/i.test(plain)) continue;
     // Yuuji is also lettered Yuji.
-    for (const as of new Set([plain, plain.replace(/uu/g, 'u').replace(/ou/g, 'o').replace(/oo/g, 'o')])) if (!out.has(as.toLowerCase())) out.set(as.toLowerCase(), as[0].toUpperCase() + as.slice(1).toLowerCase());
+    for (const as of new Set([plain, plain.replace(/uu/g, 'u').replace(/ou/g, 'o').replace(/oo/g, 'o')])) if (!out.has(as.toLowerCase())) { out.set(as.toLowerCase(), as[0].toUpperCase() + as.slice(1).toLowerCase()); if (gender) out.who.set(as.toLowerCase(), gender); }
   }
   return out;
 }
 
 // The well-known ones in Japanese, Korean and Chinese. Others are written as they are, always the same way.
 const EAST = { luffy: 'ルフィ/루피/路飞', shanks: 'シャンクス/샹크스/香克斯', zoro: 'ゾロ/조로/索隆', nami: 'ナミ/나미/娜美', usopp: 'ウソップ/우솝/乌索普', sanji: 'サンジ/상디/山治', chopper: 'チョッパー/쵸파/乔巴', robin: 'ロビン/로빈/罗宾', franky: 'フランキー/프랑키/弗兰奇', brook: 'ブルック/브룩/布鲁克', jinbe: 'ジンベエ/징베/甚平', garp: 'ガープ/가프/卡普', ace: 'エース/에이스/艾斯', roger: 'ロジャー/로저/罗杰', makino: 'マキノ/마키노/玛琪诺', buggy: 'バギー/버기/巴基', loki: 'ロキ/로키/洛基', zeus: 'ゼウス/제우스/宙斯', goku: '悟空/오공/悟空', vegeta: 'ベジータ/베지터/贝吉塔', naruto: 'ナルト/나루토/鸣人', sasuke: 'サスケ/사스케/佐助', sakura: 'サクラ/사쿠라/小樱', kakashi: 'カカシ/카카시/卡卡西', ichigo: '一護/이치고/一护', eren: 'エレン/에렌/艾伦', mikasa: 'ミカサ/미카사/三笠', levi: 'リヴァイ/리바이/利威尔', tanjiro: '炭治郎/탄지로/炭治郎', nezuko: '禰豆子/네즈코/祢豆子', gojo: '五条/고죠/五条', gon: 'ゴン/곤/小杰', killua: 'キルア/키르아/奇犽', conan: 'コナン/코난/柯南' };
-const inEast = (name, language) => EAST[name.toLowerCase()]?.split('/')[['ja', 'ko', 'zh'].indexOf(language)] || name;
+export const inEast = (name, language) => EAST[name.toLowerCase()]?.split('/')[['ja', 'ko', 'zh'].indexOf(language)] || name;
 /** A Korean ending follows the sound before it: 톰은, 루피는. */
 const PARTICLES = { 은: '는', 는: '은', 이: '가', 가: '이', 을: '를', 를: '을', 과: '와', 와: '과', 아: '야', 야: '아' };
 const CLOSED_FORM = new Set(['은', '이', '을', '과', '아']);

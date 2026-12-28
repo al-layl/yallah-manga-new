@@ -24,4 +24,14 @@ fi
 HEAD=$(find build/onnxruntime.xcframework -path '*ios-arm64/*' -name onnxruntime_cxx_api.h 2>/dev/null | head -1)
 [ -n "$HEAD" ] || { echo "No C++ headers in the ONNX Runtime download"; exit 1; }
 rm -rf build/ort-headers; cp -R "$(dirname "$HEAD")" build/ort-headers
-du -sh build/web build/onnxruntime.xcframework
+
+# llama.cpp (MIT), which runs the language model on the phone. It is built here from the very commit it was tested with.
+COMMIT=7b923e60af99239b876f33c192b736623ab573cf # v1.2.0
+if [ "$(uname)" = Darwin ] && [ ! -d build/llama.xcframework ]; then
+  rm -rf build/llama; git init -q build/llama
+  (cd build/llama; git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$COMMIT"; git checkout -q FETCH_HEAD
+   [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "This is not the llama.cpp that was checked."; exit 1; }
+   ./build-xcframework.sh ios-sim ios-device > ../llama.log 2>&1 || { tail -60 ../llama.log; exit 1; })
+  cp -R build/llama/build-apple/llama.xcframework build/; rm -rf build/llama
+fi
+du -sh build/web build/*.xcframework

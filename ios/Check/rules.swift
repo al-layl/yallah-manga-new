@@ -72,5 +72,18 @@ if CommandLine.arguments.count > 3 {
     do { _ = try engine.run("read", Data([1, 0, 0, 0, 255, 255, 0, 0])); bad += 1; print("BAD short request taken") } catch {}
     do { try engine.open("../x"); bad += 1; print("BAD odd model") } catch {}
 }
+if let folder = ProcessInfo.processInfo.environment["BRAIN_MODELS"] {
+    let brain = Brain(folder: URL(fileURLWithPath: folder)), end = DispatchSemaphore(value: 0)
+    let state = (try? JSONSerialization.jsonObject(with: brain.state())) as? [String: Any]
+    same((state?["models"] as? [[String: Any]])?.last?["have"] as? Bool, true, "finds the model")
+    var text = Data(), ended = "?"
+    let prompt = "<bos><|turn>user\nSay “good morning” in Spanish.<turn|>\n<|turn>model\n"
+    brain.ask("light", prompt, "root ::= \"[1] \" [^\\n]{1,40}\n", 30, word: { text.append($0) }, done: { ended = $0; end.signal() })
+    end.wait(); same(ended, "", "the model answers"); same(String(decoding: text, as: UTF8.self).lowercased().contains("buenos días"), true, "in Spanish: \(String(decoding: text, as: UTF8.self))")
+    brain.ask("best", prompt, "", 5, word: { _ in }, done: { ended = $0; end.signal() }); end.wait(); same(ended, "no model", "one that is not there")
+    var words = 0
+    brain.ask("light", prompt, "", 200, word: { _ in words += 1; if words == 3 { brain.hush() } }, done: { _ in end.signal() }); end.wait(); same(words < 6, true, "stops when told: \(words)")
+    brain.rest()
+}
 print(bad == 0 ? "all good" : "\(bad) wrong")
 exit(bad == 0 ? 0 : 1)

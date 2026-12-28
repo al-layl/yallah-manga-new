@@ -175,6 +175,30 @@ function loneRow(canvas, tall, up) {
   const row = marks.filter((m) => over(m.y0, m.y1, first.y0, first.y1) > tall * 0.4);
   return { x0: Math.min(...row.map((m) => m.x0)), x1: Math.max(...row.map((m) => m.x1)), y0: Math.min(...row.map((m) => m.y0)), y1: Math.max(...row.map((m) => m.y1)) };
 }
+/** Two to six dots side by side in a cut-out, and nothing else of their size: { y0, y1 }, or null. */
+function dotsIn(canvas, tall) {
+  const { width: w, height: h } = canvas;
+  if (w < 6 || h < 4) return null;
+  const px = penOf(canvas).getImageData(0, 0, w, h).data;
+  const seen = new Uint8Array(w * h);
+  const marks = [];
+  const stack = [];
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || px[s * 4 + 1] > 140) continue;
+    let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    seen[s] = 1; stack.push(s);
+    while (stack.length) {
+      const p = stack.pop(); const x = p % w; const y = (p - x) / w;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < w * h && !seen[q] && px[q * 4 + 1] <= 140) { seen[q] = 1; stack.push(q); }
+    }
+    const size = Math.max(x1 - x0, y1 - y0) + 1;
+    if (x0 > 0 && x1 < w - 1 && y0 > 0 && y1 < h - 1 && size <= tall * 0.3 && size >= tall * 0.06) marks.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, size });
+  }
+  const row = marks.filter((m) => marks.every((o) => Math.abs(o.y - m.y) < tall * 0.12)).sort((a, b) => a.x - b.x);
+  if (row.length < 2 || row.length > 6 || row.length !== marks.length || row.at(-1).x - row[0].x > tall * 2.2) return null;
+  return { y0: row[0].y - row[0].size, y1: row[0].y + row[0].size };
+}
 const over = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 
 /** The words of a line put right with what else each letter could have been. */
@@ -378,6 +402,8 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
   lines = lines.filter((l) => !margin(l));
   // A line that was missed stands right above or below one that was not: most often a lone I.
   const extra = [];
+  // A lone I or a row of dots caught together with the outline of its bubble reads as nothing. It is looked at afresh.
+  lines = lines.filter((l) => !(l.score < 0.5 && l.home >= 0 && l.text.length < 3 && lines.some((o) => o !== l && o.home === l.home && o.score > 0.9 && over(o.x0, o.x1, l.x0, l.x1) > 0 && Math.min(Math.abs(o.y0 - l.y1), Math.abs(l.y0 - o.y1)) < o.y1 - o.y0)));
   for (const l of lines) {
     if (l.stack || l.score < 0.8 || !/[A-Za-z]{2}/.test(l.text) || /^SFX/i.test(l.text)) continue;
     const h = l.y1 - l.y0;
@@ -392,13 +418,27 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
       if (home !== l.home) continue;
       if ([...lines, ...extra].some((o) => over(o.x0, o.x1, m.x0, m.x1) > 0 && over(o.y0, o.y1, m.y0, m.y1) > (m.y1 - m.y0) * 0.4)) continue;
       const pad = (m.y1 - m.y0) * 0.25;
-      extra.push({ x0: m.x0 - pad, x1: m.x1 + pad, y0: m.y0 - pad, y1: m.y1 + pad, home, thin: m.x1 - m.x0 < (m.y1 - m.y0) * 0.5, middle: Math.abs(mid - (l.x0 + l.x1) / 2) < Math.max(h, (l.x1 - l.x0) * 0.3), up });
+      extra.push({ x0: m.x0 - pad, x1: m.x1 + pad, y0: m.y0 - pad, y1: m.y1 + pad, home, thin: m.x1 - m.x0 < (m.y1 - m.y0) * 0.5, slim: m.x1 - m.x0 < (m.y1 - m.y0) * 0.8, middle: Math.abs(mid - (l.x0 + l.x1) / 2) < Math.max(h, (l.x1 - l.x0) * 0.3), up });
     }
   }
   await take(extra);
   for (const l of extra) {
     const word = l.text.replace(/[^\p{L}']/gu, '');
-    if (l.thin) { if (!l.up || !l.middle) continue; l.text = 'I'; l.score = 0.95; l.letters = [{ c: 'I', p: 1, at: 0.5, to: 1, else: [], box: { x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 } }]; lines.push(l); } else if (l.score > 0.7 && word.length > 1 && word.split(/\s+/).every((w) => common.has(w.toLowerCase())) || l.score > 0.8 && /^A$/.test(word)) lines.push(l);
+    // An I with its two feet is wider, and has to be read as one.
+    if (l.thin || l.slim && /^[I1l|T]$/.test(l.text.trim())) { if (!l.up || !l.middle) continue; l.text = 'I'; l.score = 0.95; l.letters = [{ c: 'I', p: 1, at: 0.5, to: 1, else: [], box: { x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 } }]; lines.push(l); } else if (l.score > 0.7 && word.length > 1 && word.split(/\s+/).every((w) => common.has(w.toLowerCase())) || l.score > 0.8 && /^A$/.test(word)) lines.push(l);
+  }
+  // Three dots on a line of their own, under the words they belong to.
+  for (const l of lines) {
+    const h = l.y1 - l.y0;
+    if (l.stack || l.home < 0 || l.score < 0.8 || /[.…!?,]\s*$/.test(l.text) || lines.some((o) => o !== l && o.home === l.home && o.y0 > l.y0 + h * 0.4 && o.y0 - l.y1 < h * 1.4 && over(o.x0, o.x1, l.x0, l.x1) > 0)) continue;
+    const wide = Math.max(l.x1 - l.x0, h * 2);
+    const mid = (l.x0 + l.x1) / 2;
+    const dots = dotsIn(cutOut(image, { x0: Math.max(0, mid - wide * 0.7), x1: Math.min(W, mid + wide * 0.7), y0: l.y1 - h * 0.1, y1: Math.min(H, l.y1 + h * 1.5) }), h);
+    if (!dots) continue;
+    const box = { x0: mid - h * 0.7, x1: mid + h * 0.7, y0: l.y1 + dots.y0 - h * 0.1, y1: l.y1 + dots.y1 - h * 0.1 };
+    for (let i = 0; i < 3; i++) l.letters.push({ c: '.', p: 1, at: 1, to: 1, else: [], box });
+    l.text = `${l.text.trimEnd()}...`;
+    l.foot = box.y1 + h * 0.1; // the dots are painted over with the rest
   }
   debug?.push(...lines.map((l) => ({ raw: l.raw, text: l.text, score: l.score, home: l.home, stack: !!l.stack, box: [l.x0, l.y0, l.x1, l.y1].map(Math.round) })));
   const good = lines.filter((l) => l.text && l.score > 0.5 && (l.score > 0.72 || /[A-Za-z]{2}|[!?]/.test(l.text) || known(common, core(l.text))));
@@ -472,10 +512,10 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
     const letter = middleOf(g.lines.map((l) => (l.stack ? (l.x1 - l.x0) * 0.62 : (l.y1 - l.y0) * 0.62))) / H;
     const mark = rowsIn(cutOut(image, g));
     const area = home >= 0 && alone.get(home) === 1 ? areas[home] : null;
-    const ink = share({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 });
+    const ink = share({ x0: g.x0, y0: g.y0, x1: g.x1, y1: Math.max(g.y1, ...g.lines.map((l) => l.foot || 0)) });
     const space = area ? { x: area.x, y: area.y, w: area.w, h: area.h } : share(room(g, letter * H, mark.dark, groups.filter((o) => o !== g)));
     found.push({ ...space, ink, text, boxes: placed(text, plain, all).map((b) => b && Object.values(share(b)).map((v) => Number(v.toFixed(5)))), confidence: score * 45 + real * 55, sure: score, real, letter, lines: g.lines.length,
-      ...(!area && { loose: true }), ...(mark.dark && { dark: true }), ...((!area || area.solid > 0.86) && { square: true }) });
+      ...(!area && { loose: true }), ...(home >= 0 && { closed: true }), ...(mark.dark && { dark: true }), ...((!area || area.solid > 0.86) && { square: true }) });
   }
   const lettersOf = (b) => b.text.replace(/[^\p{L}]/gu, '');
   const every = found.map(lettersOf).join('');

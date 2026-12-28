@@ -2,6 +2,7 @@ import { stock } from './comic-lines.js';
 // Comics are full of idioms, and small translators take them word for word: “you chicken” becomes poultry.
 // Each is said here in plainer English before it is translated. The reader still sees the original line.
 const PLAIN = [
+  [/\b(don't|do not|won't|please don't) hold (?:it|that|this) against (me|him|her|us|them)\b/gi, "$1 be angry with $2"], [/\bfor ([\w'’]+?)['’]s sake\b/gi, (all, who) => (/^(god|heaven|goodness|pete|christ)$/i.test(who) ? all : `because of ${who}`)], [/\bfor (my|your|his|her|our|their) sake\b/gi, (_, w) => `for ${{ my: 'me', your: 'you', his: 'him', her: 'her', our: 'us', their: 'them' }[w.toLowerCase()]}`], [/\ba long time back\b/gi, 'a long time ago'],
   [/^\s*[%#*|~_]+\s*(?=[a-z]{2})/i, ''], // specks read as signs
   [/,? ain't i(?=\W*$)/gi, ", right"], [/\bmy point is\b/gi, 'what I mean is'], [/\bthat looked bad\b/gi, 'that looked painful'],
   [/\byou lot\b/gi, 'you guys'], [/\b(is|are|was|were|'re|'s) on ?to (us|me|him|her|them)\b/gi, "$1 after $2"], [/\bgot carried away\b/gi, 'went too far'], [/\b(he|she)'s a tough one\b/gi, '$1 is really tough'], [/\bi'd like a word\b/gi, 'I would like to talk to you'],

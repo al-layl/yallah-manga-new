@@ -18,6 +18,7 @@ import { KINDS, loadSources, connected, freeSources, added, addSource, open, con
 import { withCard, queue, nextDue, choices, wait } from './study.js';
 import { canSave, saveFile, throughHost } from './save-file.js';
 import { isNative, shareFile, hasAnki } from './native.js';
+import { MODELS, lookAt, fetchModel, dropModel, isOn, turn } from './brain.js';
 import { target } from './target.js';
 import { DOODLES, drawDoodles, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
@@ -1106,6 +1107,7 @@ async function drawYou() {
   drawDictionaries();
   $('tracking-state').textContent = linked().length ? linked().map((l) => SITES[l.kind].name).join(', ') : 'AniList, MyAnimeList and more';
   $('you-anki-state').textContent = { computer: `On your computer, deck ${anki.settings().deck}`, phone: `App on this device, deck ${anki.settings().deck}` }[anki.settings().way] || 'Not connected, cards are studied here';
+  drawBetter();
   const list = await installed();
   const name = (code) => LANGUAGES[code]?.name || TARGETS[code].name;
   $('models').replaceChildren(...list.map(({ pair, size }) => {
@@ -1117,6 +1119,34 @@ async function drawYou() {
   }));
   if (!list.length) $('models').append(el('li', { className: 'note', textContent: 'None yet. One downloads the first time you open something in another language.' }));
 }
+
+/* The model that translates whole pages, for phones that have the room for it. */
+let watching = 0;
+async function drawBetter(state) {
+  const now = state || await lookAt(true);
+  const some = (now?.models || []).filter((m) => m.fits || m.have);
+  $('better').hidden = !some.length;
+  if (!some.length) return;
+  $('better-on').hidden = !some.some((m) => m.have);
+  $('better-switch').checked = isOn();
+  const go = async (job) => { try { await drawBetter(await job()); } catch { { $('better-note').textContent = 'That didn’t work. Try again.'; }; } };
+  $('better-models').replaceChildren(...some.map((m) => {
+    const { label, gb } = MODELS[m.name];
+    const part = m.size ? m.got / m.size : 0;
+    const note = m.have ? `On this phone, ${gb} GB` : m.getting ? `${(m.got / 1e9).toFixed(1)} of ${gb} GB. You can keep reading.`
+      : m.trouble ? `${m.trouble}. Tap to go on.` : m.name === 'best' ? `${gb} GB, once. The most natural, a little slower.` : `${gb} GB, once. Quicker, and lighter on the battery.`;
+    const text = el('span', {}, label, el('small', { textContent: note }), ...(m.getting ? [el('span', { className: 'progress' }, el('i', { style: `width:${Math.round(part * 100)}%` }))] : []));
+    const bin = () => { const b = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => { if (await (m.have ? ask(`Delete the ${label} model? You can download it again.`) : ask('Stop this download?', 'Stop', 'Go on'))) go(() => dropModel(m.name)); } }); b.setAttribute('aria-label', m.have ? `Delete ${label}` : 'Stop'); return b; };
+    const get = () => el('button', { className: 'pill', textContent: 'Get', onclick: async () => {
+      if (now.room && now.room < m.size * 1.15) { $('better-note').textContent = `This needs ${Math.ceil((m.size * 1.15) / 1e9)} GB of free space.`; return; }
+      if (await ask(`Download ${gb} GB for better translations? Best done on Wi-Fi.`, 'Download', 'Not now')) go(() => fetchModel(m.name));
+    } });
+    return el('li', {}, text, m.have || m.getting ? bin() : get());
+  }));
+  clearTimeout(watching);
+  if (some.some((m) => m.getting) && !$('you').hidden) watching = setTimeout(() => drawBetter(), 1500);
+}
+$('better-switch').onchange = (event) => turn(event.target.checked);
 
 /* ---------- Reading lists ---------- */
 

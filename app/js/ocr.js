@@ -6,6 +6,7 @@
 import { findLettering, separator, letterHeight } from './text-finder.js';
 import { readLines, readerState } from './line-reader.js';
 import { mendEnglish, worthSaying } from './read-fix.js';
+import { readingOrder, smallPage } from './order.js';
 
 export const LANGUAGES = {
   ja: { name: 'Japanese', data: 'jpn', vertical: 'jpn_vert', spaces: false, script: /[\u3040-\u30ff\u4e00-\u9fff]/ },
@@ -398,6 +399,14 @@ const says = (text) => { const letters = text.replace(/[^\p{L}]/gu, ''); return 
 
 // Reads a whole page. `onStep(done, total)` reports real progress.
 export async function readPage(image, code, rtl, onStep, title = '', names = null) {
+  const found = await bubblesOf(image, code, rtl, onStep, title, names);
+  const { bubbles: sorted, sure } = readingOrder(found, smallPage(image), rtl);
+  // Every bubble has a name of its own, so that what is said in it always finds the way back.
+  sorted.forEach((b, i) => { b.id = `b${i + 1}`; });
+  sorted.sure = sure;
+  return sorted;
+}
+async function bubblesOf(image, code, rtl, onStep, title, names) {
   if (code === 'en') try { const found = await readLines(image, rtl, title, names); readerState.quick = true; return found; } catch (error) { console.warn('Line reader', error); Object.assign(readerState, { quick: false, why: String(error?.message || error).slice(0, 120) }); } // the older reader below still works
   let areas = findBubbles(image);
   if (LANGUAGES[code].spaces) areas = areas.flatMap(separator(image));
@@ -414,13 +423,7 @@ export async function readPage(image, code, rtl, onStep, title = '', names = nul
     const read = await readArea(image, { ...area.ink, letter: area.letter, dark: area.dark }, code);
     if (read.text && read.confidence >= MIN_LOOSE && says(read.text)) keep(area, read);
   }
-  const spoken = code === 'en' ? worthSaying(found, title) : found;
-  // Reading order: rows from the top, then the book's own direction.
-  return spoken.sort((a, b) => {
-    const overlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-    if (overlap > Math.min(a.h, b.h) * 0.5) return rtl ? b.x - a.x : a.x - b.x;
-    return a.y - b.y;
-  });
+  return code === 'en' ? worthSaying(found, title) : found;
 }
 
 export function splitWords(text, code) {

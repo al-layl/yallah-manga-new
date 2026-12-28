@@ -7,13 +7,14 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
     nonisolated let web: URL
     nonisolated let key = Rules.newKey()
     nonisolated let engine: Engine
+    nonisolated let brain = Brain()
     private nonisolated let relay = Relay()
     private nonisolated let work = DispatchQueue(label: "reader.work", qos: .userInitiated, attributes: .concurrent)
     private var waiting: [ObjectIdentifier: Request] = [:]
     /// Shows the share sheet for a file, dims or keeps the screen on, and so on.
     weak var screen: Screen?
 
-    init(web: URL) { self.web = web; engine = Engine(web: web); super.init() }
+    init(web: URL) { self.web = web; engine = Engine(web: web); super.init(); brain.wake() }
 
     /// One request of the page. WebKit wants every answer on the main thread, and none after it hung up.
     private final class Request: Asker, @unchecked Sendable {
@@ -103,6 +104,25 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
             work.async {
                 do { request.answer(200, ["Content-Type": "application/octet-stream"], try self.engine.run(what, AppFiles.body(of: ask))) } catch { request.refuse(500, AppFiles.words(error)) }
             }
+        case "brain": request.answer(200, ["Content-Type": "application/json", "Cache-Control": "no-store"], brain.state())
+        case "brain/get":
+            do { try brain.get(Rules.query("name", in: url) ?? ""); request.answer(200) } catch { request.refuse(500, "no such model") }
+        case "brain/drop":
+            work.async { [brain] in brain.drop(Rules.query("name", in: url) ?? ""); request.answer(200) }
+        case "think":
+            // The answer goes back as it is written, so bubbles can be filled one after the other.
+            struct Question: Decodable { let model, prompt, shape: String; let most: Int }
+            guard let q = try? JSONDecoder().decode(Question.self, from: AppFiles.body(of: ask)) else { return request.refuse(400, "question") }
+            var begun = false // only touched on the model's own queue
+            request.stop = { [brain] in brain.hush() }
+            brain.ask(q.model, q.prompt, q.shape, q.most, word: { piece in
+                if !begun { begun = true; request.head(200, ["Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"]) }
+                request.body(piece)
+            }, done: { problem in
+                if !begun { return problem.isEmpty ? request.answer(200, ["Content-Type": "text/plain"]) : request.refuse(500, problem) }
+                // Cut short: the page notices, because numbers are missing.
+                request.end()
+            })
         case let name where name.hasPrefix("open/"):
             work.async {
                 do { try self.engine.open(String(name.dropFirst("open/".count))); request.answer(200) } catch { request.refuse(500, AppFiles.words(error)) }

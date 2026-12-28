@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Check that everything needed is there
@@ -32,6 +32,11 @@ jobs:
           for name in KEY KEY_ID ISSUER TEAM; do
             if [ -z "${!name}" ]; then echo "::error::The secret for $name is missing. See docs/iPhone app.md, step 4."; exit 1; fi
           done
+      # Building the part that runs the language model takes a while, and it only changes when its version does.
+      - uses: actions/cache@v4
+        with:
+          path: ios/build/llama.xcframework
+          key: llama-${{ hashFiles('ios/prepare.sh') }}-xcode26
       - name: Gather the parts
         env:
           APP_IDS: ${{ secrets.APP_IDS }}

@@ -8,7 +8,11 @@ import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
 import { spoken } from './spoken-words.js';
-import { route, megabytesNeeded, prepare, translate, translateBubbles, isReady, canTranslate, EDITION, rest as restTranslator } from './translate.js';
+import { modelNow, asker } from './brain.js';
+import { localize } from './localizer.js';
+import { canRead } from './scene.js';
+import { oneSentence } from './order.js';
+import { route, megabytesNeeded, prepare, translate, translateTogether, isReady, canTranslate, EDITION, rest as restTranslator } from './translate.js';
 import { glossFor } from './gloss.js';
 import { lookInOwn } from './own-dictionary.js';
 import { target } from './target.js';
@@ -24,7 +28,7 @@ import { isNative, keepAwake } from './native.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 11; // pages read by an older version are read again
+const PAGE_VERSION = 12; // pages read by an older version are read again
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -681,7 +685,11 @@ const tryAgain = () => { failed = { read: null, translate: null }; tries = { rea
 let tries = { read: 0, translate: 0 };
 
 // Offline translations also carry their word matches, which older saves do not have.
-const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION;
+// Where the phone has its large model, what the small ones did is done again, unless the large one tried and could not.
+let large = '';
+const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION && (!large || !!b.matches[to].by);
+/** The large model reads comics. Books are long, and stay with the small ones. */
+const modelFor = async (book) => (canRead(book.lang) && !book.text ? modelNow() : '');
 const isRead = (page) => page.v === PAGE_VERSION || page.text;
 const readsLines = (book) => book.lang === 'en' && !book.text;
 
@@ -694,7 +702,10 @@ const LANES = {
 async function nextJob(lane) {
   const { book, index } = current;
   const to = target();
-  const ahead = 3;
+  if (lane === 'translate') large = await modelFor(book);
+  // The large model works harder, so it stays closer to the reader: less heat, and nothing done for pages never seen.
+  const ahead = lane === 'translate' && large ? 2 : 3;
+  if (current?.book !== book) return null;
   for (let i = index; i <= Math.min(index + ahead + (current.shown || 1) - 1, book.pages - 1); i++) {
     const page = await pageAt(i);
     if (!page || !current) continue;
@@ -755,6 +766,7 @@ export async function warmUp(book) {
   const pairs = route(book.lang, target());
   if (!canTranslate(pairs) || await megabytesNeeded(pairs)) return; // never used here yet
   await wakeReader();
+  if (await modelFor(book)) return;
   if (!current) await prepare(pairs);
 }
 /** Wakes the engines while the book is still opening. A translator that has to be downloaded waits until it is asked for. */
@@ -763,11 +775,14 @@ async function wake(book) {
   if (!first || current?.book !== book) return;
   if (readsLines(book) && !isRead(first)) wakeReader((mb, total) => { if (current?.page && !isRead(current.page)) say(`Getting the page reader ready: ${mb} of ${total} MB, once`, true); }).catch(() => {});
   if (!translated || (isRead(first) && first.bubbles.every((b) => isDone(b, target())))) return;
+  if (await modelFor(book)) return;
   const pairs = route(book.lang, target());
   if (!(await megabytesNeeded(pairs)) && current?.book === book && translated) prepare(pairs).catch(() => {});
 }
 
 const isCurrent = (page) => current?.page === page;
+/** Which way each book has turned out to run, from its own dialogue: above 0 is right to left. */
+const flows = new Map();
 
 async function readText(page, book) {
   if (isCurrent(page)) say('Reading the page…', true);
@@ -775,7 +790,8 @@ async function readText(page, book) {
   try {
     const picture = await decode(page.blob);
     try {
-      page.bubbles = await readPage(picture.source, book.lang, book.rtl, () => {}, book.series || '', await app.names(book).catch(() => null));
+      page.bubbles = await readPage(picture.source, book.lang, flows.get(book.id) ? flows.get(book.id) > 0 : !!book.rtl, () => {}, book.series || '', await app.names(book).catch(() => null));
+      flows.set(book.id, (flows.get(book.id) || 0) + (page.bubbles.sure || 0));
     } finally {
       picture.done();
     }
@@ -791,9 +807,12 @@ async function readText(page, book) {
 }
 
 async function translatePage(page, book, to) {
-  const todo = page.bubbles.filter((b) => !isDone(b, to));
   const news = (text) => { if (isCurrent(page)) say(text, true); };
   news('Translating…');
+  const model = await modelFor(book);
+  if (model && !(await translateWhole(page, book, to, model))) return;
+  const todo = page.bubbles.filter((b) => !(b.translations?.[to] && b.matches?.[to]?.edition === EDITION && (!model || b.matches[to].by)));
+  if (!todo.length) return finished(page);
   const pairs = route(book.lang, to);
   await prepare(pairs, (mb, total) => news(`Getting your translator: ${mb} of ${total} MB`));
   await loadFonts();
@@ -801,20 +820,57 @@ async function translatePage(page, book, to) {
   const began = performance.now();
   // A few at a time, so the first bubbles can be read while the rest are still being done.
   const few = book.text ? 12 : 3;
-  for (let i = 0; i < todo.length; i += few) {
-    const some = todo.slice(i, i + few);
-    const results = await translateBubbles(pairs, some.map((b) => b.text), to, names);
+  for (let i = 0, next; i < todo.length; i = next) {
+    next = Math.min(todo.length, i + few);
+    // A sentence is not cut in the middle.
+    while (!book.text && next < todo.length && next < i + 6 && oneSentence(todo[next - 1].text, todo[next].text)) next++;
+    const some = todo.slice(i, next);
+    const results = await translateTogether(pairs, some.map((b) => b.text), to, names);
     some.forEach((b, k) => {
-      b.matches = { ...b.matches, [to]: { english: results[k].english, words: results[k].words, short: results[k].short, edition: EDITION } };
+      b.matches = { ...b.matches, [to]: { english: results[k].english, words: results[k].words, short: results[k].short, edition: EDITION, ...(model && { by: 'small' }) } };
       b.translations = { ...b.translations, [to]: results[k].text };
     });
-    if (target() === to && sheetOf(page) && i + few < todo.length) { news('Translating…'); drawSheet(sheetOf(page)); }
+    if (target() === to && sheetOf(page) && next < todo.length) { news('Translating…'); drawSheet(sheetOf(page)); }
   }
   page.took = { ...page.took, translate: performance.now() - began };
   await put('pages', page);
+  finished(page);
+}
+function finished(page) {
   if (sheetOf(page)) drawSheet(sheetOf(page));
-  if (!isCurrent(page)) return;
-  say(recall('held') ? '' : 'Hold a word to look it up');
+  if (isCurrent(page)) say(recall('held') ? '' : 'Hold a word to look it up');
+}
+/** The whole page at once, by the large model on the phone. Gives false when the reader has moved on, and leaves
+ *  the bubbles it could not do to the small translators. */
+async function translateWhole(page, book, to, model) {
+  const began = performance.now();
+  // Pages from before bubbles had names, and ones that people drew themselves.
+  page.bubbles.forEach((b, i) => { b.id ||= `n${i + 1}`; });
+  const of = new Map(page.bubbles.map((b) => [b.id, b]));
+  const set = (id, text, english = '') => { const b = of.get(id); if (!b) return; b.translations = { ...b.translations, [to]: text }; b.matches = { ...b.matches, [to]: { english: english || (book.lang === 'en' ? b.text : ''), words: [], edition: EDITION, by: model } }; };
+  const at = Number(page.id.split(':').at(-1));
+  const wanted = () => !!current && current.book.id === book.id && target() === to && translated && at >= current.index - 1 && at <= current.index + 3;
+  const last = at > 0 ? await get('pages', `${book.id}:${at - 1}`).catch(() => null) : null;
+  const before = (last?.bubbles || []).slice(-5).map((b) => ({ text: b.text, said: b.translations?.[to] || '' })).filter((b) => b.said);
+  let drawn = 0;
+  try {
+    const done = await localize({ bubbles: page.bubbles, book, target: to, names: await app.names(book).catch(() => null), before, ask: asker(model, wanted),
+      onLine: (id, text) => {
+        set(id, text);
+        if (target() !== to || !sheetOf(page) || performance.now() - drawn < 250) return;
+        drawn = performance.now();
+        loadFonts().then(() => { if (sheetOf(page)) drawSheet(sheetOf(page)); });
+      } });
+    for (const [id, text] of done.said) set(id, text, done.english.get(id));
+    for (const id of done.failed) { const b = of.get(id); if (b.translations?.[to]) { delete b.translations[to]; delete b.matches[to]; } }
+    page.took = { ...page.took, translate: performance.now() - began, by: model };
+  } catch (error) {
+    if (error?.dropped) return false;
+    console.warn('The large model could not do this page', error);
+  }
+  await loadFonts();
+  await put('pages', page);
+  return true;
 }
 
 /* ---------- What is drawn over the page ---------- */

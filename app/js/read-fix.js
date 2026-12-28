@@ -84,7 +84,7 @@ export function worthSaying(bubbles, title = '') {
     const words = b.text.split(/\s+/).filter((w) => /[A-Za-z]/.test(w));
     // A short noise out in the drawing, and not even read clearly: strokes of the picture.
     if (b.loose && words.length === 1 && b.sure < 0.9 && SOUND.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return false;
-    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose ? text.length > 2 : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
+    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose || b.closed ? text.length > 2 : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
     return true;
   });
 }
