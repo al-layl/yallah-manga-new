@@ -557,6 +557,9 @@ async function saveOnce({ source, title, chapter, work }, say) {
 const readFrom = async (wanted, say) => openBook(await saveFrom(wanted, say));
 
 function drawSources() {
+  const n = connected().length;
+  $('my-sources').hidden = !n;
+  $('sources-count').textContent = `${n} connected`;
   $('sources').replaceChildren(...connected().map((source) => {
     const bin = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => {
       if (!(await ask(`Disconnect ${source.name}? Chapters you already opened stay on this device.`, 'Disconnect', 'Keep'))) return;
@@ -1844,6 +1847,8 @@ if (!greeted) {
     console.error('Sample', error);
   }
 }
+addEventListener('pointerdown', () => { document.documentElement.dataset.tapping = ''; }, true);
+addEventListener('keydown', (event) => { if (/^(Tab|Arrow)/.test(event.key)) delete document.documentElement.dataset.tapping; }, true);
 drawLibrary();
 updateBadge();
 navigator.storage?.persist?.().catch(() => {});
