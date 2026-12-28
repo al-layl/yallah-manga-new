@@ -40,11 +40,13 @@ const finders = {
     const low = seen.toLowerCase().replace('’', "'");
     const short = A.englishShort(low);
     const word = short ? short.rest : low;
-    return (list(own(book.forms, word)).length ? list(own(book.forms, word)) : [word]).map((base) => {
+    // “Tired” and “interesting” are words of their own, not only forms of “tire” and “interest”.
+    const itself = own(book.words, word)?.[1][0]?.[0] === 'a' && list(own(book.forms, word)).length ? [{ base: word, parts: [A.core(word), ...(short ? [short.part] : [])], cost: -0.2 }] : [];
+    return [...itself, ...(list(own(book.forms, word)).length ? list(own(book.forms, word)) : [word]).map((base) => {
       const parts = A.english(word, base) || [A.core(word, `form of ${base}`)];
       if (short) { if (parts.length === 1) parts[0].text = short.shown; parts.push(short.part); }
       return { base, parts, cost: 0 };
-    });
+    })];
   },
   de(book, seen) {
     const out = [];
@@ -178,7 +180,7 @@ function recase(parts, seen) {
  *  sentence, and `context` the whole sentence in English. */
 export async function analyze(lang, text, from, piece, hint = '', context = '') {
   const found = await inDictionary(lang, text, from, piece, hint, context);
-  const common = firstMeaning(lang, piece);
+  const common = firstMeaning(lang, piece) || (lang === 'en' && found[0] && firstMeaning('en', found[0].word));
   if (common) {
     const same = found.find((m) => m.word.toLowerCase() === common.word.toLowerCase());
     const rest = same ? same.meaning.split('\n').filter((l) => l !== common.meaning) : [];
@@ -210,12 +212,19 @@ async function inTwo(text, from, piece, hint, context) {
   const say = (m) => m.meaning.split('\n')[0].split(/[;,(]/)[0].trim();
   return [{ word: piece, reading: '', meaning: `${say(best.first)} + ${say(best.second)}\n${best.first.word}: ${say(best.first)}\n${best.second.word}: ${say(best.second)}`, seen: piece, length: piece.length, parts: null }];
 }
+let defined = null;
+/** English with its definitions. The definitions are only for people learning English, so nobody else loads them. */
+async function englishBook() {
+  defined ||= Promise.all([loadWords('en'), loadPacked('en-defs')]).then(([book, { words }]) => ({ ...book, words }));
+  defined.catch(() => { defined = null; });
+  return defined.catch(() => loadWords('en'));
+}
 async function inDictionary(lang, text, from, piece, hint = '', context = '') {
   if (lang === 'ja') {
     return (await lookUp(text, from)).map((m) => ({ ...m, parts: A.japanese(m.seen, m.form) || (/^[\u3040-\u30ff]+$/.test(m.seen) && A.japanese(m.seen, m.reading)) || [A.core(m.seen, `form of ${m.word}`)] }));
   }
   if (!HAS_DICTIONARY.has(lang)) return [];
-  const book = await loadWords(lang);
+  const book = lang === 'en' ? await englishBook() : await loadWords(lang);
   // “went” should find an entry that says “to go”.
   const english = lang !== 'en' && (hint || context) ? await loadWords('en').catch(() => null) : null;
   const roots = (words, skip) => [...new Set(words.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1 && !skip.includes(w))

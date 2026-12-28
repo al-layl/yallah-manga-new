@@ -1251,7 +1251,7 @@ async function tapWord(i) {
   const letter = side === 'shown' && spokenLetter(target());
   let everyday = letter && spoken(letter, parts[i]);
   // Somebody's name is not a word to look up.
-  if (side === 'shown' && lang !== 'ar' && lang !== 'en' && /^\p{Lu}/u.test(parts[i])) {
+  if (side === 'shown' && lang !== 'ar' && /^\p{Lu}/u.test(parts[i])) {
     const people = await app.names(current.book).catch(() => null);
     const word = parts[i].toLowerCase();
     const name = people?.get(word) || people?.get(word.replace(/['’]?s$/, ''));
