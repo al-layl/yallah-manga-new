@@ -38,6 +38,13 @@ with sync_playwright() as p:
     ok('the lighter one takes over, then the small translators',r==['light','memory',''],r)
     now.update(phone()); now['models'][0]['fits']=False; now['hot']=True; fail.clear()
     ok('nothing large on a hot phone',g.evaluate("async()=>{const b=await import('/js/brain.js');await b.lookAt(true);return b.modelNow()}")=='')
+    g.reload(); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_selector('#better:not([hidden])')
+    hold={}
+    c.unroute('**/native/**'); c.route('**/native/**',lambda r:(now.update(hold),native(r),now.update(hold)))
+    hold.update(heat=2,hot=True,saver=True); g.click('#test-long'); g.wait_for_function("/already hot/.test(document.getElementById('better-note').textContent)"); ok('the heat test waits for a cool phone',True)
+    g.click('#test-quick'); g.wait_for_selector('#test-report:not([hidden])',timeout=20000); t=g.text_content('#test-report'); ok('the short test runs on a hot phone that saves power','finished, 2 pages' in t and 'hot at the start' in t and 'Low Power Mode: on' in t,t)
+    hold.update(heat=3); g.click('#test-quick'); g.wait_for_function("/far too hot/.test(document.getElementById('better-note').textContent)"); ok('but not on one that is far too hot',True)
+    hold.clear()
     now.update(phone()); [m.update(fits=False) for m in now['models']]; g.reload(); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_timeout(500)
     ok('one that is too big is said to be','Too big' in g.text_content('#better-models')); ok('and not used',g.evaluate("import('/js/brain.js').then(b=>b.modelNow())")=='')
     [m.update(have=False) for m in now['models']]; g.reload(); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_timeout(500); ok('and not offered',not g.locator('#better').is_visible())

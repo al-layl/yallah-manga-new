@@ -33,7 +33,7 @@ export async function testPhone(model, target, { minutes = 0, wanted = () => tru
     }
     const now = await lookAt(true);
     rows.push({ at: Math.round((Date.now() - began) / 1000), took: (Date.now() - t) / 1000, heat: now?.heat || 0, left: now?.left || 0, write: now?.models.find((m) => m.name === model)?.seen?.write || 0, failed: done.failed.length });
-    if (now?.heat >= 2) { ended = 'stopped: the phone is hot, and the reader would use the small translators now'; break; }
+    if (minutes && now?.heat >= 2) { ended = 'stopped: the phone is hot, and the reader would use the small translators now'; break; }
   }
   const end = await lookAt(true);
   return report(model, target, start, end, rows, ended);
@@ -43,6 +43,7 @@ export function report(model, target, start, end, rows, ended) {
   const seen = end?.models.find((m) => m.name === model)?.seen || {};
   const later = rows.slice(1); // the first page has the loading in it
   const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+  const saver = start?.saver ? 'on' : 'off';
   const warm = rows.filter((r, i) => r.heat !== (i ? rows[i - 1].heat : start?.heat || 0)).map((r) => `${HEAT[r.heat]} at ${r.at} s`);
   return [
     `Hakoon phone test, ${MODELS[model].label} model, ${target}`,
@@ -53,6 +54,7 @@ export function report(model, target, start, end, rows, ended) {
     `Loading: ${((seen.load || 0) / 1000).toFixed(1)} s`,
     `Reading: ${(seen.read || 0).toFixed(0)} tokens a second. Writing: ${(seen.write || 0).toFixed(1)} tokens a second`,
     rows.length ? `First page: ${rows[0].took.toFixed(1)} s. Later pages: ${mean(later.map((r) => r.took)).toFixed(1)} s, the last one ${rows.at(-1).took.toFixed(1)} s` : 'No page was finished',
+    `Low Power Mode: ${saver}`,
     `Heat: ${HEAT[start?.heat || 0]} at the start${warm.length ? `, ${warm.join(', ')}` : ''}`,
     `Stopped early for memory: ${seen.cuts || 0}. App closed by iOS while it worked: ${seen.fell || 0}`,
   ].join('\n');
