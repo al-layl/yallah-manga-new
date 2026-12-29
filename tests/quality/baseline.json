@@ -1,0 +1,290 @@
+{
+ "best": {
+  "tune": {
+   "ar-PS": {
+    "like": 45,
+    "flaws": 1,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 54.7,
+    "flaws": 1,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 62.2,
+    "flaws": 0,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 69.8,
+    "flaws": 1,
+    "lines": 24
+   },
+   "fr": {
+    "like": 54.4,
+    "flaws": 1,
+    "lines": 24
+   },
+   "de": {
+    "like": 63.6,
+    "flaws": 0,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 66.9,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ja": {
+    "like": 23.3,
+    "flaws": 0,
+    "lines": 18
+   },
+   "en": {
+    "like": 78.3,
+    "flaws": 1,
+    "lines": 6
+   }
+  },
+  "unseen": {
+   "ar-PS": {
+    "like": 49.7,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 52.1,
+    "flaws": 0,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 59.8,
+    "flaws": 0,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 61.5,
+    "flaws": 0,
+    "lines": 24
+   },
+   "fr": {
+    "like": 62,
+    "flaws": 0,
+    "lines": 24
+   },
+   "de": {
+    "like": 52.9,
+    "flaws": 0,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 69.1,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ja": {
+    "like": 40.3,
+    "flaws": 0,
+    "lines": 18
+   },
+   "en": {
+    "like": 63.1,
+    "flaws": 1,
+    "lines": 6
+   }
+  }
+ },
+ "light": {
+  "tune": {
+   "ar-PS": {
+    "like": 41.3,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 53,
+    "flaws": 1,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 60.8,
+    "flaws": 1,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 64.9,
+    "flaws": 1,
+    "lines": 24
+   },
+   "fr": {
+    "like": 60,
+    "flaws": 0,
+    "lines": 24
+   },
+   "de": {
+    "like": 51.5,
+    "flaws": 0,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 63,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ja": {
+    "like": 21.4,
+    "flaws": 0,
+    "lines": 18
+   },
+   "en": {
+    "like": 61,
+    "flaws": 0,
+    "lines": 6
+   }
+  },
+  "unseen": {
+   "ar-PS": {
+    "like": 45.9,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 44.2,
+    "flaws": 0,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 57.4,
+    "flaws": 0,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 57.7,
+    "flaws": 0,
+    "lines": 24
+   },
+   "fr": {
+    "like": 59.9,
+    "flaws": 0,
+    "lines": 24
+   },
+   "de": {
+    "like": 57.6,
+    "flaws": 0,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 68.3,
+    "flaws": 0,
+    "lines": 24
+   },
+   "ja": {
+    "like": 31.1,
+    "flaws": 0,
+    "lines": 18
+   },
+   "en": {
+    "like": 58.6,
+    "flaws": 1,
+    "lines": 6
+   }
+  }
+ },
+ "small": {
+  "tune": {
+   "ar-PS": {
+    "like": 34.6,
+    "flaws": 1,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 45.2,
+    "flaws": 2,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 46.8,
+    "flaws": 2,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 58.8,
+    "flaws": 1,
+    "lines": 24
+   },
+   "fr": {
+    "like": 47.1,
+    "flaws": 2,
+    "lines": 24
+   },
+   "de": {
+    "like": 52.5,
+    "flaws": 2,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 56.3,
+    "flaws": 2,
+    "lines": 24
+   },
+   "ja": {
+    "like": 8.1,
+    "flaws": 2,
+    "lines": 18
+   },
+   "en": {
+    "like": 33.4,
+    "flaws": 0,
+    "lines": 6
+   }
+  },
+  "unseen": {
+   "ar-PS": {
+    "like": 43.6,
+    "flaws": 3,
+    "lines": 24
+   },
+   "ar-EG": {
+    "like": 45.8,
+    "flaws": 2,
+    "lines": 24
+   },
+   "es-ES": {
+    "like": 49.5,
+    "flaws": 2,
+    "lines": 24
+   },
+   "es-MX": {
+    "like": 49.8,
+    "flaws": 2,
+    "lines": 24
+   },
+   "fr": {
+    "like": 58.5,
+    "flaws": 3,
+    "lines": 24
+   },
+   "de": {
+    "like": 50.6,
+    "flaws": 3,
+    "lines": 24
+   },
+   "pt-BR": {
+    "like": 50.8,
+    "flaws": 1,
+    "lines": 24
+   },
+   "ja": {
+    "like": 15.5,
+    "flaws": 3,
+    "lines": 18
+   },
+   "en": {
+    "like": 38.9,
+    "flaws": 1,
+    "lines": 6
+   }
+  }
+ }
+}

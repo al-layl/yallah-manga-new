@@ -51,7 +51,7 @@ Each step is done once. Only step 6 is repeated for each new version.
 
 ## The large model and memory
 
-- The size of the file says little. Light is a 3.1 GB file. On Linux it held 0.25 GB of its own and looked into 1.4 GB of the file, which the system can take back; a table of 1.6 GB is only read a few rows at a time. How iOS counts the part of the file that the graphics chip uses is **not known until it runs on an iPhone**, so the first guess counts all of it: 1.9 GB for Light, 3.5 GB for Best.
+- The size of the file says little. Light is a 3.1 GB file. On Linux it held 0.25 GB of its own and looked into 1.5 GB of the file, which the system can take back; a table of 1.6 GB is only read a few rows at a time. Best, a 5.0 GB file, held 0.4 GB and looked into 3.0 GB. How iOS counts the part of the file that the graphics chip uses is **not known until it runs on an iPhone**, so the first guess counts all of it: 1.9 GB for Light, 3.5 GB for Best.
 - Before loading: what is left has to cover that, plus 450 MB. After the first answer the guess is replaced by what was measured on that phone (`models/seen.json`). A model that can never fit in what iOS allows the app is not offered.
 - While loading it looks every 10 ms and stops under 450 MB left. While writing, every 50 ms and under 250 MB. Then the model is let go and the next smaller translator does the page. It also stops when iOS calls the phone critically hot.
 - A mark on disk (`models/working`) is there only while the model works. If the app finds it when it starts, it was ended in the middle, and that model waits for 600 MB more than there was then.
