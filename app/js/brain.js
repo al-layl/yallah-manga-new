@@ -9,24 +9,30 @@ let state = null;
 let seen = 0;
 
 const textOf = (bytes) => new TextDecoder().decode(bytes);
-/** What is there and how the phone is doing: { models, hot, saver, room }, or null outside the app. */
+/** What is there and how the phone is doing: { models, hot, heat, saver, room, limit, left }, or null outside the app.
+ *  Each model has `seen`: what it was measured to take on this phone. */
 export async function lookAt(fresh = false) {
   if (!isNative()) return null;
   if (!fresh && state && Date.now() - seen < 5000) return state;
   try { state = JSON.parse(textOf(await askApp('brain'))); seen = Date.now(); } catch { state = null; }
   return state;
 }
+export const isWarm = () => (state?.heat || 0) >= 1;
 export const isOn = () => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } };
 export const turn = (on) => { try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* until the app closes */ } };
 export const fetchModel = async (name) => { await askApp(`brain/get?name=${name}`); return lookAt(true); };
 export const dropModel = async (name) => { await askApp(`brain/drop?name=${name}`); return lookAt(true); };
 
-let rested = 0; // after it failed, the small translators take over for a while
+/** Forgets what was measured, so that a model which was too much for the phone may be tried again. */
+export const anew = async (name) => { delete rested[name]; await askApp(`brain/anew?name=${name}`); };
+
+const rested = {}; // after one failed, the next smaller takes over for a while
+const resting = (name) => Date.now() < (rested[name] || 0);
 /** The model to translate with now, or ''. A hot phone, or one that saves power, gets the light one, or none. */
 export async function modelNow() {
-  if (!isNative() || !isOn() || Date.now() < rested) return '';
+  if (!isNative() || !isOn()) return '';
   const now = await lookAt();
-  const have = (now?.models || []).filter((m) => m.have).map((m) => m.name);
+  const have = (now?.models || []).filter((m) => m.have && m.fits !== false && !resting(m.name)).map((m) => m.name);
   if (now?.hot) return '';
   if (now?.saver) return have.includes('light') ? 'light' : '';
   return Object.keys(MODELS).find((m) => have.includes(m)) || '';
@@ -42,8 +48,9 @@ export function asker(model, wanted = () => true) {
       if (!res.ok) {
         const why = res.headers.get('X-Yalla-Problem') || String(res.status);
         // Too little memory now is too little in a minute too.
-        rested = Date.now() + (why === 'memory' ? 600000 : 60000);
-        throw new Error(`The model could not answer (${why})`);
+        rested[model] = Date.now() + (why === 'memory' ? 600000 : why === 'hot' ? 300000 : 60000);
+        seen = 0;
+        throw Object.assign(new Error(`The model could not answer (${why})`), { why });
       }
       const read = new TextDecoder();
       let text = '';

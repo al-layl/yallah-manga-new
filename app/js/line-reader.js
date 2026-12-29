@@ -353,8 +353,10 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
     }
     const at = gaps.sort((a, b) => b[1] - b[0] - a[1] + a[0]).find(([a, b]) => {
       const mid = (a + b) / 2;
-      const left = near.filter((o) => o.x1 < mid + h * 0.2 && o.x1 > mid - h * 3.5);
-      const right = near.filter((o) => o.x0 > mid - h * 0.2 && o.x0 < mid + h * 3.5);
+      // Each half has to stand under or over the lines on its own side. A first word is not a bubble.
+      const under = (o, x0, x1) => over(o.x0, o.x1, x0, x1) > 0.4 * Math.min(o.x1 - o.x0, x1 - x0);
+      const left = near.filter((o) => o.x1 < mid + h * 0.2 && o.x1 > mid - h * 3.5 && under(o, l.x0, a));
+      const right = near.filter((o) => o.x0 > mid - h * 0.2 && o.x0 < mid + h * 3.5 && under(o, b, l.x1));
       return left.some((o) => right.some((q) => Math.abs(o.y0 + o.y1 - q.y0 - q.y1) < h * 1.7)) && !near.some((o) => o.x0 < mid - h * 0.5 && o.x1 > mid + h * 0.5 && Math.abs(o.y0 - l.y0) < h * 1.4 && !left.length);
     });
     return at ? [{ ...l, x1: at[0] + 2 }, { ...l, x0: at[1] - 2 }] : [l];

@@ -14,7 +14,7 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
     /// Shows the share sheet for a file, dims or keeps the screen on, and so on.
     weak var screen: Screen?
 
-    init(web: URL) { self.web = web; engine = Engine(web: web); super.init(); brain.wake() }
+    init(web: URL) { self.web = web; engine = Engine(web: web); super.init(); brain.clear = { [engine] in engine.close() }; brain.wake() }
 
     /// One request of the page. WebKit wants every answer on the main thread, and none after it hung up.
     private final class Request: Asker, @unchecked Sendable {
@@ -109,6 +109,7 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
             do { try brain.get(Rules.query("name", in: url) ?? ""); request.answer(200) } catch { request.refuse(500, "no such model") }
         case "brain/drop":
             work.async { [brain] in brain.drop(Rules.query("name", in: url) ?? ""); request.answer(200) }
+        case "brain/anew": brain.anew(Rules.query("name", in: url) ?? ""); request.answer(200)
         case "think":
             // The answer goes back as it is written, so bubbles can be filled one after the other.
             struct Question: Decodable { let model, prompt, shape: String; let most: Int }

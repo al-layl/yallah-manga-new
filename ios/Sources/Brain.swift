@@ -8,20 +8,18 @@ import FoundationNetworking
 #if canImport(CEngine)
 import CEngine
 #endif
-#if canImport(os)
-import os
-#endif
 
 /// The language model that translates whole pages: fetching it once, keeping it, and asking it. After it has been
 /// fetched nothing here uses the network. The work itself is in Engine/brain.cpp.
 final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    /// Which file, at which version, and how much of the phone it takes. `memory` is what it needs while it works.
+    /// Which file, at which version. `memory` is a careful guess at what it takes while it works, used only until it has been
+    /// measured on the phone at hand. `phone` is for where iOS does not say how much the app may use.
     struct Model { let name: String, home: String, size: Int64, sum: String, memory: Int64, phone: Int64 }
     static let models: [Model] = [
         Model(name: "best", home: "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf",
-              size: 4_977_171_584, sum: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87", memory: 3_900_000_000, phone: 7_400_000_000),
+              size: 4_977_171_584, sum: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87", memory: 3_500_000_000, phone: 7_400_000_000),
         Model(name: "light", home: "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf",
-              size: 3_106_738_272, sum: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8", memory: 2_100_000_000, phone: 5_400_000_000),
+              size: 3_106_738_272, sum: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8", memory: 1_900_000_000, phone: 5_400_000_000),
     ]
     enum Problem: Error { case failed(String) }
 
@@ -30,6 +28,17 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private var going: [String: (task: URLSessionDownloadTask, got: Int64)] = [:]
     private var trouble: [String: String] = [:]
     private var opened = ""
+    private var before: Int64 = 0 // what was left when the open model had not been loaded yet
+    private var seen: [String: Seen] = [:]
+    private var limit: Int64 = 0 // all that iOS lets this app use
+    // Stopped when less than this is left. Loading takes memory faster, so it stops sooner.
+    static let floorLoading: Int64 = 450_000_000, floorWriting: Int64 = 250_000_000
+    // Another phone can be played in the checks.
+    var used: () -> Int64 = { Phone.used() }
+    var left: () -> Int64 = { Phone.left() }
+    var heat: () -> Int = { Phone.heat() }
+    /// Lets go of what else in the app takes room, before a model is refused.
+    var clear: () -> Void = {}
     private var last = Date.distantPast
     private let work = DispatchQueue(label: "reader.brain", qos: .userInitiated)
     private lazy var web: URLSession = {
@@ -48,6 +57,33 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         self.folder = folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("models")
         super.init()
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: notes), let all = try? JSONDecoder().decode([String: Seen].self, from: data) { seen = all }
+        // A mark that is still there means the app was gone in the middle of it, most likely for taking too much.
+        if let mark = try? String(contentsOf: marker, encoding: .utf8) {
+            let part = mark.split(separator: " ")
+            if let name = part.first.map(String.init), Brain.models.contains(where: { $0.name == name }) {
+                var s = seen[name] ?? Seen()
+                s.fell += 1
+                // Not again with as little as there was then.
+                s.wants = max(s.wants, (part.count > 1 ? Int64(part[1]) ?? 0 : 0) + 600_000_000)
+                seen[name] = s
+            }
+            try? FileManager.default.removeItem(at: marker)
+            keep()
+        }
+    }
+    private var notes: URL { folder.appendingPathComponent("seen.json") }
+    private var marker: URL { folder.appendingPathComponent("working") }
+    private func keep() { if let data = try? JSONEncoder().encode(seen) { try? data.write(to: notes, options: .atomic) } }
+    private func mark(_ name: String) { try? Data("\(name) \(before)".utf8).write(to: marker) }
+    private func unmark() { try? FileManager.default.removeItem(at: marker) }
+    /// Whether the phone at hand can ever hold it: what iOS allows the whole app, against what it takes.
+    private func fits(_ model: Model) -> Bool {
+        let l = left()
+        if l > 0 { limit = max(limit, l + used()) }
+        guard limit > 0 else { return Int64(ProcessInfo.processInfo.physicalMemory) >= model.phone }
+        // What the app itself holds without any model.
+        return limit - 150_000_000 >= (seen[model.name] ?? Seen()).need(model.memory, Brain.floorWriting)
     }
     /// Finds downloads that went on while the app was closed.
     func wake() {
@@ -64,9 +100,7 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     func state() -> Data {
         lock.lock(); defer { lock.unlock() }
         var saver = false, hot = false
-        #if canImport(Darwin)
-        hot = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
-        #endif
+        hot = heat() >= 2
         #if os(iOS)
         saver = ProcessInfo.processInfo.isLowPowerModeEnabled
         #endif
@@ -76,10 +110,17 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         #endif
         let phone = Int64(ProcessInfo.processInfo.physicalMemory)
         let all: [[String: Any]] = Brain.models.map { m in
-            ["name": m.name, "size": m.size, "fits": phone >= m.phone, "have": have(m), "getting": going[m.name] != nil, "got": going[m.name]?.got ?? 0, "trouble": trouble[m.name] ?? ""]
+            ["name": m.name, "size": m.size, "fits": fits(m), "have": have(m), "getting": going[m.name] != nil, "got": going[m.name]?.got ?? 0, "trouble": trouble[m.name] ?? "", "seen": told(m)]
         }
-        return (try? JSONSerialization.data(withJSONObject: ["models": all, "hot": hot, "saver": saver, "room": room, "memory": phone])) ?? Data("{}".utf8)
+        return (try? JSONSerialization.data(withJSONObject: ["models": all, "hot": hot, "heat": heat(), "saver": saver, "room": room, "memory": phone, "used": used(), "left": left(), "limit": limit, "open": opened])) ?? Data("{}".utf8)
     }
+
+    private func told(_ m: Model) -> [String: Any] {
+        let s = seen[m.name] ?? Seen()
+        return ["took": s.took, "peak": s.peak, "least": s.least, "load": s.load, "read": s.read, "write": s.write, "answers": s.answers, "hottest": s.hottest, "cuts": s.cuts, "fell": s.fell, "need": s.need(m.memory, Brain.floorLoading)]
+    }
+    /// Forgets what was measured, so that a model which was too much once may be tried again.
+    func anew(_ name: String) { lock.lock(); seen[name] = nil; keep(); lock.unlock(); rest() }
 
     func get(_ name: String) throws {
         guard let model = Brain.models.first(where: { $0.name == name }), let home = URL(string: model.home) else { throw Problem.failed("no such model") }
@@ -99,9 +140,11 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         lock.lock()
         going.removeValue(forKey: name)?.task.cancel()
         trouble[name] = nil
-        let used = opened == name
+        seen[name] = nil
+        keep()
+        let busy = opened == name
         lock.unlock()
-        if used { rest() }
+        if busy { rest() }
         try? FileManager.default.removeItem(at: file(name))
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(name).part"))
     }
@@ -156,15 +199,23 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         work.async { [self] in
             guard let model = Brain.models.first(where: { $0.name == name }), have(model) else { return done("no model") }
             if opened != name {
-                yalla_brain_close()
-                opened = ""
-                #if os(iOS)
-                // iOS ends an app that takes too much. Better to say no and let the small translator do it.
-                if os_proc_available_memory() > 0, Int64(os_proc_available_memory()) < model.memory { return done("memory") }
-                #endif
-                if yalla_brain_open(file(name).path, 4096) != 0 { return done(String(cString: yalla_brain_problem())) }
-                opened = name
-            }
+                shut()
+                lock.lock(); let need = (seen[name] ?? Seen()).need(model.memory, Brain.floorLoading); lock.unlock()
+                // iOS ends an app that takes too much. Better to say no and let a smaller translator do it.
+                if left() > 0, left() < need { clear(); if left() < need { return done("memory") } }
+                if heat() >= 3 { return done("hot") }
+                before = left()
+                mark(name)
+                let base = used(), began = Date()
+                let watch = look(0.01, Brain.floorLoading) { yalla_brain_stop() }
+                let went = yalla_brain_open(file(name).path, 4096)
+                watch.stop()
+                note(name, watch) { $0.load = Date().timeIntervalSince(began) * 1000; if before == 0 { $0.took = max($0.took, watch.peak - base) } }
+                if watch.cut || went != 0 { shut(); return done(watch.cut ? (watch.hottest >= 3 ? "hot" : "memory") : String(cString: yalla_brain_problem())) }
+                lock.lock(); opened = name; lock.unlock()
+            } else if left() > 0, left() < Brain.floorWriting { shut(); return done("memory") }
+            mark(name)
+            let watch = look(0.05, Brain.floorWriting) { yalla_brain_hush() }
             let box = Unmanaged.passRetained(Box(word))
             defer { box.release() }
             let n = yalla_brain_ask(prompt, shape, Int32(most), { who, piece, size in
@@ -173,14 +224,43 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
                 return 1
             }, box.toOpaque())
             last = Date()
-            done(n < 0 ? String(cString: yalla_brain_problem()) : "")
+            watch.stop()
+            var took = [0.0, 0.0, 0.0]
+            yalla_brain_took(&took)
+            note(name, watch) { s in
+                guard n > 0, !watch.cut else { return }
+                s.answers += 1
+                if before > 0 { s.wants = min(s.wants, before) } // this much was enough
+                // A few tokens say nothing about speed.
+                if took[2] > 60, took[0] > 0 { s.read = took[2] / took[0] * 1000 }
+                if n > 20, took[1] > 0 { s.write = Double(n) / took[1] * 1000 }
+            }
+            // The memory goes back before anything else is started in its place.
+            if watch.cut { shut() } else { unmark() }
+            done(watch.cut ? (watch.hottest >= 3 ? "hot" : "memory") : n < 0 ? String(cString: yalla_brain_problem()) : "")
             // Gives the memory back once nobody has turned a page for a while.
             work.asyncAfter(deadline: .now() + 90) { [weak self] in if let self, !self.opened.isEmpty, Date().timeIntervalSince(self.last) > 85 { self.shut() } }
         }
     }
     private final class Box { let word: (Data) -> Void; init(_ word: @escaping (Data) -> Void) { self.word = word } }
     func hush() { yalla_brain_hush() }
-    private func shut() { yalla_brain_close(); opened = "" }
+    private func shut() { yalla_brain_close(); lock.lock(); opened = ""; lock.unlock(); unmark() }
+    private func look(_ every: Double, _ floor: Int64, _ low: @escaping () -> Void) -> Watch { Watch(every: every, floor: floor, used: used, left: left, heat: heat, low: low) }
+    /// Writes down what was seen while it worked.
+    private func note(_ name: String, _ watch: Watch, _ more: (inout Seen) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        var s = seen[name] ?? Seen()
+        s.peak = max(s.peak, watch.peak)
+        s.hottest = max(s.hottest, watch.hottest)
+        if watch.least != .max {
+            s.least = s.least == 0 ? watch.least : min(s.least, watch.least)
+            if before > 0 { s.took = max(s.took, before - watch.least) }
+        }
+        if watch.cut, watch.hottest < 3 { s.cuts += 1; s.wants = max(s.wants, before + 300_000_000) }
+        more(&s)
+        seen[name] = s
+        keep()
+    }
     /// Stops at once and forgets the model: when memory runs short, and when the app leaves the screen, where iOS forbids the graphics chip.
-    func rest() { yalla_brain_hush(); work.async { self.shut() } }
+    func rest() { yalla_brain_stop(); unmark(); work.async { self.shut() } }
 }

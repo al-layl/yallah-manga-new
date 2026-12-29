@@ -72,6 +72,30 @@ if CommandLine.arguments.count > 3 {
     do { _ = try engine.run("read", Data([1, 0, 0, 0, 255, 255, 0, 0])); bad += 1; print("BAD short request taken") } catch {}
     do { try engine.open("../x"); bad += 1; print("BAD odd model") } catch {}
 }
+/* Running short of memory, on phones that are made up here. */
+do {
+    let gb = Int64(1_000_000_000)
+    var seen = Seen()
+    same(seen.need(2 * gb, gb / 2), gb * 5 / 2, "a guess at first"); seen.took = gb; seen.answers = 1
+    same(seen.need(2 * gb, gb / 2), gb * 16 / 10, "then what was measured"); seen.wants = 3 * gb
+    same(seen.need(2 * gb, gb / 2), 3 * gb, "more after it went wrong")
+    // Memory that runs out little by little is noticed before it is gone, and only told once.
+    let lock = NSLock(); var left = 2 * gb, told = 0, at = Int64(0); let end = DispatchSemaphore(value: 0)
+    let watch = Watch(every: 0.005, floor: gb / 4, used: { 0 }, left: { lock.lock(); defer { lock.unlock() }; left -= gb / 20; return left }, heat: { 0 }) { told += 1; at = left; end.signal() }
+    same(end.wait(timeout: .now() + 5) == .success, true, "warns"); usleep(30_000); watch.stop()
+    same(told, 1, "once"); same(at > gb / 10 && at < gb / 4, true, "in time: \(at)"); same(watch.cut, true, "says so")
+    // The app was gone in the middle: next time that model waits for more room, and the other is not touched.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? Data("best 4200000000".utf8).write(to: folder.appendingPathComponent("working"))
+    let brain = Brain(folder: folder); brain.used = { gb / 5 }; brain.left = { 4_300_000_000 }
+    let models = ((try? JSONSerialization.jsonObject(with: brain.state())) as? [String: Any])?["models"] as? [[String: Any]]
+    same(models?.first?["fits"] as? Bool, false, "too much once is not tried the same way again"); same(models?.last?["fits"] as? Bool, true, "the light one is")
+    same((models?.first?["seen"] as? [String: Any])?["fell"] as? Int, 1, "remembers")
+    same(FileManager.default.fileExists(atPath: folder.appendingPathComponent("working").path), false, "the mark is gone")
+    let small = Brain(folder: folder); small.used = { gb / 5 }; small.left = { gb * 3 / 2 }
+    same((((try? JSONSerialization.jsonObject(with: small.state())) as? [String: Any])?["models"] as? [[String: Any]])?.contains { $0["fits"] as? Bool == true }, false, "a small phone is not offered any")
+}
 if let folder = ProcessInfo.processInfo.environment["BRAIN_MODELS"] {
     let brain = Brain(folder: URL(fileURLWithPath: folder)), end = DispatchSemaphore(value: 0)
     let state = (try? JSONSerialization.jsonObject(with: brain.state())) as? [String: Any]
@@ -84,6 +108,23 @@ if let folder = ProcessInfo.processInfo.environment["BRAIN_MODELS"] {
     var words = 0
     brain.ask("light", prompt, "", 200, word: { _ in words += 1; if words == 3 { brain.hush() } }, done: { _ in end.signal() }); end.wait(); same(words < 6, true, "stops when told: \(words)")
     brain.rest()
+    // The same, with too little memory: before it, while it loads, and while it writes.
+    let gb = Int64(1_000_000_000), lock = NSLock(); var room = gb, cleared = 0
+    func set(_ n: Int64) { lock.lock(); room = n; lock.unlock() }
+    func went(_ most: Int = 60, _ word: @escaping () -> Void = {}) -> String { var why = "?"; brain.ask("light", prompt, "", most, word: { _ in word() }, done: { why = $0; end.signal() }); end.wait(); return why }
+    func told() -> [String: Any] { let s = (try? JSONSerialization.jsonObject(with: brain.state())) as? [String: Any]; var m = ((s?["models"] as? [[String: Any]])?.last?["seen"] as? [String: Any]) ?? [:]; m["open"] = s?["open"]; return m }
+    brain.left = { lock.lock(); defer { lock.unlock() }; return room }; brain.clear = { cleared += 1 }
+    brain.anew("light")
+    same(went(), "memory", "not even loaded"); same(cleared, 1, "after making room"); same(told()["open"] as? String, "", "nothing open")
+    set(4 * gb); brain.anew("light"); DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) { set(gb / 4) }
+    same(went(), "memory", "stopped while it loads"); same(told()["cuts"] as? Int, 1, "counted"); same(told()["open"] as? String, "", "given back")
+    set(4 * gb); brain.anew("light"); var n = 0
+    same(went(200) { n += 1; if n == 3 { set(gb / 5) } }, "memory", "stopped while it writes"); same(n < 40, true, "at once: \(n)"); same(told()["open"] as? String, "", "given back too")
+    same(FileManager.default.fileExists(atPath: folder + "/working"), false, "no mark is left")
+    same(went(), "memory", "not again with the same room"); set(6 * gb); same(went(), "", "works again when there is more"); same(told()["answers"] as? Int, 1, "and is noted")
+    brain.anew("light"); var hot = 0; brain.heat = { hot }; n = 0
+    same(went(200) { n += 1; if n == 3 { hot = 3 } }, "hot", "stops when far too hot"); hot = 0
+    brain.anew("light"); brain.rest(); usleep(300_000); try? FileManager.default.removeItem(atPath: folder + "/seen.json")
 }
 print(bad == 0 ? "all good" : "\(bad) wrong")
 exit(bad == 0 ? 0 : 1)

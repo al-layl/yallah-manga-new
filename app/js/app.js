@@ -18,7 +18,7 @@ import { KINDS, loadSources, connected, freeSources, added, addSource, open, con
 import { withCard, queue, nextDue, choices, wait } from './study.js';
 import { canSave, saveFile, throughHost } from './save-file.js';
 import { isNative, shareFile, hasAnki } from './native.js';
-import { MODELS, lookAt, fetchModel, dropModel, isOn, turn } from './brain.js';
+import { MODELS, lookAt, fetchModel, dropModel, isOn, modelNow, turn } from './brain.js';
 import { target } from './target.js';
 import { DOODLES, drawDoodles, blank } from './doodles.js';
 import { LOGOS } from './logos.js';
@@ -1129,11 +1129,12 @@ async function drawBetter(state) {
   if (!some.length) return;
   $('better-on').hidden = !some.some((m) => m.have);
   $('better-switch').checked = isOn();
+  $('better-test').hidden = !some.some((m) => m.have);
   const go = async (job) => { try { await drawBetter(await job()); } catch { { $('better-note').textContent = 'That didn’t work. Try again.'; }; } };
   $('better-models').replaceChildren(...some.map((m) => {
     const { label, gb } = MODELS[m.name];
     const part = m.size ? m.got / m.size : 0;
-    const note = m.have ? `On this phone, ${gb} GB` : m.getting ? `${(m.got / 1e9).toFixed(1)} of ${gb} GB. You can keep reading.`
+    const note = m.have ? (m.fits ? `On this phone, ${gb} GB${m.seen?.took && m.seen.answers ? `. Takes ${(m.seen.took / 1e9).toFixed(1)} GB of memory` : ''}` : 'Too big for this phone’s memory, so it is not used. You can delete it.') : m.getting ? `${(m.got / 1e9).toFixed(1)} of ${gb} GB. You can keep reading.`
       : m.trouble ? `${m.trouble}. Tap to go on.` : m.name === 'best' ? `${gb} GB, once. The most natural, a little slower.` : `${gb} GB, once. Quicker, and lighter on the battery.`;
     const text = el('span', {}, label, el('small', { textContent: note }), ...(m.getting ? [el('span', { className: 'progress' }, el('i', { style: `width:${Math.round(part * 100)}%` }))] : []));
     const bin = () => { const b = el('button', { className: 'icon bin', innerHTML: BIN, onclick: async () => { if (await (m.have ? ask(`Delete the ${label} model? You can download it again.`) : ask('Stop this download?', 'Stop', 'Go on'))) go(() => dropModel(m.name)); } }); b.setAttribute('aria-label', m.have ? `Delete ${label}` : 'Stop'); return b; };
@@ -1146,6 +1147,40 @@ async function drawBetter(state) {
   clearTimeout(watching);
   if (some.some((m) => m.getting) && !$('you').hidden) watching = setTimeout(() => drawBetter(), 1500);
 }
+let testing = false;
+async function runTest(minutes) {
+  if (testing) { testing = false; return; } // the button says Stop while it runs
+  const now = await lookAt(true);
+  // One that was too big before may be tried again here, on purpose.
+  const model = await modelNow() || (now?.hot || now?.saver ? '' : now?.models.findLast((m) => m.have)?.name);
+  if (!model) { $('better-note').textContent = 'The phone is too warm or saving power. Try again in a while.'; return; }
+  const button = $(minutes ? 'test-long' : 'test-quick');
+  const label = button.textContent;
+  const other = $(minutes ? 'test-quick' : 'test-long');
+  testing = true;
+  button.textContent = 'Stop';
+  other.disabled = true;
+  const light = await navigator.wakeLock?.request('screen').catch(() => null);
+  try {
+    const { testPhone } = await import('./phone-test.js');
+    const language = target();
+    const text = await testPhone(model, language === 'en' ? 'es-ES' : language, { minutes, wanted: () => testing, onNews: (t) => { $('better-note').textContent = `${t} Keep the app open.`; } });
+    $('test-report').textContent = text;
+    $('test-report').hidden = $('test-send').hidden = false;
+    $('better-note').textContent = '';
+  } catch (error) { console.warn(error); $('better-note').textContent = 'The test didn’t work. Try again.'; }
+  light?.release().catch(() => {});
+  testing = false;
+  button.textContent = label;
+  other.disabled = false;
+  drawBetter();
+}
+$('test-quick').onclick = () => runTest(0);
+$('test-long').onclick = () => runTest(10);
+$('test-send').onclick = async () => {
+  const text = $('test-report').textContent;
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied'); } } catch { /* closed again */ }
+};
 $('better-switch').onchange = (event) => turn(event.target.checked);
 
 /* ---------- Reading lists ---------- */

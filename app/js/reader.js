@@ -8,7 +8,7 @@ import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
 import { spoken } from './spoken-words.js';
-import { modelNow, asker } from './brain.js';
+import { modelNow, asker, isWarm } from './brain.js';
 import { localize } from './localizer.js';
 import { canRead } from './scene.js';
 import { oneSentence } from './order.js';
@@ -704,7 +704,8 @@ async function nextJob(lane) {
   const to = target();
   if (lane === 'translate') large = await modelFor(book);
   // The large model works harder, so it stays closer to the reader: less heat, and nothing done for pages never seen.
-  const ahead = lane === 'translate' && large ? 2 : 3;
+  // A warm phone looks one page ahead instead of two, so that it can cool down between pages.
+  const ahead = lane === 'translate' && large ? (isWarm() ? 1 : 2) : 3;
   if (current?.book !== book) return null;
   for (let i = index; i <= Math.min(index + ahead + (current.shown || 1) - 1, book.pages - 1); i++) {
     const page = await pageAt(i);
@@ -867,6 +868,9 @@ async function translateWhole(page, book, to, model) {
   } catch (error) {
     if (error?.dropped) return false;
     console.warn('The large model could not do this page', error);
+    // Too big for the moment: the lighter one, if it is there, before the small translators.
+    const other = error?.why ? await modelNow() : '';
+    if (other && other !== model) return translateWhole(page, book, to, other);
   }
   await loadFonts();
   await put('pages', page);

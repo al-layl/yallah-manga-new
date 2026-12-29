@@ -47,6 +47,16 @@ Each step is done once. Only step 6 is repeated for each new version.
 
 - `ios/Sources/Rules.swift`: which addresses the app answers to and goes to. `Relay.swift`: the same two doors as the PC starter. `AppFiles.swift`: answers the page. `Screen.swift`: the web view, sign-in, sharing.
 - `ios/Engine/brain.cpp` and `ios/Sources/Brain.swift`: the optional large model, run by llama.cpp. `prepare.sh` builds llama.cpp from one fixed commit, about ten minutes the first time, and the build keeps it after that.
+- `ios/Sources/Memory.swift`: what the app takes (`phys_footprint`, the number iOS judges by), what is left (`os_proc_available_memory`), and how warm the phone is.
+
+## The large model and memory
+
+- The size of the file says little. Light is a 3.1 GB file. On Linux it held 0.25 GB of its own and looked into 1.4 GB of the file, which the system can take back; a table of 1.6 GB is only read a few rows at a time. How iOS counts the part of the file that the graphics chip uses is **not known until it runs on an iPhone**, so the first guess counts all of it: 1.9 GB for Light, 3.5 GB for Best.
+- Before loading: what is left has to cover that, plus 450 MB. After the first answer the guess is replaced by what was measured on that phone (`models/seen.json`). A model that can never fit in what iOS allows the app is not offered.
+- While loading it looks every 10 ms and stops under 450 MB left. While writing, every 50 ms and under 250 MB. Then the model is let go and the next smaller translator does the page. It also stops when iOS calls the phone critically hot.
+- A mark on disk (`models/working`) is there only while the model works. If the app finds it when it starts, it was ended in the middle, and that model waits for 600 MB more than there was then.
+- Every one of these was tried on Linux with a made-up shortage (`check.sh`), not with a real one on an iPhone.
+- You → Better translations → **Test this phone** translates two pages of its own and shows memory, speed and heat. The **10-minute heat test** goes on until the phone is hot. Keep the app open and off the charger.
 - `ios/Engine/engine.cpp`: C++ around ONNX Runtime. `app/js/native.js` calls it. If it fails, the app falls back to the web engine by itself.
 - What people keep is filed by iOS under `reader://app`. **Never change that address**, or everyone's library is gone. The same goes for `com.allayl.reader`. The name under the icon is `READER_NAME` in `ios/project.yml` and can change.
 - The reading engine comes from Microsoft's package at nuget.org, because their own download address broke in November 2026. Its checksum is in `ios/prepare.sh`, and the build refuses any other file.

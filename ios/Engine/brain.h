@@ -20,6 +20,8 @@ typedef int (*yalla_brain_word)(void *who, const char *piece, size_t size);
 int yalla_brain_ask(const char *question, const char *shape, int most, yalla_brain_word word, void *who);
 /// Ends the answer that is being written.
 void yalla_brain_hush(void);
+/// Ends that, and the loading of a model too. Nothing starts again until yalla_brain_close().
+void yalla_brain_stop(void);
 const char *yalla_brain_problem(void);
 /// Milliseconds spent reading and writing in the last answer, and how many tokens were read: { read, write, tokens }.
 void yalla_brain_took(double out[3]);

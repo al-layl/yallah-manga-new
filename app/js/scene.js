@@ -4,7 +4,7 @@
 import { LESSON, POLITE, STIFF, voiceOf } from './localize.js';
 import { oneSentence } from './order.js';
 import { sayingsIn } from './idioms.js';
-import { stock } from './comic-lines.js';
+import { speaksToMany, stock } from './comic-lines.js';
 
 const LONG = 40; // bubbles in one go; a page with more is done in parts
 const BEFORE = 5; // lines of the page before that go along
@@ -24,7 +24,8 @@ export function rulesFor(from, target) {
 How it must sound: ${voice.ask}
 Rules:
 - Read the whole page first. Work out who is talking, to whom, and how they feel.
-- Say what is meant, never word for word. Turn idioms, jokes and insults into what people there really say.
+- Say what is meant, never word for word. When a saying would sound odd in ${voice.name}, use what people there say in that very situation.
+- Add nothing and leave nothing out: no extra feelings, reasons, names or places.
 - Keep each character's own tone: rude stays rude, shy stays shy, a joke stays funny.
 - A line that ends in "..." and the next one that starts with "..." are one sentence in two bubbles. Together they must read as one correct sentence, in the word order of ${voice.name}.
 - Do not add swearing that is not there.
@@ -43,7 +44,10 @@ export function pageFor(lines, { title = '', names = new Map(), before = [] } = 
   // What the sayings on this page mean, and how a line that comics use all the time is usually said there.
   const language = languageOf(target);
   const usual = { 'ar-PS': 'P', 'ar-JO': 'P', 'ar-EG': 'E' }[target] || (target.includes('-') && language === 'ar' ? '' : language);
-  const notes = lines.flatMap((l, i) => { if (l.from !== 'en') return []; const known = usual && stock(l.text, usual); return known ? [`[${i + 1}] is often said as “${known}”`] : sayingsIn(l.text).map(({ said, means }) => `[${i + 1}] “${said.toLowerCase()}” means: ${means}`); });
+  // English has one “you”. Who is meant decides the verb nearly everywhere else.
+  const crowd = (l) => l.from === 'en' && (speaksToMany(l.text) || /\b(?:people|everyone|everybody|men|team|troops|folks)\s*[!.]/i.test(l.text));
+  const notes = lines.flatMap((l, i) => (crowd(l) ? [`[${i + 1}] is said to a group`] : /\b(?:sir|ma'?am|captain|boss|your (?:majesty|highness))\b/i.test(l.text) && l.from === 'en' ? [`[${i + 1}] is said to a superior: use the title people really use there`] : []));
+  notes.push(...lines.flatMap((l, i) => { if (l.from !== 'en') return []; const known = usual && stock(l.text, usual); return known ? [`[${i + 1}] is often said as “${known}”`] : sayingsIn(l.text).map(({ said, means }) => `[${i + 1}] “${said.toLowerCase()}” means: ${means}`); }));
   return [title && `Story: ${clean(title)}`,
     known.length && `Names: ${known.map(([name, n]) => `${name} = ${n.as || name}${n.who ? ` (${n.who})` : ''}`).join('; ')}`,
     before.length && `Said just before:\n${before.slice(-BEFORE).map((b) => `${clean(b.text)} → ${clean(b.said)}`).join('\n')}`,
@@ -96,6 +100,8 @@ function opened(list, target) {
   return list.map((text) => {
     let out = text;
     const starts = /^…/.test(out);
+    // A shouted question opens with both.
+    if (/(?:\?!|!\?)[?!]*$/.test(out) && !/¡¿|¿¡/.test(out) && !/[.!?…]\s+\S/.test(out)) out = out.replace(/[¿¡]/g, '').replace(/^(…?)/, '$1¡¿');
     if (/\?$/.test(out) && !out.includes('¿') && !(starts && open)) out = out.replace(/^(…?)(\p{L})/u, (_, dots, c) => `${dots}¿${c}`);
     if (/!$/.test(out) && !/[¡¿]/.test(out)) out = out.replace(/^(…?)/, '$1¡');
     open = /¿[^?]*$/.test(out);
@@ -117,11 +123,12 @@ export function faults(line, said, target, { names = new Map(), polite = false }
   if (line.from === 'en' && !OWN[language] && language !== 'en' && englishLeft(said, line.text, names)) add('same', 'English words were left in it', true);
   // A small model now and then copies the lesson instead of doing the page.
   if (words > 5 && voice.shown.some((l) => bare(l) === bare(said)) && !LESSON[line.from].some((l) => bare(l) === bare(line.text))) add('lesson', 'it has nothing to do with the original', true);
-  if (words > 30 && words > letters(line.text) * ({ ja: 3.6, zh: 5, ko: 3 }[line.from] || 2.6)) add('long', 'it is much longer than the original');
+  if (words > 40 && words > letters(line.text) * ({ ja: 5, zh: 7, ko: 4 }[line.from] || 2.4)) add('long', 'it is much longer than the original');
   if (/(\p{L}{2,}\W+)\1{3,}/u.test(said) && !/(\p{L}{2,}\W+)\1{2,}/u.test(line.text)) add('loop', 'it repeats itself', true);
   if (/\p{L}{2}\/\p{L}{2}/u.test(said) && !line.text.includes('/')) add('choice', 'pick one word, not two');
   const wrong = voice.never && said.match(voice.never);
-  if (wrong) add('dialect', `“${wrong[0].trim()}” is not how ${voice.name} says it`);
+  // “Eh?” sounds alike everywhere, so a lone little word tells no dialect from another.
+  if (wrong && !(line.text.replace(/[^\p{L}]/gu, '').length < 4 && !/\p{L}\P{L}+\p{L}/u.test(said))) add('dialect', `“${wrong[0].trim()}” is not how ${voice.name} says it`);
   const stiff = !polite && STIFF[language] && !/^es-CO/.test(target) && said.match(STIFF[language]);
   if (stiff) add('stiff', `“${stiff[0].trim()}” is for strangers or groups, but this is said to one friend`);
   for (const [name, n] of names) {

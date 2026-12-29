@@ -40,4 +40,13 @@ updated: 2026-12-27
 - Tried and left out: a second pass where the model proofreads its own page (18 scenes: no change or damage), and the 2-bit “mobile” files of the same model (copied the English or the example).
 - `inOrder` and `panelsOf` in `order.js`: panels are cut out along the gaps, then read in the book's direction. Sentences that run on (“SO YOU WERE…” “…GOING TO”) show which direction that is.
 - Without the large model, a sentence over two or three bubbles is still translated as one and shared out: `translateTogether`.
-- **Not tried on a real iPhone yet**: speed, heat, battery, and whether Best fits in 8 GB.
+- When memory runs short with Best, Light takes over if it is there, then the small translators. A warm phone reads one page ahead instead of two.
+- **Not tried on a real iPhone yet**: speed, heat, battery, and whether Best fits in 8 GB. You → Better translations → Test this phone measures it (see `iPhone app.md`).
+
+## The benchmark (`tests/quality/`)
+
+- `scenes.json`: eight short scenes of our own, six lines each, six from English and two from Japanese, into nine languages and dialects, with a reference translation for each line. **The references were written by Claude and no native speaker has checked them.** Four scenes are `tune`. The other four are `unseen`: they only show whether a change helps in general. Never put a line from either into prompts, sayings or examples.
+- `score.mjs`: likeness to the reference in letters (chrF, 0 to 100), and flaws that need no opinion: wrong dialect, wrong script, a capital in the middle of a sentence that runs on, marks lost or added, much longer or shorter than the original, and known word-for-word renderings of sayings. A good translation in other words also scores low, so likeness only tells better from worse over many lines.
+- `measure.mjs`: runs it against a model and compares with `baseline.json`. A fall of more than 5 points or 2 flaws in a language fails. `--keep` stores new marks.
+- `pages.py`: draws the English scenes as pages in four styles (plain, tiny letters, white on black, bubbles run together), and checks that every bubble is found, whole, in order and with an id of its own. It also runs the small translators for `measure.mjs --answers`.
+- `refs.mjs`: the references have to pass the app's own rules, or a rule is wrong.

@@ -69,6 +69,11 @@ assert.deepEqual(strangers(lines, (w) => /^(going|sorry|against|sake)$/i.test(w)
 assert.equal((await writeNames(['Zuma'], 'ja', async () => '[1] ズマ')).get('Zuma'), 'ズマ');
 assert.equal((await writeNames(['Zuma'], 'es', async () => { throw new Error('not asked'); })).size, 0);
 
+const one = async (text, from, target, answer) => (await translateScene([{ id: 'a', text, from }], target, async () => `[1] ${answer}\n`, {})).said.get('a');
+assert.equal(await one('You mean it was HIM?!', 'en', 'es-ES', '¿Quieres decir que fue él?!'), '¡¿Quieres decir que fue él?!', 'a shouted question opens with both marks');
+const said = (text, t, from = 'ja') => faults({ text, from }, t, 'ar-PS', {}).some?.((f) => /not how/.test(f.why || f.what || JSON.stringify(f)));
+assert.ok(!said('え？', 'إيه؟') && said('What is this about?', 'إيه ده يا عم؟', 'en'), 'a lone “eh?” is no dialect');
+
 // Order: two panels above one, read from the right, and a sentence that shows which way a page runs.
 const W = 400, H = 600, light = new Uint8Array(W * H).fill(255);
 const box = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) light[y * W + x] = 120; };

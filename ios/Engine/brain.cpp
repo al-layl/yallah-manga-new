@@ -19,7 +19,7 @@
 
 namespace {
 std::mutex one; // one question at a time
-std::atomic<bool> hush{false};
+std::atomic<bool> hush{false}, halt{false};
 llama_model *model = nullptr;
 llama_context *mind = nullptr;
 std::vector<llama_token> told; // what the model has read so far
@@ -47,12 +47,14 @@ bool read(const std::vector<llama_token> &all, size_t from) {
 const char *yalla_brain_problem(void) { return problem.c_str(); }
 int yalla_brain_ready(void) { return mind != nullptr; }
 void yalla_brain_hush(void) { hush = true; }
+void yalla_brain_stop(void) { halt = true; hush = true; }
 void yalla_brain_took(double out[3]) { for (int i = 0; i < 3; i++) out[i] = took[i]; }
-void yalla_brain_close(void) { hush = true; std::lock_guard<std::mutex> hold(one); forget(); hush = false; }
+void yalla_brain_close(void) { hush = true; std::lock_guard<std::mutex> hold(one); forget(); hush = false; halt = false; }
 
 int yalla_brain_open(const char *path, int room) {
   std::lock_guard<std::mutex> hold(one);
   if (mind) return 0;
+  if (halt) { problem = "stopped"; return -1; }
   static std::once_flag begun;
   std::call_once(begun, [] { llama_log_set([](ggml_log_level level, const char *text, void *) { if (level >= GGML_LOG_LEVEL_ERROR) fputs(text, stderr); }, nullptr); llama_backend_init(); });
   auto how = llama_model_default_params();
@@ -64,17 +66,22 @@ int yalla_brain_open(const char *path, int room) {
   // Read from the file as it is needed, so iOS can take pages back instead of ending the app.
   how.load_mode = LLAMA_LOAD_MODE_MMAP;
   how.lazy_mode = LLAMA_LAZY_MODE_ON; // a table of more than a gigabyte, of which a page needs a few rows
+#if __APPLE__
+  how.use_extra_bufts = false; // no second copy of the weights in another order
+#endif
+  how.progress_callback = [](float, void *) { return !halt; };
   model = llama_model_load_from_file(path, how);
-  if (!model) { problem = "the model did not load"; return -1; }
+  if (!model || halt) { problem = halt ? "stopped" : "the model did not load"; forget(); return -1; }
   auto as = llama_context_default_params();
   as.n_ctx = room; as.n_batch = 256; as.n_ubatch = 256; as.n_seq_max = 1;
+  as.n_outputs_max = 1; // only the last word's odds are ever asked for. Room for all of them would be a quarter of a gigabyte
   // The big cores only: the small ones slow the others down and warm the phone. With a graphics chip they hardly matter.
   const int cores = (int) std::thread::hardware_concurrency();
   as.n_threads = as.n_threads_batch = cores <= 2 ? cores : cores <= 6 ? 2 : 4;
   as.swa_full = true; // so that the start of a question can be kept for the next one
   as.no_perf = true;
   mind = llama_init_from_model(model, as);
-  if (!mind) { problem = "not enough memory for the model"; forget(); return -1; }
+  if (!mind || halt) { problem = halt ? "stopped" : "not enough memory for the model"; forget(); return -1; }
   hush = false;
   return 0;
 }
@@ -82,7 +89,7 @@ int yalla_brain_open(const char *path, int room) {
 int yalla_brain_ask(const char *question, const char *shape, int most, yalla_brain_word word, void *who) {
   std::lock_guard<std::mutex> hold(one);
   if (!mind) { problem = "no model"; return -1; }
-  hush = false;
+  hush = halt.load();
   const auto *words = llama_model_get_vocab(model);
   const std::string text = question;
   std::vector<llama_token> ask(text.size() + 8);

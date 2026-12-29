@@ -32,7 +32,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         for name in [what[5:]] if what.startswith('open/') else ['encoder','decoder'] if what=='say' else [what] if what in('find','read') else []:
             parts,size=files(name); a=(ctypes.c_char_p*len(parts))(*[p.encode() for p in parts]); ok=L.yalla_open(name.encode(),a,len(parts),size)==0
         if what.startswith('open/'): return s.reply(200 if ok else 500,b'',{} if ok else {'X-Yalla-Problem':L.yalla_problem().decode()})
-        if what in('awake','look','share'): return s.reply(200)
+        if what in('awake','look','share','brain/anew'): return s.reply(200)
         if what in('find','read','say'):
             n=ctypes.c_size_t(); p=getattr(L,'yalla_'+what)(body,len(body),ctypes.byref(n))
             if not p: return s.reply(500,b'',{'X-Yalla-Problem':L.yalla_problem().decode()})
