@@ -12,7 +12,7 @@ export async function loadSpelling() {
   full ||= Promise.all([loadCommon(), loadPacked('spell').catch(() => [])]).then(([few, many]) => new Set([...few, ...many]));
   return full;
 }
-export const SOUND = /^(h+m+p*h*|h[aeou]+h*|(h[aeo])+h*|a+r*g*h+|a+h+|o+h*|o+w+|u+g*h+|e+h+|w+o+a*h*|y+a+y*|h+e+y+|h+u+h+|s+h+|z+|g+r+|t+s*k+|p+f+t*|b+a+m+|b+o+o+m+|n+o+|y+e+s+|wh?a+t*|a+w+|e+k+|g+a+h+|m+|psst|ouch|oops|phew|yikes|whew|ya+h+|gya+h*|wa+h*|kya+h*)$/i;
+export const SOUND = /^(h+m+p*h*|h[aeou]+h*|(h[aeo])+h*|a+r*g*h+|a+h+|o+h*|o+w+|u+g*h+|e+h+|w+o+a*h*|y+a+y*|h+e+y+|h+u+h+|s+h+|z+|g+r+|t+s*k+|p+f+t*|b+a+m+|b+w*[ae]+h+|r+[ao]+h+|g+r+[ao]*[hw]+|m+o{2,}|b+o+o+m+|n+o+|y+e+s+|wh?a+t*|a+w+|e+k+|g+a+h+|m+|psst|ouch|oops|phew|yikes|whew|ya+h+|gya+h*|wa+h*|kya+h*)$/i;
 
 const SWAPS = [['0', 'O'], ['1', 'I'], ['|', 'I'], ['5', 'S'], ['8', 'B'], ['€', 'E'], ['$', 'S'], ['VV', 'W'], ['l', 'I'], ['I', 'L'], ['L', 'I'], ['Q', 'O'], ['D', 'O'], ['O', 'D'], ['Y', 'V'], ['V', 'Y'], ['H', 'M'], ['M', 'H'], ['F', 'P'], ['P', 'F'], ['C', 'G'], ['G', 'C'], ['U', 'V'], ['RN', 'M'], ['E', 'F'], ['F', 'E'], ['T', 'I'], ['J', 'I']];
 export const isKnown = (words, w) => { const low = w.toLowerCase().replace(/’/g, "'"); return words.has(low) || words.has(low.replace(/'s$|s$|ed$|ing$|er$|ly$/, '')) || words.has(low.replace(/ing$|ed$/, 'e')) || words.has(low.replace(/in'$/, 'ing')) || SOUND.test(low); };
@@ -28,11 +28,12 @@ function parted(core) {
   return new Set(found).size === 1 ? found[0] : '';
 }
 let everyday = null; // the common words only, for bolder guesses
-function mend(words, word) {
+function mend(words, word, sure) {
   const [, before, core, after] = word.match(/^([^\p{L}\p{N}|$€]*)(.*?)([^\p{L}\p{N}|$€]*)$/u);
   if (!core || isKnown(words, core) || /^\d+$/.test(core)) return word;
   if (/^(?=.*\d)(?=.*[A-Z])[\dA-Z]+$/.test(core)) { const next = core.replace(/\d/g, (d) => DIGITS[d] || d); if (isKnown(words, next)) return before + next + after; }
-  if (/^[0-9|]*[A-Za-z][A-Za-z0-9|$€'’]*$/.test(core)) for (const [from, to] of SWAPS) {
+  const certain = sure?.has(core) && /^[A-Z]{3,}$/.test(core) && core.length < 6;
+  if (!certain && /^[0-9|]*[A-Za-z][A-Za-z0-9|$€'’]*$/.test(core)) for (const [from, to] of SWAPS) {
     for (let at = core.indexOf(from); at >= 0; at = core.indexOf(from, at + 1)) {
       const next = core.slice(0, at) + to + core.slice(at + from.length);
       if (next.length > 1 && isKnown(words, next)) return before + next + after;
@@ -42,7 +43,7 @@ function mend(words, word) {
   }
   if (/^[A-Z][A-Z']+$/.test(core)) {
     // U read as LI, or as L: LIS, BLY.
-    for (const [from, to] of [['LI', 'U'], ['L', 'U']]) if (core.length < 6 && core.includes(from)) { const next = core.replace(from, to); if (everyday?.has(next.toLowerCase())) return before + next + after; }
+    for (const [from, to] of [['LI', 'U'], ['L', 'U']]) if (!certain && core.length < 6 && core.includes(from)) { const next = core.replace(from, to); if (everyday?.has(next.toLowerCase())) return before + next + after; }
     // Two short words run together: OFUS, IONLY.
     const two = core.match(/^(OF|IF|IN|IS|TO|AT|ON|SO|AH|I)(US|IT|ME|I|YOU|WE|THE|HE|ONLY|JUST|DIDN'T|DON'T|CAN|CAN'T|WILL|WAS|HAVE|KNOW|WANT)$/);
     if (two) return `${before}${two[1]} ${two[2]}${after}`;
@@ -56,6 +57,17 @@ function mend(words, word) {
     }
   }
   return word;
+}
+
+// Sounds with a name of their own, as they are drawn into pictures.
+const NOISE = /^(tromp|stomp|clomp|tramp|scrape|slam|wham|bam|bang|boom|crash|smash|crack|creak|click|clack|clank|clang|clatter|clunk|thud|thump|thwack|whack|smack|slap|snap|pop|plop|splash|splat|drip|drop|zoom|whoosh|swoosh|swish|woosh|fwoosh|rustle|rattle|rumble|roar|growl|sizzle|crackle|crunch|munch|gulp|slurp|sniff|sob|pant|puff|huff|thunk|clop|tap|knock|ding|dong|ring|buzz|beep|flap|flutter|shake|tug|yank|grab|grip|squeeze|spin|dash|step|stare|glare|twitch|throb|thrum|vroom|skid|screech|kick|punch|slash|slice|stab|swing|swipe|toss|throw)s?$/i;
+/** Lettering that is only a sound: RAHHH, SHK, TROMP TROMP. What somebody says has marks, or a word that is no sound. */
+export function isEffect(text, words) {
+  if (/[!?,:;"]/.test(text) || /[a-z]\.|[A-Z]{3,}\.(?!\.)/.test(text)) return false;
+  let all = text.match(/\p{L}+/gu) || [];
+  // A panel's edge beside it passes for an I.
+  if (all.some((w) => w.length > 2 && !/[AEIOUY]/i.test(w))) all = all.filter((w) => w.length > 1);
+  return all.length > 0 && all.length < 6 && all.every((w) => NOISE.test(w) || SOUND.test(w) && !/^(yes|no|what|oh|ah|hey|huh)$/i.test(w) || w.length > 2 && !/[AEIOUY]/i.test(w) && !words.has(w.toLowerCase()));
 }
 
 const ALONE = /^(yes|no|yeah|yea|yep|nope|hey|hi|hello|bye|what|why|who|how|where|when|wait|stop|run|go|help|look|see|sorry|thanks|okay|ok|fine|good|great|later|never|always|really|right|alright|sure|idiot|damn|captain|chief|boss|sir|mom|dad|mother|father|brother|sister|quiet|enough|again|please|here|there|now|then|and|but|so|well|because|if|maybe|liar|coward|fool|monster)$/i;
@@ -84,22 +96,24 @@ export function worthSaying(bubbles, title = '') {
     const words = b.text.split(/\s+/).filter((w) => /[A-Za-z]/.test(w));
     // A short noise out in the drawing, and not even read clearly: strokes of the picture.
     if (b.loose && words.length === 1 && b.sure < 0.9 && SOUND.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return false;
-    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose || b.closed ? text.length > 2 : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
+    if (words.length === 1 && !SOUND.test(text) && !ALONE.test(text) && !/[!?]|\.{2}|…/.test(b.text)) return !b.loose || b.closed ? text.length > 2 && !(b.sure < 0.65) : text.length > 3 && (b.confidence > 94 || b.sure > 0.93);
     return true;
   });
 }
 const DIGITS = { 0: 'O', 1: 'I', 4: 'A', 5: 'S', 7: 'T', 8: 'B' };
 
 /** Cleans English lettering. `good` is the share of words that are real ones. */
-export async function mendEnglish(text, given = null) {
+export async function mendEnglish(text, given = null, sure = null) {
   everyday = await loadCommon();
   const words = given || everyday;
   let out = text.replace(/[“”„]/g, '"').replace(/[‘’`´]/g, "'").replace(/[©®{}<>~_=]/g, (c) => (c === '=' ? c : ' ')).replace(/[|](?=[\s'A-Z]|$)/g, 'I').replace(/\s+/g, ' ').trim();
   // STOP II: two thin marks. World War II stays.
   out = out.replace(/(?<=[A-Z]{3}[.']?) ?II$/, (at, i, all) => (/\b(?:CHAPTER|PART|NUMBER|VOL\.?|WAR|LEVEL|UNIT|KING|[A-Z]?[a-z]+)$/.test(all.slice(0, i)) ? at : '!!'));
+  // “SO…” begins many bubbles, and looks like a thirty.
+  out = out.replace(/^[35][0O](?=\s?(?:[.…]{2,}|…|-|,))/, 'SO');
   // A scream lettered down the page: O W W W !!
   out = out.replace(/(?:^|\s)((?:[A-Za-z0]\s){2,}[A-Za-z0])(?=[\s!?.…]|$)/g, (_, run) => ` ${run.replace(/\s/g, '').replace(/0/g, 'O')}`).replace(/\s+([!?.,…])/g, '$1').trim();
-  out = out.split(' ').map((w) => mend(words, w)).join(' ');
+  out = out.split(' ').map((w) => mend(words, w, sure)).join(' ');
   out = out.replace(/\b(IT|THAT|WHAT|THERE|HERE|HE|SHE|WHO|WHERE|LET)s\b/g, "$1'S").replace(/\b(DON|CAN|WON|DIDN|DOESN|ISN|WASN|AREN|COULDN|WOULDN|SHOULDN|HAVEN|HASN|AIN)[ .]?T\b/g, "$1'T").replace(/\bI[ ]?M\b(?= [A-Z])/g, "I'M").replace(/\b(YOU|WE|THEY)[ ]RE\b/g, "$1'RE");
   out = out.replace(/\bDAM IT\b/g, 'DAMMIT').replace(/\bATLEAST\b/g, 'AT LEAST').replace(/\bALOT\b/g, 'A LOT').replace(/\bGULF\b/g, 'GULP')
     // The two marks of ?! and !! are thin, and pass for a seven or an I.

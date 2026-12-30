@@ -8,7 +8,8 @@ import { analyze, loadWords, HAS_DICTIONARY } from './words.js';
 import { drawParts, worthShowing } from './parts.js';
 import { languageOf, nameOf, sameLanguage, spokenLetter, warningFor } from './dialects.js';
 import { spoken } from './spoken-words.js';
-import { modelNow, asker, isWarm } from './brain.js';
+import { modelNow, asker, heatLevel, isWaiting, lookAt, paceNow } from './brain.js';
+import { stillGood } from './localizer.js';
 import { localize } from './localizer.js';
 import { canRead } from './scene.js';
 import { oneSentence } from './order.js';
@@ -28,7 +29,8 @@ import { isNative, keepAwake } from './native.js';
 import { DOODLES } from './doodles.js';
 import { $, el, ask, newId, remember, recall } from './ui.js';
 
-const PAGE_VERSION = 12; // pages read by an older version are read again
+const PAGE_VERSION = 13; // pages read by an older version are read again
+const SAME_BUT_ENGLISH = 12; // 13 only changed how English lettering is read
 const HOLD = 380;
 
 let app = null; // set by setUpReader
@@ -179,7 +181,7 @@ async function translatorAllowed() {
   const { book } = current;
   // Nothing to fetch for a manga that was translated from first to last.
   if (!book.text) {
-    const done = (page) => page?.v === PAGE_VERSION && page.bubbles?.every((b) => isDone(b, target()));
+    const done = (page) => page && isRead(page) && page.bubbles?.every((b) => isDone(b, target()));
     let i = 0;
     while (i < book.pages && done(await pageAt(i))) i++;
     if (i === book.pages) return true;
@@ -559,7 +561,8 @@ async function drawPanel() {
   choices('paces', PACES, pace || 'off', (v) => { $('options-sheet').close(); setPace(v); if (v !== 'off') { showControls(false); say('Hands-free is on. Tap the middle to pause it'); } });
   const took = current.page.took || {};
   const time = (ms) => `${(ms / 1000).toFixed(1)} s`;
-  $('took').textContent = [took.read && `read in ${time(took.read)}`, took.translate && `translated in ${time(took.translate)}`].filter(Boolean).join(', ').replace(/^./, (c) => `This page was ${c}`)
+  const by = [...new Set((current.page.bubbles || []).map((b) => b.matches?.[target()]?.by || (b.translations?.[target()] ? 'small' : '')).filter(Boolean))].map((k) => ({ best: 'the Best model', light: 'the Light model' }[k] || 'the quick translator'));
+  $('took').textContent = [took.read && `read in ${time(took.read)}`, took.translate && `translated in ${time(took.translate)}${by.length ? ` by ${by.join(' and ')}` : ''}`].filter(Boolean).join(', ').replace(/^./, (c) => `This page was ${c}`)
     + (readerState.quick ? '' : ` The slower reader was used (${readerState.why}).`) + (failed.read || failed.translate ? ` Problem: ${String((failed.read || failed.translate).message || failed.read || failed.translate).slice(0, 160)}` : '');
   $('panel-title').textContent = book.part || book.title;
   const mine = app.titleOf(book);
@@ -670,7 +673,7 @@ async function stayAwake() {
   } catch { lock = null; }
 }
 function letSleep() { keepAwake(false); lock?.release().catch(() => {}); lock = null; }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && current) stayAwake(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && current) { stayAwake(); keepReady(); } });
 $('smaller').onclick = () => sizeText(-2);
 $('larger').onclick = () => sizeText(2);
 $('zoom').onclick = pickOption(() => { zoomed = !zoomed; showControls(false); fit(); drawPage(); });
@@ -690,27 +693,44 @@ let large = '';
 const isDone = (b, to) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION && (!large || !!b.matches[to].by);
 /** The large model reads comics. Books are long, and stay with the small ones. */
 const modelFor = async (book) => (canRead(book.lang) && !book.text ? modelNow() : '');
-const isRead = (page) => page.v === PAGE_VERSION || page.text;
+const isRead = (page) => page.v === PAGE_VERSION || page.text || (page.v === SAME_BUT_ENGLISH && !!current && current.book.lang !== 'en');
 const readsLines = (book) => book.lang === 'en' && !book.text;
 
 // Reading and translating run side by side, each in an engine of its own: while one page is
 // translated the next is already being read.
+// The large model makes a phone warm. With it only one of the two works at a time, except for the page in view.
 const LANES = {
   read: (page, book) => (isRead(page) ? null : () => readText(page, book)),
   translate: (page, book, to) => (translated && isRead(page) && page.bubbles.some((b) => !isDone(b, to)) ? () => translatePage(page, book, to) : null),
 };
+/** A page that the small translators did reads well enough to wait until the phone is cool and somebody looks at it. */
+const canWait = (page, to) => large && page.bubbles?.length && page.bubbles.every((b) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION);
+const inView = (i) => i >= current.index && i < current.index + (current.shown || 1);
+const working = { read: false, translate: false };
+const later = {}; // lane -> a timer, when it rests before the next page
+let since = 0, sinceAt = -1; // how long the page in view has been there
 async function nextJob(lane) {
   const { book, index } = current;
   const to = target();
   if (lane === 'translate') large = await modelFor(book);
-  // The large model works harder, so it stays closer to the reader: less heat, and nothing done for pages never seen.
-  // A warm phone looks one page ahead instead of two, so that it can cool down between pages.
-  const ahead = lane === 'translate' && large ? (isWarm() ? 1 : 2) : 3;
+  const phone = !!(await lookAt()) && canRead(book.lang) && !book.text;
   if (current?.book !== book) return null;
+  const pace = phone && (large || heatLevel()) ? paceNow() : { ahead: 3, gap: 0, settle: 0 };
+  const { ahead } = pace;
+  if (sinceAt !== index) { since = Date.now(); sinceAt = index; }
+  const wait = (ms) => { clearTimeout(later[lane]); later[lane] = setTimeout(() => run(lane), ms); return null; };
   for (let i = index; i <= Math.min(index + ahead + (current.shown || 1) - 1, book.pages - 1); i++) {
     const page = await pageAt(i);
     if (!page || !current) continue;
+    const seenNow = inView(i);
     const job = LANES[lane](page, book, to);
+    if (job && canWait(page, to) && lane === 'translate' && (!seenNow || heatLevel() > 1)) continue;
+    if (job && phone) {
+      // On a warm phone, pages that are only flipped past are not worth the heat.
+      const left = seenNow ? since + pace.settle - Date.now() : large ? restedAt + pace.gap - Date.now() : 0;
+      if (left > 0) return wait(left);
+      if (!seenNow && large && working[lane === 'read' ? 'translate' : 'read']) return null; // that one calls this one when it is done
+    }
     if (job) return job;
     // Nothing is translated ahead of a page that is still being read.
     if (lane === 'translate' && !isRead(page)) return null;
@@ -718,6 +738,7 @@ async function nextJob(lane) {
   return null;
 }
 
+let restedAt = 0; // when the last piece of work ended
 const busy = { read: false, translate: false };
 const again = { read: false, translate: false };
 const keepReady = () => { run('read'); run('translate'); };
@@ -726,20 +747,21 @@ async function run(lane) {
   if (busy[lane]) return;
   busy[lane] = true;
   try {
-    while (again[lane] && current?.page && !failed[lane]) {
+    while (again[lane] && current?.page && !failed[lane] && !document.hidden) {
       again[lane] = false;
       const job = await nextJob(lane);
       if (!job) continue;
       try {
+        working[lane] = true;
         await job();
         tries[lane] = 0;
       } catch (error) {
         // Once more from the start: the engine may only have been ended to save memory.
         if (tries[lane]++) throw error;
         console.warn('Trying once more', error);
-      }
+      } finally { working[lane] = false; restedAt = Date.now(); }
       again[lane] = true;
-      if (lane === 'read') run('translate');
+      if (lane === 'read') run('translate'); else if (large) run('read');
     }
   } catch (error) {
     console.error(error);
@@ -788,6 +810,7 @@ const flows = new Map();
 async function readText(page, book) {
   if (isCurrent(page)) say('Reading the page…', true);
   const began = performance.now();
+  const old = page.bubbles || [];
   try {
     const picture = await decode(page.blob);
     try {
@@ -798,6 +821,15 @@ async function readText(page, book) {
     }
   } catch (error) {
     throw Object.assign(new Error('Reading failed'), { reading: true, cause: error });
+  }
+  // What was drawn by hand stays, and so does a good translation of a line that reads the same as before.
+  page.bubbles.push(...old.filter((b) => b.drawn));
+  for (const b of page.bubbles) {
+    const was = old.find((o) => o !== b && o.text === b.text && Math.abs(o.x - b.x) < 0.1 && Math.abs(o.y - b.y) < 0.1);
+    for (const [to, said] of Object.entries(was?.translations || {})) if (/^(best|light)$/.test(was.matches?.[to]?.by) && stillGood(b.text, said, book.lang, to)) {
+      b.translations = { ...b.translations, [to]: said };
+      b.matches = { ...b.matches, [to]: was.matches[to] };
+    }
   }
   page.v = PAGE_VERSION;
   page.took = { read: performance.now() - began };
@@ -811,7 +843,7 @@ async function translatePage(page, book, to) {
   const news = (text) => { if (isCurrent(page)) say(text, true); };
   news('Translating…');
   const model = await modelFor(book);
-  if (model && !(await translateWhole(page, book, to, model))) return;
+  if (model && !(await translateWhole(page, book, to, model))) return new Promise((go) => { setTimeout(go, 120); });
   const todo = page.bubbles.filter((b) => !(b.translations?.[to] && b.matches?.[to]?.edition === EDITION && (!model || b.matches[to].by)));
   if (!todo.length) return finished(page);
   const pairs = route(book.lang, to);
@@ -839,7 +871,7 @@ async function translatePage(page, book, to) {
 }
 function finished(page) {
   if (sheetOf(page)) drawSheet(sheetOf(page));
-  if (isCurrent(page)) say(recall('held') ? '' : 'Hold a word to look it up');
+  if (isCurrent(page)) say(isWaiting() ? 'Quick translation: the phone is too hot for the better one' : recall('held') ? '' : 'Hold a word to look it up');
 }
 /** The whole page at once, by the large model on the phone. Gives false when the reader has moved on, and leaves
  *  the bubbles it could not do to the small translators. */
@@ -850,32 +882,54 @@ async function translateWhole(page, book, to, model) {
   const of = new Map(page.bubbles.map((b) => [b.id, b]));
   const set = (id, text, english = '') => { const b = of.get(id); if (!b) return; b.translations = { ...b.translations, [to]: text }; b.matches = { ...b.matches, [to]: { english: english || (book.lang === 'en' ? b.text : ''), words: [], edition: EDITION, by: model } }; };
   const at = Number(page.id.split(':').at(-1));
-  const wanted = () => !!current && current.book.id === book.id && target() === to && translated && at >= current.index - 1 && at <= current.index + 3;
+  // The page in view goes first: work on another is dropped as soon as that one needs the model, and lines that are done are kept.
+  const waits = () => !!current.page && !isRead(current.page) || current.page?.bubbles?.some((b) => !b.translations?.[to]);
+  const wanted = () => !!current && current.book.id === book.id && target() === to && translated && !document.hidden
+    && (inView(at) || at > current.index && at <= current.index + paceNow().ahead + (current.shown || 1) - 1 && !waits());
   const last = at > 0 ? await get('pages', `${book.id}:${at - 1}`).catch(() => null) : null;
   const before = (last?.bubbles || []).slice(-5).map((b) => ({ text: b.text, said: b.translations?.[to] || '' })).filter((b) => b.said);
   let drawn = 0;
   try {
-    const done = await localize({ bubbles: page.bubbles, book, target: to, names: await app.names(book).catch(() => null), before, ask: asker(model, wanted),
+    const done = await localize({ bubbles: page.bubbles, book, target: to, names: await app.names(book).catch(() => null), before, ask: asker(model, wanted), eager: heatLevel() < 1,
+      have: new Map(page.bubbles.filter((b) => b.translations?.[to] && b.matches?.[to]?.edition === EDITION && b.matches[to].by === model).map((b) => [b.id, b.translations[to]])),
       onLine: (id, text) => {
         set(id, text);
-        if (target() !== to || !sheetOf(page) || performance.now() - drawn < 250) return;
+        if (target() !== to || !sheetOf(page) || performance.now() - drawn < 700) return;
         drawn = performance.now();
         loadFonts().then(() => { if (sheetOf(page)) drawSheet(sheetOf(page)); });
       } });
     for (const [id, text] of done.said) set(id, text, done.english.get(id));
+    // Kept for the page's details: what the model was given, what it wrote, and what was wrong with that.
+    for (const [id, sent] of done.sent) { const m = of.get(id)?.matches?.[to]; if (m) Object.assign(m, { sent, wrote: done.answers.get(id) || m.wrote || '', ...(done.trouble.get(id) && { wrong: done.trouble.get(id) }) }); }
     for (const id of done.failed) { const b = of.get(id); if (b.translations?.[to]) { delete b.translations[to]; delete b.matches[to]; } }
     page.took = { ...page.took, translate: performance.now() - began, by: model };
   } catch (error) {
-    if (error?.dropped) return false;
+    if (error?.dropped) { if (page.bubbles.some((b) => b.matches?.[to]?.by === model)) await put('pages', page); return false; }
     console.warn('The large model could not do this page', error);
     // Too big for the moment: the lighter one, if it is there, before the small translators.
     const other = error?.why ? await modelNow() : '';
-    if (other && other !== model) return translateWhole(page, book, to, other);
+    if (other && other !== model && error.why !== 'short') return translateWhole(page, book, to, other);
   }
   await loadFonts();
   await put('pages', page);
   return true;
 }
+
+/** Every step of a page, to find out where a mistake came in: the lettering as it was read, put right, given to the
+ *  translator, what that wrote, and what is shown. */
+export function detailsOf(page, to) {
+  const took = page.took || {};
+  return [`${current?.book.title || ''}, page ${Number(page.id.split(':').at(-1)) + 1}, ${to}`, `Read: ${Math.round(took.read || 0)} ms. Translated: ${Math.round(took.translate || 0)} ms. Reader ${page.v}, words ${EDITION}, heat ${heatLevel()}`,
+    ...(page.bubbles || []).map((b, i) => {
+      const m = b.matches?.[to] || {};
+      const said = b.translations?.[to] || '';
+      return [`${i + 1}. panel ${(b.panel ?? 0) + 1}, sure ${Math.round((b.sure ?? (b.confidence || 0) / 100) * 100)}%${b.drawn ? ', boxed by hand' : ''}, by ${m.by || (said ? 'quick translator' : 'nobody yet')}`,
+        b.raw && b.raw !== b.text && `   read      ${b.raw}`, `   text      ${b.text}`, m.sent && m.sent !== b.text && `   sent      ${m.sent}`, m.english && !m.by && m.english !== b.text && `   sent      ${m.english}`,
+        m.wrote && m.wrote !== said && `   written   ${m.wrote}`, `   shown     ${said || '(nothing)'}`, m.wrong && `   checks    ${m.wrong.join(', ')}`].filter(Boolean).join('\n');
+    })].join('\n');
+}
+$('took').onclick = () => { if (!current?.page?.bubbles) return; $('options-sheet').close(); $('details-text').textContent = detailsOf(current.page, target()); $('details-sheet').showModal(); };
+$('details-send').onclick = async () => { const text = $('details-text').textContent; try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('details-send').textContent = 'Copied'; } } catch { /* closed again */ } };
 
 /* ---------- What is drawn over the page ---------- */
 
@@ -1153,7 +1207,7 @@ async function readBox(box) {
     const picture = await decode(page.blob);
     const found = await readArea(picture.source, box, book.lang).finally(picture.done);
     if (!found.text) return say('No text was found there. Try a slightly bigger box.');
-    page.bubbles = [...(page.bubbles || []), { ...box, ink: box, ...found }];
+    page.bubbles = [...(page.bubbles || []), { ...box, ink: box, drawn: true, ...found }];
     await put('pages', page);
     if (!sheetOf(page)) return;
     say('');

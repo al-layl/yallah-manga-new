@@ -1,0 +1,63 @@
+{
+ "about": "Lines of our own that test whether the meaning survives. `says`: ideas a translation must hold, `never`: ones that turn it around. The words for each idea are in `ideas`. Nothing from here may go into the app. `unseen` scenes only show whether a change helps in general.",
+ "scenes": {
+  "harvest": { "set": "tune", "names": { "Mira": "a woman" }, "lines": [
+   { "text": "Mira, wait!" },
+   { "text": "I'm too tired to argue.", "says": ["tired-she"], "kind": "gender" },
+   { "text": "We don't have enough bread for twelve people.", "says": ["not", "bread", "twelve"], "kind": "negation" },
+   { "text": "What should I do? Sell the horse?", "says": ["horse"], "never": ["sell-order"], "kind": "wondering" },
+   { "text": "You never told me, and you didn't tell Father either.", "says": ["not", "father"], "kind": "clauses" },
+   { "text": "Nobody leaves until I say so.", "says": ["nobody"], "kind": "negation" } ] },
+  "market": { "set": "tune", "names": { "Nadia": "a woman" }, "lines": [
+   { "text": "Nadia! You're late again." },
+   { "text": "The red one costs more than the blue one.", "says": ["red-then-blue"], "kind": "order" },
+   { "text": "I'd never steal from my own sister.", "says": ["not", "sister"], "kind": "negation" },
+   { "text": "Is he angry? He doesn't look angry.", "says": ["not", "question"], "kind": "clauses" },
+   { "text": "Give it back before sunrise or the deal is off.", "says": ["sunrise", "deal"], "kind": "clauses" },
+   { "text": "She waited forty days.", "says": ["forty"], "kind": "number" } ] },
+  "clinic": { "set": "unseen", "names": { "Lena": "a woman" }, "lines": [
+   { "text": "Lena... you're hurt.", "says": ["hurt-she"], "kind": "gender" },
+   { "text": "It's not the arm. It's the leg.", "says": ["not", "arm", "leg"], "kind": "clauses" },
+   { "text": "Three stitches, not thirty.", "says": ["three", "not", "thirty"], "kind": "number" },
+   { "text": "Why should I trust you? Because you smiled?", "says": ["because", "question"], "kind": "wondering" },
+   { "text": "Don't touch that bag.", "says": ["not", "bag"], "kind": "negation" },
+   { "text": "What can I do? Sleep on the roof?", "says": ["roof"], "never": ["sleep-order"], "kind": "wondering" } ] },
+  "boat": { "set": "unseen", "names": { "Ines": "a woman" }, "lines": [
+   { "text": "If the rope breaks...", "says": ["rope"], "kind": "clauses" },
+   { "text": "...we cut the sail, not the mast.", "says": ["not"], "kind": "negation" },
+   { "text": "I can't swim, Ines.", "says": ["not"], "kind": "negation" },
+   { "text": "He left yesterday, not today.", "says": ["yesterday", "not", "today"], "kind": "negation" },
+   { "text": "Bring the lamp, close the door and wake nobody.", "says": ["lamp", "door", "nobody"], "kind": "clauses" },
+   { "text": "Only seven of us will fit.", "says": ["seven"], "kind": "number" } ] }
+ },
+ "ideas": {
+  "tired-she": { "es": "cansada|agotada", "fr": "fatiguée|crevée|épuisée", "pt": "cansada|exausta", "ar": "تعبان[ةه]|مرهق[ةه]|هلكان[ةه]" },
+  "hurt-she": { "es": "herida|lastimada|te (?:lastimaste|heriste|hiciste daño)", "fr": "blessée|tu saignes|tu t.es fait mal|tu as mal", "pt": "machucada|ferida|se machucou|se feriu", "ar": "مجروح[ةه]|متأذي[ةه]|متعور[ةه]|انجرحتي|تأذيتي|اتعورتي|مصاب[ةه]|موجوع[ةه]" },
+  "bread": { "es": "pan", "fr": "pain", "pt": "pão", "de": "brot", "ar": "خبز|عيش" },
+  "twelve": { "es": "doce|12", "fr": "douze|12", "pt": "doze|12", "de": "zwölf|12", "ar": "اتن|اثن|طنعش|12|١٢" },
+  "horse": { "es": "caballo", "fr": "cheval", "pt": "cavalo", "de": "pferd", "ar": "حصان|فرس" },
+  "sell-order": { "es": "¿(?:vende|véndel[oa]|venda)\\b", "fr": "(?<!je )\\bvends\\b|vendez", "pt": "\\bvenda o|\\bvende o cavalo", "de": "\\bverkauf(?:e|t)? (?:das|dein)", "ar": "(?<!\\p{L})بيعي? ال" },
+  "sleep-order": { "es": "¿duerme|¿duerma", "fr": "\\bdors\\b(?! )|\\bdormez|\\bdors sur", "pt": "\\bdurma\\b|\\bdorme\\b", "de": "\\bschlaf(?:t)? auf", "ar": "(?<!\\p{L})نامي? ع" },
+  "father": { "es": "padre|papá", "fr": "père|papa", "pt": "\\bpai\\b|papai", "de": "vater|papa", "ar": "أب|اب|بابا|والد|البا" },
+  "nobody": { "es": "nadie", "fr": "personne|aucun", "pt": "ninguém", "de": "niemand|keine", "ar": "حد|أحد|محد" },
+  "red-then-blue": { "es": "roj[oa].*(?:más|cuesta).*azul", "fr": "rouge.*(?:plus|cher).*bleu", "pt": "vermelh.*mais.*azul", "de": "rot.*(?:mehr|teurer).*blau", "ar": "(?:أحمر|احمر|حمرا).*(?:أغلى|اغلى|أكثر|أكتر|اكتر).*(?:أزرق|ازرق|زرقا)" },
+  "sister": { "es": "hermana", "fr": "sœur|soeur", "pt": "irmã", "de": "schwester", "ar": "أخت|اخت" },
+  "question": { "es": "\\?", "fr": "\\?", "pt": "\\?", "de": "\\?", "ar": "؟" },
+  "sunrise": { "es": "amane|alba|salga el sol|salir el sol|sol", "fr": "soleil|aube|jour", "pt": "sol|amanhec|nascer", "de": "sonnen|morgen", "ar": "شمس|شروق|فجر|صبح" },
+  "deal": { "es": "trato|acuerdo", "fr": "accord|marché|deal|affaire", "pt": "acordo|trato|negócio", "de": "deal|abmachung|geschäft|handel", "ar": "صفق|اتفاق|العرض" },
+  "forty": { "es": "cuarenta|40", "fr": "quarante|40", "pt": "quarenta|40", "de": "vierzig|40", "ar": "أربعين|اربعين|40|٤٠" },
+  "arm": { "es": "brazo", "fr": "bras", "pt": "braço", "de": "arm", "ar": "ذراع|دراع|ذرع|إيد|ايد|يد" },
+  "leg": { "es": "pierna", "fr": "jambe", "pt": "perna", "de": "bein", "ar": "رجل|ساق|[إا]جر" },
+  "three": { "es": "tres|3", "fr": "trois|3", "pt": "três|3", "de": "drei|3", "ar": "ثلاث|تلات|تلت|3|٣" },
+  "thirty": { "es": "treinta|30", "fr": "trente|30", "pt": "trinta|30", "de": "dreißig|dreissig|30", "ar": "ثلاثين|تلاتين|30|٣٠" },
+  "because": { "es": "porque", "fr": "parce qu|car ", "pt": "porque|por que você sorriu", "de": "weil|nur weil", "ar": "عشان|لأن|لانك|علشان" },
+  "bag": { "es": "bols[oa]|mochila|saco", "fr": "sac", "pt": "mala|bols[ao]|mochila|sacola|saco", "de": "tasche|beutel|tüte", "ar": "شنط|كيس|حقيب" },
+  "roof": { "es": "techo|tejado|azotea", "fr": "toit", "pt": "telhado|teto|laje", "de": "dach", "ar": "سطح|سقف|السطوح" },
+  "rope": { "es": "cuerda|soga|cabo", "fr": "corde", "pt": "corda", "de": "seil|tau", "ar": "حبل" },
+  "yesterday": { "es": "ayer", "fr": "hier", "pt": "ontem", "de": "gestern", "ar": "مبارح|امبارح|أمس|البارح" },
+  "today": { "es": "hoy", "fr": "aujourd", "pt": "hoje", "de": "heute", "ar": "اليوم|النهارد" },
+  "lamp": { "es": "lámpara|luz|farol", "fr": "lampe|lanterne", "pt": "lâmpada|lampião|luz|lamparina|abajur|lanterna", "de": "lampe|laterne", "ar": "لمب|مصباح|ضو|فانوس|لمض|سراج|قنديل" },
+  "door": { "es": "puerta", "fr": "porte", "pt": "porta", "de": "tür", "ar": "باب" },
+  "seven": { "es": "siete|7", "fr": "sept|7", "pt": "sete|7", "de": "sieben|7", "ar": "سبع|7|٧" }
+ }
+}

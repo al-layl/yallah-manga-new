@@ -3,7 +3,7 @@ import { appEngine, engineFailed } from './native.js';
 import { keptFiles, engineFor, isPhone } from './kept-files.js';
 import { findBubbles } from './ocr.js';
 import { roomFor } from './text-finder.js';
-import { loadCommon, loadSpelling, isKnown, mendEnglish, worthSaying } from './read-fix.js';
+import { loadCommon, loadSpelling, isEffect, isKnown, mendEnglish, worthSaying } from './read-fix.js';
 
 const url = (path) => new URL(path, document.baseURI).href;
 let team = []; // two workers where there are cores to spare, so a page takes half as long
@@ -325,7 +325,9 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
   });
   // The same line can be found on its own and inside a larger box.
   const size = (l) => (l.x1 - l.x0) * (l.y1 - l.y0);
-  lines = lines.filter((l) => !lines.some((o) => o !== l && size(o) > size(l) && Math.max(0, over(o.x0, o.x1, l.x0, l.x1)) * Math.max(0, over(o.y0, o.y1, l.y0, l.y1)) > size(l) * 0.6));
+  // A sound drawn aslant has a box that covers the speech beside it, and must not swallow it.
+  const slanting = (o, l) => !o.stack && o.y1 - o.y0 > (l.y1 - l.y0) * 2.2 && l.x1 - l.x0 > (l.y1 - l.y0) * 1.2;
+  lines = lines.filter((l) => !lines.some((o) => o !== l && size(o) > size(l) && !slanting(o, l) && Math.max(0, over(o.x0, o.x1, l.x0, l.x1)) * Math.max(0, over(o.y0, o.y1, l.y0, l.y1)) > size(l) * 0.6));
   // One line can be found in two halves.
   lines.sort((a, b) => a.x0 - b.x0);
   lines = lines.reduce((out, l) => {
@@ -401,7 +403,9 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
   const bare = (t) => t.toUpperCase().replace(/[^A-Z]/g, '');
   const head = bare(title);
   const margin = (l) => { const t = bare(l.text); return head.length > 4 && t.length > 3 && t.length < head.length + 3 && alike(t, head) > 0.72 || /^\W*[a-z]{0,9}(reader|eader|ader)?\.?net\W*$|mangar|\.com\b|https?:/i.test(l.text) && !/ \w+ /.test(l.text); };
-  lines = lines.filter((l) => !margin(l));
+  // Nor does the number of the page.
+  const numbered = (l) => l.home < 0 && /^\W*\d{1,4}\W*$/.test(l.text) && (l.y0 > H * 0.94 || l.y1 < H * 0.06);
+  lines = lines.filter((l) => !margin(l) && !numbered(l));
   // A line that was missed stands right above or below one that was not: most often a lone I.
   const extra = [];
   // A lone I or a row of dots caught together with the outline of its bubble reads as nothing. It is looked at afresh.
@@ -420,14 +424,14 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
       if (home !== l.home) continue;
       if ([...lines, ...extra].some((o) => over(o.x0, o.x1, m.x0, m.x1) > 0 && over(o.y0, o.y1, m.y0, m.y1) > (m.y1 - m.y0) * 0.4)) continue;
       const pad = (m.y1 - m.y0) * 0.25;
-      extra.push({ x0: m.x0 - pad, x1: m.x1 + pad, y0: m.y0 - pad, y1: m.y1 + pad, home, thin: m.x1 - m.x0 < (m.y1 - m.y0) * 0.5, slim: m.x1 - m.x0 < (m.y1 - m.y0) * 0.8, middle: Math.abs(mid - (l.x0 + l.x1) / 2) < Math.max(h, (l.x1 - l.x0) * 0.3), up });
+      extra.push({ by: l.text, x0: m.x0 - pad, x1: m.x1 + pad, y0: m.y0 - pad, y1: m.y1 + pad, home, thin: m.x1 - m.x0 < (m.y1 - m.y0) * 0.5, slim: m.x1 - m.x0 < (m.y1 - m.y0) * 0.8, middle: Math.abs(mid - (l.x0 + l.x1) / 2) < Math.max(h, (l.x1 - l.x0) * 0.3), up });
     }
   }
   await take(extra);
   for (const l of extra) {
     const word = l.text.replace(/[^\p{L}']/gu, '');
     // An I with its two feet is wider, and has to be read as one.
-    if (l.thin || l.slim && /^[I1l|T]$/.test(l.text.trim())) { if (!l.up || !l.middle) continue; l.text = 'I'; l.score = 0.95; l.letters = [{ c: 'I', p: 1, at: 0.5, to: 1, else: [], box: { x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 } }]; lines.push(l); } else if (l.score > 0.7 && word.length > 1 && word.split(/\s+/).every((w) => common.has(w.toLowerCase())) || l.score > 0.8 && /^A$/.test(word)) lines.push(l);
+    if (l.thin || l.slim && /^[I1l|T]$/.test(l.text.trim())) { if (!l.up || !l.middle || l.home < 0 && isEffect(l.by, words)) continue; l.text = 'I'; l.score = 0.95; l.letters = [{ c: 'I', p: 1, at: 0.5, to: 1, else: [], box: { x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 } }]; lines.push(l); } else if (l.score > 0.7 && word.length > 1 && word.split(/\s+/).every((w) => common.has(w.toLowerCase())) || l.score > 0.8 && /^A$/.test(word)) lines.push(l);
   }
   // Three dots on a line of their own, under the words they belong to.
   for (const l of lines) {
@@ -508,7 +512,11 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
     all.splice(0, all.length, ...spell(words, all));
     spaced(common, words, all);
     const plain = textOf(all);
-    const { text, good: real } = await mendEnglish(plain, words);
+    // What was read without a doubt is not guessed at: a name cut short, or an animal, is no spelling mistake.
+    const sure = new Set();
+    let run = [];
+    for (const l of [...all, { c: ' ' }]) { if (l.c !== ' ') { run.push(l); continue; } if (run.length > 2 && run.every((o) => o.p > 0.9 || !/\p{L}/u.test(o.c))) sure.add(core(textOf(run))); run = []; }
+    const { text, good: real } = await mendEnglish(plain, words, sure);
     const score = g.lines.reduce((n, l) => n + l.score * l.text.length, 0) / Math.max(1, g.lines.reduce((n, l) => n + l.text.length, 0));
     const home = g.lines[0].home;
     const letter = middleOf(g.lines.map((l) => (l.stack ? (l.x1 - l.x0) * 0.62 : (l.y1 - l.y0) * 0.62))) / H;
@@ -516,14 +524,17 @@ export async function readLines(image, rtl, title = '', names = null, debug = nu
     const area = home >= 0 && alone.get(home) === 1 ? areas[home] : null;
     const ink = share({ x0: g.x0, y0: g.y0, x1: g.x1, y1: Math.max(g.y1, ...g.lines.map((l) => l.foot || 0)) });
     const space = area ? { x: area.x, y: area.y, w: area.w, h: area.h } : share(room(g, letter * H, mark.dark, groups.filter((o) => o !== g)));
-    found.push({ ...space, ink, text, boxes: placed(text, plain, all).map((b) => b && Object.values(share(b)).map((v) => Number(v.toFixed(5)))), confidence: score * 45 + real * 55, sure: score, real, letter, lines: g.lines.length,
+    found.push({ ...space, ink, text, boxes: placed(text, plain, all).map((b) => b && Object.values(share(b)).map((v) => Number(v.toFixed(5)))), confidence: score * 45 + real * 55, sure: score, real, raw: g.lines.map((l) => l.raw).join(' '), letter, lines: g.lines.length,
       ...(!area && { loose: true }), ...(home >= 0 && { closed: true }), ...(mark.dark && { dark: true }), ...((!area || area.solid > 0.86) && { square: true }) });
   }
   const lettersOf = (b) => b.text.replace(/[^\p{L}]/gu, '');
+  // Sounds are part of the drawing and stay as the artist drew them.
+  const speech = middleOf(found.filter((b) => b.closed && b.text.split(' ').length > 2).map((b) => b.letter));
+  const drawn = (b) => isEffect(b.text, words) && (!b.closed || b.letter > speech * 1.25 || b.w * b.h > b.ink.w * b.ink.h * 9);
   const every = found.map(lettersOf).join('');
   if ((every.match(/[A-Z]/g) || []).length > every.length * 0.8) for (const b of found) if ((lettersOf(b).match(/[A-Z]/g) || []).length > lettersOf(b).length * 0.5) b.text = b.text.toUpperCase();
   // In a closed bubble somebody speaks, even if it is a name or a noise. Elsewhere it has to be words, or be very clear.
-  const kept = worthSaying(found.filter((b) => lettersOf(b) && (b.confidence > 52 && (b.real > 0.3 || !b.loose) || b.sure > 0.93 && !b.dark || !b.loose && b.sure > 0.7 && lettersOf(b).length > 2)), title);
+  const kept = worthSaying(found.filter((b) => lettersOf(b) && !drawn(b) && (b.confidence > 52 && (b.real > 0.3 || !b.loose) || b.sure > 0.93 && !b.dark || !b.loose && b.sure > 0.7 && lettersOf(b).length > 2)), title);
   return kept.sort((a, b) => {
     const both = over(a.y, a.y + a.h, b.y, b.y + b.h);
     if (both > Math.min(a.h, b.h) * 0.5) return rtl ? b.x - a.x : a.x - b.x;

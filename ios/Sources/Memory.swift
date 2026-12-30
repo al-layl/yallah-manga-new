@@ -45,19 +45,21 @@ enum Phone {
 final class Watch: @unchecked Sendable {
     private let lock = NSLock()
     private let timer: DispatchSourceTimer
-    private var over = false
+    private var over = false, lately = -1
     private(set) var peak: Int64 = 0, least = Int64.max, hottest = 0, cut = false
-    init(every: Double, floor: Int64, used: @escaping () -> Int64, left: @escaping () -> Int64, heat: @escaping () -> Int, low: @escaping () -> Void) {
+    init(every: Double, floor: Int64, used: @escaping () -> Int64, left: @escaping () -> Int64, heat: @escaping () -> Int, warmth: @escaping (Int) -> Void = { _ in }, low: @escaping () -> Void) {
         timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "reader.watch", qos: .userInteractive))
         let look = { [weak self] in
             guard let self else { return }
             let (u, l, h) = (used(), left(), heat())
             self.lock.lock()
+            let turned = self.lately != h; self.lately = h
             self.peak = max(self.peak, u); self.hottest = max(self.hottest, h)
             if l > 0 { self.least = min(self.least, l) }
             let now = !self.over && !self.cut && ((l > 0 && l < floor) || h >= 3)
             if now { self.cut = true }
             self.lock.unlock()
+            if turned { warmth(h) }
             if now { low() }
         }
         look()

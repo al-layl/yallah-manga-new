@@ -136,6 +136,7 @@ const SAYINGS = [
   [/\btalk is cheap\b/i, 'do it instead of saying it'],
   [/\bthe cat's out of the bag\b/i, 'the secret is known'],
   [/\bwrap(?:ped)? around (?:your|my|his|her) (?:little )?finger\b/i, 'controls completely'],
+  [/\b(?:stok(?:e|es|ed|ing) (?:the|a|up the) fire)\b/i, 'put more wood on a fire that is already burning'],
 ];
 /** The sayings in a line, as { said, means }. */
 export const sayingsIn = (line) => SAYINGS.map(([is, means]) => { const m = line.match(is); return m && { said: m[0], means: means.replace('$1', m[1] || 'me') }; }).filter(Boolean).slice(0, 2);

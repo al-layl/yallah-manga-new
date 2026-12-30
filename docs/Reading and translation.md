@@ -36,19 +36,42 @@ updated: 2026-12-27
 - Every bubble has an `id`. Lines are shown as they are written.
 - Checks without a model (`faults`): missing, not translated, wrong script, wrong dialect, *vous* to a friend, names written another way, repeats, copied from the example. Only failed lines are asked again, once, with the reason. What still fails goes to the small translators.
 - From Japanese, Korean and Chinese it goes straight to the language wanted, not by way of English. The small translators still go through English.
-- Two pages ahead, not three. A hot phone or low memory means the small translators; saving power means Light or the small ones. The model is let go after 90 seconds, in the background, and when memory runs short.
+- How far ahead it works goes by heat: see “Heat” in `iPhone app.md`. The model is let go after 90 seconds, in the background, and when memory runs short.
 - Tried and left out: a second pass where the model proofreads its own page (18 scenes: no change or damage), and the 2-bit “mobile” files of the same model (copied the English or the example).
 - `inOrder` and `panelsOf` in `order.js`: panels are cut out along the gaps, then read in the book's direction. Sentences that run on (“SO YOU WERE…” “…GOING TO”) show which direction that is.
 - Without the large model, a sentence over two or three bubbles is still translated as one and shared out: `translateTogether`.
-- When memory runs short with Best, Light takes over if it is there, then the small translators. A warm phone reads one page ahead instead of two.
+- When memory runs short with Best, Light takes over if it is there, then the small translators.
 - **Not tried on a real iPhone yet**: speed, heat, battery, and whether Best fits in 8 GB. You → Better translations → Test this phone measures it (see `iPhone app.md`).
+
+## Meaning first
+
+What the first test on an iPhone showed (2026-12-29), and where each mistake came from:
+
+| What was seen | Where it came from | What was done |
+|---|---|---|
+| Whole pages with the wrong meaning | The phone was hot, and `modelNow()` in `brain.js` went to the small translators without a word. The same lines were right with Light | The model stays until iOS says critical, and the reader is told when the quick translator was used |
+| The end of a bubble missing | `readLines()` in `line-reader.js`: the box of a sound drawn aslant covered three lines, and swallowed them | A tall slanted box no longer swallows level lines |
+| BAHHH read as BAMMM, a name cut short changed | `mend()` in `read-fix.js` “corrected” letters that had been read without a doubt | Sure letters are not swapped |
+| Sounds translated as words, white patches in the drawing | Sounds went to the translator like speech | `isEffect()`: they stay as they were drawn |
+| A woman speaks like a man | Nothing told the model who speaks | `pageFor()` in `scene.js` says who is called by name, also from the page before |
+| “Take a husband?” as an order | The small translators see a verb without a subject | `plain-words.js` gives it back its subject |
+| The model translated the reason why it had to try again | `translateScene()` put reasons beside the numbers | Reasons stand apart, and the line is given again |
+| Half an answer taken for a whole one | The end of the stream looked the same either way | Every answer ends with a mark (4 whole, 5 cut). Whole lines are kept, the rest is asked again |
+
+- The rules in the prompt go in this order: meaning, then tone, then grammar, then sound, then length.
+- `js/meaning.js` looks for a lost “not”, a lost number, a missing sentence, a statement turned into a question, and more than was said. It costs nothing, and says nothing when in doubt. **It cannot see a wrong word**, such as nets for harpoons.
+- The small translators cannot know who speaks. They got 0 of 10 lines right where a woman is meant.
+- Options → tap “This page was read in…”: what was read, put right, sent, written and shown, for every bubble, and by whom.
+- Pages are read again once (reader 13, English only). A line that reads the same keeps its translation by the large model, if that passes the checks.
 
 ## The benchmark (`tests/quality/`)
 
 - `scenes.json`: eight short scenes of our own, six lines each, six from English and two from Japanese, into nine languages and dialects, with a reference translation for each line. **The references were written by Claude and no native speaker has checked them.** Four scenes are `tune`. The other four are `unseen`: they only show whether a change helps in general. Never put a line from either into prompts, sayings or examples.
 - `score.mjs`: likeness to the reference in letters (chrF, 0 to 100), and flaws that need no opinion: wrong dialect, wrong script, a capital in the middle of a sentence that runs on, marks lost or added, much longer or shorter than the original, and known word-for-word renderings of sayings. A good translation in other words also scores low, so likeness only tells better from worse over many lines.
+- `meaning.json` and `meaning.mjs`: whether the ideas of a line are still there (not, numbers, both halves, who is meant), by word lists, in six languages and dialects. Likeness cannot tell this. Two scenes are `tune` and two `unseen`.
 - `measure.mjs`: runs it against a model and compares with `baseline.json`. A fall of more than 5 points or 2 flaws in a language fails. `--keep` stores new marks.
 - `pages.py`: draws the English scenes as pages in four styles (plain, tiny letters, white on black, bubbles run together), and checks that every bubble is found, whole, in order and with an id of its own. It also runs the small translators for `measure.mjs --answers`.
 - Marks on 2026-12-28, likeness on tune and unseen scenes: Best 56.7 and 56.6, small translators 44.5 and 46.2. Before and after the general changes of that day (more sayings explained, who a line is said to, nothing added), Light went from 53.0 to 53.1 and from 52.8 to 53.4: no harm, and no gain that this measure can show.
+- Marks on 2026-12-29 for Light: likeness 53.0 on tune and 54.3 on unseen scenes, as before within what this measure can show. Ideas kept (`meaning.mjs`): 231 of 238, and before 228. With somebody who is a woman: 4 of 10, and before 2. The small translators went from about 220 to 226, all by lines where somebody wonders what to do. The engine now stops itself when it goes round on the same words.
 - Slips that remain: Light still takes some sayings word for word, and Best likes to end a line with a question that was not there (*¿verdad?*, *non ?*).
 - `refs.mjs`: the references have to pass the app's own rules, or a rule is wrong.

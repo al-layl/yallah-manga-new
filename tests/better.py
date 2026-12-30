@@ -21,7 +21,7 @@ with sync_playwright() as p:
             if q['model'] in fail: return r.fulfill(status=500,headers={'X-Yalla-Problem':fail[q['model']]},body='')
             m=next(m for m in now['models'] if m['name']==q['model']); m['seen']=seen(took=3.1e9,peak=3.4e9,least=1.5e9,load=6200,read=410,write=17.5,answers=len(asked)); now['heat']=min(1,len(asked)//2)
             lines=re.findall(r'^\[(\d+)\] (.*)$',q['prompt'].split('Translate:')[-1],re.M)
-            return r.fulfill(status=200,body=''.join(f'[{n}] Vale, ya voy{re.search(r"[.!?…]*$",t).group() or "."}\n' for n,t in lines))
+            return r.fulfill(status=200,body=''.join(f'[{n}] Vale, ya voy{re.search(r"[.!?…]*$",t).group() or "."}\n' for n,t in lines)+'\x04'+json.dumps({'in':200,'out':100,'read':488,'write':5714,'heat':0}))
         r.fulfill(status=200,body='')
     c.route('**/native/**',native)
     c.route('http://localhost:8123/',lambda r:(lambda a:r.fulfill(response=a,body=a.text().replace('<html lang="en">','<html lang="en" data-native="ios" data-key="k">')))(r.fetch()))
@@ -37,11 +37,11 @@ with sync_playwright() as p:
     r=g.evaluate("""async()=>{const {modelNow,asker}=await import('/js/brain.js');const out=[await modelNow()];try{await asker('light')({prompt:'x',most:1})}catch(e){out.push(e.why)}out.push(await modelNow());return out}""") if fail.update(light='memory') is None else 0
     ok('the lighter one takes over, then the small translators',r==['light','memory',''],r)
     now.update(phone()); now['models'][0]['fits']=False; now['hot']=True; fail.clear()
-    ok('nothing large on a hot phone',g.evaluate("async()=>{const b=await import('/js/brain.js');await b.lookAt(true);return b.modelNow()}")=='')
+    now['heat']=3; ok('nothing large on a phone that is far too hot',g.evaluate("async()=>{const b=await import('/js/brain.js');await b.lookAt(true);return b.modelNow()}")=='')
     g.reload(); g.wait_for_selector('.book'); g.click('[data-tab=you]'); g.wait_for_selector('#better:not([hidden])')
     hold={}
     c.unroute('**/native/**'); c.route('**/native/**',lambda r:(now.update(hold),native(r),now.update(hold)))
-    hold.update(heat=2,hot=True,saver=True); g.click('#test-long'); g.wait_for_function("/already hot/.test(document.getElementById('better-note').textContent)"); ok('the heat test waits for a cool phone',True)
+    hold.update(heat=2,hot=True,saver=True); g.click('#test-long'); g.wait_for_function("/already warm/.test(document.getElementById('better-note').textContent)"); ok('the heat test waits for a cool phone',True)
     g.click('#test-quick'); g.wait_for_selector('#test-report:not([hidden])',timeout=20000); t=g.text_content('#test-report'); ok('the short test runs on a hot phone that saves power','finished, 2 pages' in t and 'hot at the start' in t and 'Low Power Mode: on' in t,t)
     hold.update(heat=3); g.click('#test-quick'); g.wait_for_function("/far too hot/.test(document.getElementById('better-note').textContent)"); ok('but not on one that is far too hot',True)
     hold.clear()

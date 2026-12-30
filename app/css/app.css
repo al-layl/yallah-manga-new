@@ -101,6 +101,7 @@ a.set{color:inherit;text-decoration:none}
 
 /* Home and Discover */
 .small{font-size:15px;font-weight:600;color:var(--soft);letter-spacing:0;margin-bottom:8px}
+#took{display:block;width:100%;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px;min-height:44px}#details-text{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,Menlo,monospace;user-select:text;-webkit-user-select:text;margin:8px 0 16px}
 #better-test{margin-top:10px}#test-report{white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.5;margin:10px 0;user-select:text;-webkit-user-select:text}
 .pill{padding:0 18px;box-shadow:var(--ring)}
 .shelf{display:grid;gap:12px;margin-top:14px;grid-template-columns:minmax(0,1fr)}

@@ -121,7 +121,15 @@ if let folder = ProcessInfo.processInfo.environment["BRAIN_MODELS"] {
     set(4 * gb); brain.anew("light"); var n = 0
     same(went(200) { n += 1; if n == 3 { set(gb / 5) } }, "memory", "stopped while it writes"); same(n < 40, true, "at once: \(n)"); same(told()["open"] as? String, "", "given back too")
     same(FileManager.default.fileExists(atPath: folder + "/working"), false, "no mark is left")
-    same(went(), "memory", "not again with the same room"); set(6 * gb); same(went(), "", "works again when there is more"); same(told()["answers"] as? Int, 1, "and is noted")
+    same(went(), "memory", "not again with the same room"); set(6 * gb); same(went(5), "short", "half an answer is not called whole"); brain.anew("light"); same(went(), "", "works again when there is more"); same(told()["answers"] as? Int, 1, "and is noted")
+    // Taking questions back: one that waits is never started, the one before it goes on, and the one after it is whole.
+    var order = [String](), pieces = 0; let three = DispatchSemaphore(value: 0)
+    brain.ask("light", prompt, "", 40, word: { _ in pieces += 1 }, done: { order.append($0); three.signal() })
+    let second = brain.ask("light", prompt, "", 40, word: { _ in order.append("written") }, done: { order.append($0); three.signal() }); brain.cancel(second)
+    for _ in 0 ..< 2 { three.wait() }; same(order == ["", "stopped"] || order == ["short", "stopped"], true, "only the one that is meant: \(order)"); same(pieces > 0, true, "the first is written")
+    let long = "<bos><|turn>user\n" + String(repeating: "The quick brown fox jumps over the lazy dog again. ", count: 220) + "<turn|>\n<|turn>model\n"
+    var asked = Date(), took = 0.0; let slow = brain.ask("light", long, "", 40, word: { _ in }, done: { order.append($0); took = Date().timeIntervalSince(asked); three.signal() })
+    usleep(400_000); asked = Date(); brain.cancel(slow); three.wait(); same(order.last, "stopped", "while it reads the question"); print("     stopped after \(Int(took * 1000)) ms"); same(went().isEmpty || went() == "short", true, "and the next one is answered")
     brain.anew("light"); var hot = 0; brain.heat = { hot }; n = 0
     same(went(200) { n += 1; if n == 3 { hot = 3 } }, "hot", "stops when far too hot"); hot = 0
     brain.anew("light"); brain.rest(); usleep(300_000); try? FileManager.default.removeItem(atPath: folder + "/seen.json")

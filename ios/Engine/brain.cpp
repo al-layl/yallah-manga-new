@@ -25,6 +25,8 @@ llama_context *mind = nullptr;
 std::vector<llama_token> told; // what the model has read so far
 std::string problem;
 double took[3] = {0, 0, 0};
+bool whole = false; // the last answer came to its own end
+std::atomic<int> slack{0}; // rest after each piece of work, in hundredths of the time it took
 double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 void forget() {
@@ -32,13 +34,21 @@ void forget() {
   if (model) llama_model_free(model);
   mind = nullptr; model = nullptr; told.clear();
 }
-/// Reads tokens from `from` on. The last one's odds are what the answer starts from.
+/// Lets the chip idle for a share of the time it just worked, so that a warm phone can lose its heat.
+void breathe(double worked) {
+  const int share = slack;
+  if (share > 0) std::this_thread::sleep_for(std::chrono::microseconds((long long) (std::min(worked, 2000.0) * share * 10)));
+}
+/// Reads tokens from `from` on. The last one's odds are what the answer starts from. `told` keeps what was read, also when it is stopped.
 bool read(const std::vector<llama_token> &all, size_t from) {
   const int step = 256;
   for (size_t at = from; at < all.size(); at += step) {
     if (hush) return false;
     const int n = (int) std::min<size_t>(step, all.size() - at);
+    const double began = now();
     if (llama_decode(mind, llama_batch_get_one(const_cast<llama_token *>(all.data() + at), n)) != 0) return false;
+    told.insert(told.end(), all.begin() + (long) at, all.begin() + (long) at + n);
+    breathe(now() - began);
   }
   return true;
 }
@@ -47,6 +57,9 @@ bool read(const std::vector<llama_token> &all, size_t from) {
 const char *yalla_brain_problem(void) { return problem.c_str(); }
 int yalla_brain_ready(void) { return mind != nullptr; }
 void yalla_brain_hush(void) { hush = true; }
+void yalla_brain_fresh(void) { hush = halt.load(); }
+int yalla_brain_whole(void) { return whole; }
+void yalla_brain_ease(int hundredths) { slack = std::clamp(hundredths, 0, 400); }
 void yalla_brain_stop(void) { halt = true; hush = true; }
 void yalla_brain_took(double out[3]) { for (int i = 0; i < 3; i++) out[i] = took[i]; }
 void yalla_brain_close(void) { hush = true; std::lock_guard<std::mutex> hold(one); forget(); hush = false; halt = false; }
@@ -77,7 +90,12 @@ int yalla_brain_open(const char *path, int room) {
   as.n_outputs_max = 1; // only the last word's odds are ever asked for. Room for all of them would be a quarter of a gigabyte
   // The big cores only: the small ones slow the others down and warm the phone. With a graphics chip they hardly matter.
   const int cores = (int) std::thread::hardware_concurrency();
+#if TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
+  // The graphics chip does the work. The threads only fetch rows of the word table and wait, and a waiting one spins.
+  as.n_threads = as.n_threads_batch = 2;
+#else
   as.n_threads = as.n_threads_batch = cores <= 2 ? cores : cores <= 6 ? 2 : 4;
+#endif
   as.swa_full = true; // so that the start of a question can be kept for the next one
   as.no_perf = true;
   mind = llama_init_from_model(model, as);
@@ -88,8 +106,9 @@ int yalla_brain_open(const char *path, int room) {
 
 int yalla_brain_ask(const char *question, const char *shape, int most, yalla_brain_word word, void *who) {
   std::lock_guard<std::mutex> hold(one);
+  whole = false;
   if (!mind) { problem = "no model"; return -1; }
-  hush = halt.load();
+  if (hush) { problem = "stopped"; return -1; }
   const auto *words = llama_model_get_vocab(model);
   const std::string text = question;
   std::vector<llama_token> ask(text.size() + 8);
@@ -106,8 +125,10 @@ int yalla_brain_ask(const char *question, const char *shape, int most, yalla_bra
   if (same < told.size() && !llama_memory_seq_rm(llama_get_memory(mind), 0, (llama_pos) same, -1)) { llama_memory_clear(llama_get_memory(mind), true); same = 0; }
   told.resize(same);
   const double began = now();
-  if (!read(ask, same)) { llama_memory_clear(llama_get_memory(mind), true); told.clear(); problem = hush ? "stopped" : "the model stopped reading"; return -1; }
-  told = ask;
+  if (!read(ask, same)) {
+    if (hush) { problem = "stopped"; return -1; } // what it has read so far is still good for the next question
+    llama_memory_clear(llama_get_memory(mind), true); told.clear(); problem = "the model stopped reading"; return -1;
+  }
   took[0] = now() - began; took[2] = (double) (ask.size() - same);
 
   llama_sampler *form = nullptr;
@@ -116,7 +137,14 @@ int yalla_brain_ask(const char *question, const char *shape, int most, yalla_bra
   std::vector<llama_token_data> odds;
   // The likeliest word, if the shape allows it. Only when it does not is every other word tried, which is slow.
   auto choose = [&]() -> llama_token {
-    const float *score = llama_get_logits_ith(mind, -1);
+    float *score = llama_get_logits_ith(mind, -1);
+    // Stuck on the same few words: “very very very very”. The one that would go round again is not allowed.
+    const size_t end = told.size(), wrote = end - ask.size();
+    for (size_t turn = 1; turn <= 6 && turn * 4 <= wrote; turn++) {
+      bool round = true;
+      for (size_t k = 1; k <= turn * 3 && round; k++) round = told[end - k] == told[end - k - turn];
+      if (round) score[told[end - turn]] = -INFINITY;
+    }
     llama_token best = (llama_token) (std::max_element(score, score + many) - score);
     if (!form) return best;
     llama_token_data alone{best, score[best], 0};
@@ -136,7 +164,8 @@ int yalla_brain_ask(const char *question, const char *shape, int most, yalla_bra
   bool fine = true;
   while (made < most && !hush) {
     llama_token next = choose();
-    if (next == LLAMA_TOKEN_NULL || llama_vocab_is_eog(words, next)) break;
+    if (next == LLAMA_TOKEN_NULL || llama_vocab_is_eog(words, next)) { whole = next != LLAMA_TOKEN_NULL; break; }
+    const double step = now();
     if (form) llama_sampler_accept(form, next);
     char piece[256];
     const int n = llama_token_to_piece(words, next, piece, sizeof piece, 0, false);
@@ -144,6 +173,7 @@ int yalla_brain_ask(const char *question, const char *shape, int most, yalla_bra
     if (n > 0 && word && !word(who, piece, (size_t) n)) break;
     if (llama_decode(mind, llama_batch_get_one(&next, 1)) != 0) { problem = "the model stopped writing"; fine = false; break; }
     told.push_back(next);
+    breathe(now() - step);
   }
   took[1] = now() - wrote;
   if (form) llama_sampler_free(form);

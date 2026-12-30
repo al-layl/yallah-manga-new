@@ -194,16 +194,28 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         #endif
     }
 
+    /// One question. It can be taken back before its turn, while the model reads and while it writes.
+    final class Turn: @unchecked Sendable { fileprivate var gone = false }
+    private var turn: Turn? // the one the model works on
+    /// Only this question is stopped, never the one after it. A model that is being loaded is loaded to the end, because the next page needs it.
+    func cancel(_ one: Turn) { lock.lock(); one.gone = true; if turn === one { yalla_brain_hush() }; lock.unlock() }
+    /// How long the chip idles for the time it works, by how warm the phone is.
+    static func ease(_ heat: Int) -> Int32 { heat <= 0 ? 0 : heat == 1 ? 35 : 100 }
+
     /// Asks the model. `word` gets the answer as it is written, and `done` how it ended: "" when all is well.
-    func ask(_ name: String, _ prompt: String, _ shape: String, _ most: Int, word: @escaping (Data) -> Void, done: @escaping (String) -> Void) {
+    @discardableResult
+    func ask(_ name: String, _ prompt: String, _ shape: String, _ most: Int, word: @escaping (Data) -> Void, done: @escaping (String) -> Void) -> Turn {
+        let mine = Turn()
         work.async { [self] in
+            lock.lock(); let late = mine.gone; lock.unlock()
+            if late { return done("stopped") }
             guard let model = Brain.models.first(where: { $0.name == name }), have(model) else { return done("no model") }
+            if heat() >= 3 { return done("hot") }
             if opened != name {
                 shut()
                 lock.lock(); let need = (seen[name] ?? Seen()).need(model.memory, Brain.floorLoading); lock.unlock()
                 // iOS ends an app that takes too much. Better to say no and let a smaller translator do it.
                 if left() > 0, left() < need { clear(); if left() < need { return done("memory") } }
-                if heat() >= 3 { return done("hot") }
                 before = left()
                 mark(name)
                 let base = used(), began = Date()
@@ -214,8 +226,15 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
                 if watch.cut || went != 0 { shut(); return done(watch.cut ? (watch.hottest >= 3 ? "hot" : "memory") : String(cString: yalla_brain_problem())) }
                 lock.lock(); opened = name; lock.unlock()
             } else if left() > 0, left() < Brain.floorWriting { shut(); return done("memory") }
+            lock.lock()
+            if mine.gone { lock.unlock(); unmark(); return done("stopped") }
+            turn = mine
+            yalla_brain_fresh()
+            lock.unlock()
+            defer { lock.lock(); turn = nil; lock.unlock() }
             mark(name)
-            let watch = look(0.05, Brain.floorWriting) { yalla_brain_hush() }
+            yalla_brain_ease(Brain.ease(heat()))
+            let watch = look(0.05, Brain.floorWriting, { yalla_brain_ease(Brain.ease($0)) }) { yalla_brain_hush() }
             let box = Unmanaged.passRetained(Box(word))
             defer { box.release() }
             let n = yalla_brain_ask(prompt, shape, Int32(most), { who, piece, size in
@@ -237,15 +256,19 @@ final class Brain: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
             }
             // The memory goes back before anything else is started in its place.
             if watch.cut { shut() } else { unmark() }
-            done(watch.cut ? (watch.hottest >= 3 ? "hot" : "memory") : n < 0 ? String(cString: yalla_brain_problem()) : "")
+            answer = ["in": took[2], "out": Double(max(0, n)), "read": took[0], "write": took[1], "heat": Double(watch.hottest)]
+            done(watch.cut ? (watch.hottest >= 3 ? "hot" : "memory") : n < 0 ? String(cString: yalla_brain_problem()) : yalla_brain_whole() == 1 ? "" : "short")
             // Gives the memory back once nobody has turned a page for a while.
             work.asyncAfter(deadline: .now() + 90) { [weak self] in if let self, !self.opened.isEmpty, Date().timeIntervalSince(self.last) > 85 { self.shut() } }
         }
+        return mine
     }
+    /// What the last answer took. Only for whoever is being told that it is done.
+    private(set) var answer: [String: Double] = [:]
     private final class Box { let word: (Data) -> Void; init(_ word: @escaping (Data) -> Void) { self.word = word } }
     func hush() { yalla_brain_hush() }
     private func shut() { yalla_brain_close(); lock.lock(); opened = ""; lock.unlock(); unmark() }
-    private func look(_ every: Double, _ floor: Int64, _ low: @escaping () -> Void) -> Watch { Watch(every: every, floor: floor, used: used, left: left, heat: heat, low: low) }
+    private func look(_ every: Double, _ floor: Int64, _ warmth: @escaping (Int) -> Void = { _ in }, _ low: @escaping () -> Void) -> Watch { Watch(every: every, floor: floor, used: used, left: left, heat: heat, warmth: warmth, low: low) }
     /// Writes down what was seen while it worked.
     private func note(_ name: String, _ watch: Watch, _ more: (inout Seen) -> Void) {
         lock.lock(); defer { lock.unlock() }

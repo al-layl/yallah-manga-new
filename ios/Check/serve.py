@@ -53,6 +53,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                 try: s.wfile.write(ctypes.string_at(p,k)); s.wfile.flush(); return 1
                 except OSError: return 0
             n=M.yalla_brain_ask(q['prompt'].encode(),q['shape'].encode(),q['most'],CB(word),None)
+            took=(ctypes.c_double*3)(); M.yalla_brain_took(took); M.yalla_brain_whole.restype=ctypes.c_int
+            end=b'\x05'+M.yalla_brain_problem() if n<0 else b'\x04'+json.dumps({'in':took[2],'out':n,'read':took[0],'write':took[1],'heat':0}).encode() if M.yalla_brain_whole() else b'\x05short'
+            word(None,ctypes.c_char_p(end),len(end))
             if n<0: print('think',M.yalla_brain_problem(),flush=True)
             s.close_connection=True; return
         s.reply(404)

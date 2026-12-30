@@ -63,6 +63,17 @@ with sync_playwright() as p:
             if len(got)!=len(want): bad.append(f'{id} {style}: {len(got)} bubbles instead of {len(want)}')
             if at!=sorted(at): bad.append(f'{id} {style}: read in the order {at}')
             if len({o['id'] for o in out})!=len(out): bad.append(f'{id} {style}: ids are not unique')
+    # Sounds drawn aslant beside and across the bubbles are left alone, and swallow nothing.
+    for id in ('bike','gym'):
+        im=draw(scenes[id]['lines'],'plain').convert('RGBA')
+        for word,x,y,size,turn in (('RAHHH',300,590,64,-38),('BAHHH',90,260,60,14),('SHK',540,390,52,12),('TROMP',560,1330,56,10)):
+            t=Image.new('RGBA',(420,150),(0,0,0,0)); ImageDraw.Draw(t).text((210,75),word,font=ImageFont.truetype('/tmp/cn.ttf',size),fill='black',anchor='mm',stroke_width=2,stroke_fill='black'); t=t.rotate(turn,expand=True); im.alpha_composite(t,(max(0,x-60),max(0,y-60)))
+        file=f'/tmp/quality-{id}-sounds.png'; im.convert('RGB').save(file)
+        got=[plain(t) for t in g.evaluate("""async(u)=>{const {readPage}=await import('/js/ocr.js');const img=await createImageBitmap(await (await fetch(u)).blob());return (await readPage(img,'en',true,()=>{})).map(b=>b.text)}""",'data:image/png;base64,'+base64.b64encode(open(file,'rb').read()).decode())]
+        for l in scenes[id]['lines']:
+            if not any(difflib.SequenceMatcher(None,plain(l),t).ratio()>.88 for t in got): bad.append(f'{id} sounds: “{l}” is not there: {got}')
+        for t in got:
+            if re.fullmatch(r'.{0,2}(rah+|bah+|bam+|shk|tromp|.{0,3})',t): bad.append(f'{id} sounds: a sound was taken for speech: {t}')
     print(f'{total-lost} of {total} letters right on {len(STYLES)*sum(s["from"]=="en" for s in scenes.values())} pages')
     if len(sys.argv)>1:
         answers={}

@@ -1157,7 +1157,7 @@ async function runTest(minutes) {
   const no = !now ? 'The app couldn’t check the phone. Close it, open it again and retry.'
     : !model ? 'Download a model first.'
     : now.heat >= 3 ? 'iOS says the phone is far too hot right now. Let it cool for 10 minutes, off the charger.'
-    : minutes && now.heat >= 2 ? 'iOS says the phone is already hot. Let it cool for 10 minutes first, so the heat test starts cool. Test this phone works now.' : '';
+    : minutes && now.heat >= 1 ? 'iOS says the phone is already warm. Let it cool for 10 minutes first, so the heat test starts cool. Test this phone works now.' : '';
   if (no) { $('better-note').textContent = no; return; }
   const button = $(minutes ? 'test-long' : 'test-quick');
   const label = button.textContent;

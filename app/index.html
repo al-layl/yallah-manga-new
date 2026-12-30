@@ -238,7 +238,13 @@
   <button id="panel-chapters" class="row" hidden>All chapters</button>
   <button id="panel-words" class="row lexis" hidden></button>
   <div class="pair"><button id="chapter-before">Previous chapter</button><button id="chapter-after">Next chapter</button></div>
-  <p id="took" class="note"></p>
+  <button type="button" id="took" class="note plain"></button>
+</dialog>
+
+<dialog id="details-sheet" class="sheet" aria-label="How this page was translated">
+  <div class="top"><h2>How this page was translated</h2><button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <pre id="details-text"></pre>
+  <button type="button" class="pill" id="details-send">Share</button>
 </dialog>
 
 <dialog id="chapters-sheet" class="sheet" aria-label="Chapters">

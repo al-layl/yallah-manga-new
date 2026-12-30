@@ -13,6 +13,6 @@ node "$(dirname "$0")/extensions-unit.mjs" >/tmp/ext-unit.log 2>&1 && echo "ok  
 node "$(dirname "$0")/wording.mjs" >/tmp/wording.log 2>&1 && echo "ok   wording" || { echo "FAIL wording"; bad=1; }
 node "$(dirname "$0")/quality/refs.mjs" >/tmp/refs.log 2>&1 && echo "ok   references" || { echo "FAIL references"; bad=1; }
 node "$(dirname "$0")/scene.mjs" >/tmp/scene.log 2>&1 && echo "ok   scene" || { echo "FAIL scene"; bad=1; }
-for t in name home-cover iphone-flow chapters formats phone panel series bring lists known extensions extensions-long newlook blocked dialect motion reading better quality/pages; do
+for t in name home-cover iphone-flow chapters formats phone panel series bring lists known extensions extensions-long newlook blocked dialect motion reading better heat quality/pages; do
   (timeout 560 python3 "$(dirname "$0")/$t.py" >/tmp/$(basename $t).log 2>&1) && echo "ok   $t" || { echo "FAIL $t (see /tmp/$(basename $t).log)"; bad=1; }
 done; exit $bad

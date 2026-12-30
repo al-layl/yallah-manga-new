@@ -49,6 +49,23 @@ Each step is done once. Only step 6 is repeated for each new version.
 - `ios/Engine/brain.cpp` and `ios/Sources/Brain.swift`: the optional large model, run by llama.cpp. `prepare.sh` builds llama.cpp from one fixed commit, about ten minutes the first time, and the build keeps it after that.
 - `ios/Sources/Memory.swift`: what the app takes (`phys_footprint`, the number iOS judges by), what is left (`os_proc_available_memory`), and how warm the phone is.
 
+## Heat
+
+One place decides: `PACE` in `js/brain.js`, by what iOS says. Warmer counts at once, cooler only after 20 to 90 seconds.
+
+| iOS says | Pages ahead | Rest before each | The model |
+|---|---|---|---|
+| nominal | 2 | 0.8 s | full speed |
+| fair | 1 | 4 s | idles a quarter of the time |
+| serious | none, and a page has to stay 1.2 s | | idles half of the time |
+| critical | none | | off: the quick translator, and the page is done again when it is cool |
+
+- Reading and translating take turns when the large model is there, except for the page in view. Before, they ran side by side, three pages ahead, whatever the heat.
+- Turning the page stops the answer in the engine itself, also while it reads the question (`yalla_brain_hush`, between pieces of 256 tokens). Lines that are done are kept and not asked again. A model that is being loaded is loaded to the end, because the next page needs it.
+- A question that is taken back before its turn never starts, and never stops the one after it (`Brain.cancel`).
+- Two threads instead of four beside the graphics chip. **A guess: not measured on an iPhone.**
+- `tests/heat.py` tries all of this on a made-up phone. How warm a real one gets, only Test this phone can tell.
+
 ## The large model and memory
 
 - The size of the file says little. Light is a 3.1 GB file. On Linux it held 0.25 GB of its own and looked into 1.5 GB of the file, which the system can take back; a table of 1.6 GB is only read a few rows at a time. Best, a 5.0 GB file, held 0.4 GB and looked into 3.0 GB. How iOS counts the part of the file that the graphics chip uses is **not known until it runs on an iPhone**, so the first guess counts all of it: 1.9 GB for Light, 3.5 GB for Best.
@@ -56,7 +73,7 @@ Each step is done once. Only step 6 is repeated for each new version.
 - While loading it looks every 10 ms and stops under 450 MB left. While writing, every 50 ms and under 250 MB. Then the model is let go and the next smaller translator does the page. It also stops when iOS calls the phone critically hot.
 - A mark on disk (`models/working`) is there only while the model works. If the app finds it when it starts, it was ended in the middle, and that model waits for 600 MB more than there was then.
 - Every one of these was tried on Linux with a made-up shortage (`check.sh`), not with a real one on an iPhone.
-- You → Better translations → **Test this phone** translates two pages of its own and shows memory, speed and heat. The **10-minute heat test** goes on until the phone is hot. Keep the app open and off the charger.
+- You → Better translations → **Test this phone** translates two pages of its own and shows memory, speed and heat. The **10-minute heat test** turns a page every 15 seconds, as in reading, with the same rests, and stops when the phone is far too hot. Keep the app open and off the charger.
 - `ios/Engine/engine.cpp`: C++ around ONNX Runtime. `app/js/native.js` calls it. If it fails, the app falls back to the web engine by itself.
 - What people keep is filed by iOS under `reader://app`. **Never change that address**, or everyone's library is gone. The same goes for `com.allayl.reader`. The name under the icon is `READER_NAME` in `ios/project.yml` and can change.
 - The reading engine comes from Microsoft's package at nuget.org, because their own download address broke in November 2026. Its checksum is in `ios/prepare.sh`, and the build refuses any other file.

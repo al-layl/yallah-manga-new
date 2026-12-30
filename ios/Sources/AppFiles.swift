@@ -115,15 +115,17 @@ final class AppFiles: NSObject, WKURLSchemeHandler {
             struct Question: Decodable { let model, prompt, shape: String; let most: Int }
             guard let q = try? JSONDecoder().decode(Question.self, from: AppFiles.body(of: ask)) else { return request.refuse(400, "question") }
             var begun = false // only touched on the model's own queue
-            request.stop = { [brain] in brain.hush() }
-            brain.ask(q.model, q.prompt, q.shape, q.most, word: { piece in
+            let turn = brain.ask(q.model, q.prompt, q.shape, q.most, word: { piece in
                 if !begun { begun = true; request.head(200, ["Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"]) }
                 request.body(piece)
-            }, done: { problem in
+            }, done: { [brain] problem in
                 if !begun { return problem.isEmpty ? request.answer(200, ["Content-Type": "text/plain"]) : request.refuse(500, problem) }
-                // Cut short: the page notices, because numbers are missing.
+                // The end mark: 4 and what it took, or 5 and why it stopped. A page never takes half an answer for a whole one.
+                let took = (try? JSONSerialization.data(withJSONObject: brain.answer)) ?? Data("{}".utf8)
+                request.body(problem.isEmpty ? Data([4]) + took : Data([5]) + Data(problem.utf8))
                 request.end()
             })
+            request.stop = { [brain] in brain.cancel(turn) }
         case let name where name.hasPrefix("open/"):
             work.async {
                 do { try self.engine.open(String(name.dropFirst("open/".count))); request.answer(200) } catch { request.refuse(500, AppFiles.words(error)) }

@@ -98,18 +98,18 @@
  "light": {
   "tune": {
    "ar-PS": {
-    "like": 41.3,
-    "flaws": 0,
+    "like": 41.9,
+    "flaws": 1,
     "lines": 24
    },
    "ar-EG": {
-    "like": 53,
+    "like": 55.7,
     "flaws": 1,
     "lines": 24
    },
    "es-ES": {
-    "like": 60.8,
-    "flaws": 1,
+    "like": 57.9,
+    "flaws": 0,
     "lines": 24
    },
    "es-MX": {
@@ -118,74 +118,74 @@
     "lines": 24
    },
    "fr": {
-    "like": 60,
+    "like": 59.3,
     "flaws": 0,
     "lines": 24
    },
    "de": {
-    "like": 51.5,
+    "like": 53.3,
     "flaws": 0,
     "lines": 24
    },
    "pt-BR": {
-    "like": 63,
-    "flaws": 0,
+    "like": 60.4,
+    "flaws": 1,
     "lines": 24
    },
    "ja": {
-    "like": 21.4,
+    "like": 20.2,
     "flaws": 0,
     "lines": 18
    },
    "en": {
-    "like": 61,
+    "like": 62.2,
     "flaws": 0,
     "lines": 6
    }
   },
   "unseen": {
    "ar-PS": {
-    "like": 45.9,
+    "like": 47.7,
     "flaws": 0,
     "lines": 24
    },
    "ar-EG": {
-    "like": 44.2,
+    "like": 43.9,
     "flaws": 0,
     "lines": 24
    },
    "es-ES": {
-    "like": 57.4,
+    "like": 58,
     "flaws": 0,
     "lines": 24
    },
    "es-MX": {
-    "like": 57.7,
+    "like": 61,
     "flaws": 0,
     "lines": 24
    },
    "fr": {
-    "like": 59.9,
+    "like": 61.2,
     "flaws": 0,
     "lines": 24
    },
    "de": {
-    "like": 57.6,
-    "flaws": 0,
+    "like": 58.2,
+    "flaws": 1,
     "lines": 24
    },
    "pt-BR": {
-    "like": 68.3,
+    "like": 67.7,
     "flaws": 0,
     "lines": 24
    },
    "ja": {
-    "like": 31.1,
+    "like": 31.4,
     "flaws": 0,
     "lines": 18
    },
    "en": {
-    "like": 58.6,
+    "like": 53.4,
     "flaws": 1,
     "lines": 6
    }

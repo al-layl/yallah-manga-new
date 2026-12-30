@@ -4,6 +4,8 @@ import { apart, faults, pageFor, polished, rulesFor, shapeFor, strangers, transl
 import { VOICES, LESSON, voiceOf } from '../app/js/localize.js';
 import { inOrder, oneSentence, panelsOf, readingOrder } from '../app/js/order.js';
 import { TARGETS } from '../app/js/dialects.js';
+import { lost } from '../app/js/meaning.js';
+import { isEffect, mendEnglish } from '../app/js/read-fix.js';
 import { sayingsIn } from '../app/js/idioms.js';
 
 // Every language and dialect on offer has a voice, and none breaks its own rules.
@@ -73,6 +75,38 @@ const one = async (text, from, target, answer) => (await translateScene([{ id: '
 assert.equal(await one('You mean it was HIM?!', 'en', 'es-ES', '¿Quieres decir que fue él?!'), '¡¿Quieres decir que fue él?!', 'a shouted question opens with both marks');
 const said = (text, t, from = 'ja') => faults({ text, from }, t, 'ar-PS', {}).some?.((f) => /not how/.test(f.why || f.what || JSON.stringify(f)));
 assert.ok(!said('え？', 'إيه؟') && said('What is this about?', 'إيه ده يا عم؟', 'en'), 'a lone “eh?” is no dialect');
+
+// The meaning: what is lost is noticed, and what is fine is left alone.
+const gone = (text, t, target, from = 'en') => lost({ text, from }, t, target).map((f) => f.what).join();
+assert.equal(gone('I did not take it.', 'Je l’ai pris.', 'fr'), 'negation');
+assert.equal(gone('I did not take it.', 'Je l’ai pas pris.', 'fr'), '');
+assert.equal(gone("Don't open it!", 'افتحيها!', 'ar-PS'), 'negation');
+assert.equal(gone("Don't open it!", 'ما تفتحيها!', 'ar-PS'), '');
+assert.equal(gone('Nobody knows.', 'محدش عارف.', 'ar-EG'), '');
+assert.equal(gone("Why don't we go home?", '¿Y si nos vamos a casa?', 'es-MX'), '', 'a suggestion is no “not”');
+assert.equal(gone('It was 1842.', 'Es war 1824.', 'de'), 'number');
+assert.equal(gone('It was 1842.', 'كان ١٨٤٢.', 'ar'), '');
+assert.equal(gone('Close the big gate behind you and then come up to the tower.', 'Cierra.', 'es'), 'part');
+assert.equal(gone('You have to leave.', '¿Tienes que irte?', 'es'), 'question');
+// Being called by name tells who is meant, also when the name breaks off.
+const cast = new Map([['Marla', { as: 'Marla', who: 'a woman', sure: true }]]);
+const told = (text) => /\[1\] is said to Marla, a woman/.test(pageFor([{ id: 'a', text, from: 'en' }], { names: cast }, 'es'));
+assert.ok(told('Sit down, Marla.') && told('Marl...') && !told('Marla left.') && !told('Mar the wall.'));
+// When it asks again, a reason is never beside a number: the model once translated the reason.
+{ const asked = []; await translateScene([{ id: 'a', text: 'I did not take it.', from: 'en' }], 'fr', async (q) => { asked.push(q.prompt); return asked.length < 2 ? '[1] Je l’ai pris.' : '[1] Je l’ai pas pris.'; }, {}).then((d) => assert.equal(d.said.get('a'), 'Je l’ai pas pris.'));
+  assert.equal(asked.length, 2); assert.match(asked[1].split('<|turn>user').at(-1), /\n\[1\] I did not take it\./); }
+// Warm: a line that is only stiff is good enough. Lost meaning is not.
+{ let n = 0; await translateScene([{ id: 'a', text: 'Are you coming?', from: 'en' }], 'fr', async () => { n++; return '[1] Vous venez ?'; }, { eager: false }); assert.equal(n, 1); }
+
+// Sounds in the drawing are no speech.
+const real = new Set(['sheep', 'the', 'help', 'shy']);
+for (const t of ['RAHHH', 'SHK', 'TROMP TROMP', 'BAHHH BAAAHH BAHH', 'TSST', 'I SHK', 'PLOP PLOP', 'SCRAPE', 'HOO...']) assert.ok(isEffect(t, real), t);
+for (const t of ['HELP', 'WHAT?!', 'YLV...', 'SO BUSY.', 'NO', 'STOP!', 'SHY', 'KENJI', 'THE SHEEP']) assert.ok(!isEffect(t, real), t);
+globalThis.document ??= { baseURI: 'http://x/' };
+const mended = async (t, sure) => (await mendEnglish(t, real, sure)).text;
+assert.equal(await mended('BAHHH', new Set(['BAHHH'])), 'BAHHH');
+assert.equal(await mended('YLV...', new Set(['YLV'])), 'YLV...');
+assert.equal(await mended('30... HOW ARE YOU?'), 'SO... HOW ARE YOU?');
 
 // Order: two panels above one, read from the right, and a sentence that shows which way a page runs.
 const W = 400, H = 600, light = new Uint8Array(W * H).fill(255);

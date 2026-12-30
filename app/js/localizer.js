@@ -3,7 +3,7 @@
 import { get, put } from './db.js';
 import { inArabic, inEast } from './names.js';
 import { isKnown, loadSpelling } from './read-fix.js';
-import { strangers, translateScene, writeNames } from './scene.js';
+import { faults, strangers, translateScene, writeNames } from './scene.js';
 import { legible } from './translate.js';
 
 const languageOf = (target) => target.split('-')[0];
@@ -25,28 +25,32 @@ function known(names, from, target, kept) {
   return out;
 }
 
+/** Whether a translation made earlier passes every check there is now. */
+export const stillGood = (text, said, from, target) => !faults({ text, from }, said, target).length;
+
 /** Translates the bubbles of a page. `before` are the last bubbles of the page before, as { text, said }.
  *  `onLine(id, text)` runs for every line as it is written. Gives { said, failed, english }. */
-export async function localize({ bubbles, book, target, names, before, ask, onLine }) {
+export async function localize({ bubbles, book, target, names, before, ask, onLine, have, eager }) {
   const from = book.lang;
   const id = `glossary:${book.series || book.id}:${target}`;
   const saved = (await get('catalog', id).catch(() => null))?.names || {};
   const kept = { ...saved };
   const texts = from === 'en' ? await legible(bubbles.map((b) => b.text), names) : bubbles.map((b) => b.text);
-  const lines = bubbles.map((b, i) => ({ id: b.id, text: texts[i], from }));
+  const lines = bubbles.map((b, i) => ({ id: b.id, text: texts[i], from, panel: b.panel }));
   // A name nobody has told us about, such as ZUMA, is written one way from now on.
   const spelling = await loadSpelling();
   let list = known(names, from, target, kept);
   const fresh = strangers(lines, (w) => isKnown(spelling, w)).filter((n) => ![...list.keys()].some((k) => k.toLowerCase() === n.toLowerCase()));
   const here = lines.map((l) => l.text).join(' ').toLowerCase();
   const wanting = from === 'en' && /^(ja|ko|zh)$/.test(languageOf(target)) ? [...(names || new Map()).values()].filter((n) => !list.has(n) && here.includes(n.toLowerCase())) : [];
-  if (fresh.length || wanting.length) {
+  // Asking for names makes the model forget the rules it has read, so a warm phone does without.
+  if (eager !== false && (fresh.length || wanting.length)) {
     const language = languageOf(target);
     const written = /^(ar|ja|ko|zh)$/.test(language) ? await writeNames([...new Set([...wanting, ...fresh])], target, ask) : new Map(fresh.map((n) => [n, n]));
     for (const [name, as] of written) kept[name] = as;
     list = known(names, from, target, kept);
     if (written.size) await put('catalog', { id, at: Date.now(), names: kept }).catch(() => {});
   }
-  const done = await translateScene(lines, target, ask, { title: book.series || '', names: list, before }, onLine);
-  return { ...done, english: new Map(from === 'en' ? lines.map((l) => [l.id, l.text]) : []) };
+  const done = await translateScene(lines, target, ask, { title: book.series || '', names: list, before, have, eager }, onLine);
+  return { ...done, sent: new Map(lines.map((l) => [l.id, l.text])), english: new Map(from === 'en' ? lines.map((l) => [l.id, l.text]) : []) };
 }

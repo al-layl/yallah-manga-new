@@ -2,6 +2,12 @@ import { stock } from './comic-lines.js';
 // Comics are full of idioms, and small translators take them word for word: “you chicken” becomes poultry.
 // Each is said here in plainer English before it is translated. The reader still sees the original line.
 const PLAIN = [
+  // “What can I do? Take a husband?” wonders. Without its subject the second half is taken for an order.
+  [/\b((?:what|where|how|who|why|when) (?:can|could|should|do|must|am|will|would) (i|we)\b[^?!.]*[?!]+\s+)(?!(?:is|are|was|were|do|does|did|have|has|had|can|could|will|would|should|must|may|am|be|not|just|maybe|then|so|and|but|or|what|why|who|how|where|when|this|that|it|the|a|an|my|your|his|her|i|you|we|they|he|she|like|with|in|on|at|for|from|to|huh|eh|really|right|please|sorry|yes|no)\b)([a-z]+)(?= [^?.!]*\?)/gi, (_, first, who, verb) => `${first}Should ${/i/i.test(who) && who.length < 2 ? 'I' : 'we'} ${verb.toLowerCase()}`],
+  // “Nearly out of beans” is about beans, not about a place.
+  [/\b(i|you|we|they)(?:'m|'re| am| are)( all| nearly| almost)?( running)? out of (?!(?:here|there|town|control|hand|mind|breath|danger|line|order|reach|range|sight|touch|shape|place|business|practice|options|it|this|that|my|your|his|her|our|their|the|a|an|bed|bounds|date|fashion|nowhere)\b)(\w+)/gi, (_, who, near, running, what) => `${who} have ${running || (near && !/all/i.test(near)) ? 'almost ' : ''}no ${what} left`],
+  [/\bstok(e|ing) (?:up )?the fire\b/gi, (_, e) => (e === 'e' ? 'put more wood on the fire' : 'putting more wood on the fire')],
+  [/\bshear(ing)? (the |our |my |your )?(sheep|lambs?)\b/gi, (_, ing, whose, which) => `cut${ing ? 'ting' : ''} the wool of ${whose || 'the '}${which}`],
   [/\b(don't|do not|won't|please don't) hold (?:it|that|this) against (me|him|her|us|them)\b/gi, "$1 be angry with $2"], [/\bfor ([\w'’]+?)['’]s sake\b/gi, (all, who) => (/^(god|heaven|goodness|pete|christ)$/i.test(who) ? all : `because of ${who}`)], [/\bfor (my|your|his|her|our|their) sake\b/gi, (_, w) => `for ${{ my: 'me', your: 'you', his: 'him', her: 'her', our: 'us', their: 'them' }[w.toLowerCase()]}`], [/\ba long time back\b/gi, 'a long time ago'],
   [/^\s*[%#*|~_]+\s*(?=[a-z]{2})/i, ''], // specks read as signs
   [/,? ain't i(?=\W*$)/gi, ", right"], [/\bmy point is\b/gi, 'what I mean is'], [/\bthat looked bad\b/gi, 'that looked painful'],
