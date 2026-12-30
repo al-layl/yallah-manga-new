@@ -48,6 +48,7 @@ bool read(const std::vector<llama_token> &all, size_t from) {
     const double began = now();
     if (llama_decode(mind, llama_batch_get_one(const_cast<llama_token *>(all.data() + at), n)) != 0) return false;
     told.insert(told.end(), all.begin() + (long) at, all.begin() + (long) at + n);
+    llama_synchronize(mind); // a graphics chip says yes before it has done the work: without this there is nothing to time, and nothing to stop
     breathe(now() - began);
   }
   return true;
@@ -173,6 +174,7 @@ int yalla_brain_ask(const char *question, const char *shape, int most, yalla_bra
     if (n > 0 && word && !word(who, piece, (size_t) n)) break;
     if (llama_decode(mind, llama_batch_get_one(&next, 1)) != 0) { problem = "the model stopped writing"; fine = false; break; }
     told.push_back(next);
+    llama_synchronize(mind);
     breathe(now() - step);
   }
   took[1] = now() - wrote;

@@ -2122,3 +2122,5 @@ setTimeout(() => countOld().catch((error) => console.warn(error)), 9000);
 setTimeout(() => warmUp(groupsOf(books).filter((g) => g.opened && !atEnd(g.at)).sort(SORTS['Last read'])[0]?.at || books.find((b) => !b.opened && b.title !== SAMPLE)).catch((error) => console.warn(error)), 600);
 if (recall('restored')) { const text = recall('restored'); try { localStorage.removeItem('restored'); } catch { /* no storage */ } showTab('you'); $('backup-note').textContent = text; $('backup-sheet').showModal(); }
 if (!saved || storageFailed) $('library').prepend(el('p', { className: 'note', textContent: 'This browser is not letting the app store files, so your library will clear when you close it.' }));
+
+addEventListener('scroll', () => { document.documentElement.toggleAttribute('data-scrolled', scrollY > 12); }, { passive: true });

@@ -46,6 +46,8 @@ a{color:var(--red)}
 .screen header,.line{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .screen header .icon{width:48px;height:48px;background:var(--card);box-shadow:var(--ring)}
 .line h2{flex:1}
+/* The clock is not read through the page that scrolls under it. */
+body::before{content:'';position:fixed;z-index:1;inset:0 0 auto;height:var(--top);background:var(--bg);opacity:0;transition:opacity .2s;pointer-events:none}:root[data-scrolled] body::before{opacity:1}
 #tabs{position:fixed;z-index:1;left:50%;translate:-50%;bottom:calc(16px + var(--bottom));width:min(88%,360px);padding:4px;border-radius:var(--round);display:flex;background:var(--glass);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);box-shadow:var(--ring),0 12px 32px var(--shade)}
 #tabs button{flex:1;height:56px;border-radius:var(--round);background:none;color:var(--mid);font-size:12px;font-weight:500;padding:0;display:grid;place-items:center;place-content:center;gap:2px}
 #tabs [aria-current]{color:var(--ink)}
